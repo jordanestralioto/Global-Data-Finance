@@ -17,7 +17,7 @@ requirements, are available in both supported documentation languages:
 
 ## Workflow
 
-1. Fork the repository on GitHub.
+1. Fork the repository on GitHub and clone your fork.
 
 2. Create a branch from `develop`, using an English descriptive name such as
    `feature/add-source` or `fix/path-validation`.
@@ -39,7 +39,7 @@ requirements, are available in both supported documentation languages:
    `integration`, or `perf`); use `slow`, `asyncio`, and `real_data` only as
    explicit qualifiers. Keep caller-owned COTAHIST tests opt-in.
 
-6. Run the safe local validation relevant to the change:
+6. Run the local validation relevant to the change:
 
    ```bash
    uv run --locked --no-sync pre-commit run --all-files --show-diff-on-failure

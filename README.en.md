@@ -5,7 +5,7 @@
 [![CI](https://github.com/jordanestralioto/Global-Data-Finance/actions/workflows/pipeline.yml/badge.svg?branch=main)](https://github.com/jordanestralioto/Global-Data-Finance/actions/workflows/pipeline.yml)
 [![License](https://img.shields.io/pypi/l/globaldatafinance)](https://github.com/jordanestralioto/Global-Data-Finance/blob/main/LICENSE)
 
-[Português](https://github.com/jordanestralioto/Global-Data-Finance/blob/develop/README.md) · **English**
+[Português](https://github.com/jordanestralioto/Global-Data-Finance/blob/main/README.md) · **English**
 
 A Python library for downloading Brazilian CVM regulatory filings and
 converting B3 historical market quotes to Parquet files. Its API lets
@@ -15,7 +15,7 @@ with Brazilian sources and add other markets later.
 
 [Documentation](https://jordanestralioto.github.io/Global-Data-Finance/en/)
 · [Package on PyPI](https://pypi.org/project/globaldatafinance/)
-· [Examples](https://github.com/jordanestralioto/Global-Data-Finance/tree/develop/examples)
+· [Examples](https://github.com/jordanestralioto/Global-Data-Finance/tree/main/examples)
 · [Release history](https://github.com/jordanestralioto/Global-Data-Finance/releases)
 
 **Status:** beta. Requires Python `>=3.12,<4.0`, with CI checks on
@@ -164,13 +164,13 @@ for batch in parquet.iter_batches(batch_size=5):
 
 ## Documentation
 
-| Goal                                       | Reference                                                                                                         |
-| ------------------------------------------ | ----------------------------------------------------------------------------------------------------------------- |
-| Run your first extraction                  | [Quickstart](https://jordanestralioto.github.io/Global-Data-Finance/en/user-guide/quickstart/)                    |
-| Select documents and handle CVM results    | [CVM guide](https://jordanestralioto.github.io/Global-Data-Finance/en/user-guide/cvm-docs/)                       |
-| Prepare COTAHIST files and select markets  | [B3 guide](https://jordanestralioto.github.io/Global-Data-Finance/en/user-guide/b3-docs/)                         |
-| Look up arguments, results, and exceptions | [API reference](https://jordanestralioto.github.io/Global-Data-Finance/en/dev-guide/api-reference/)               |
-| Run examples with synthetic B3 samples     | [Repository examples](https://github.com/jordanestralioto/Global-Data-Finance/blob/develop/examples/README.en.md) |
+| Goal                                       | Reference                                                                                                      |
+| ------------------------------------------ | -------------------------------------------------------------------------------------------------------------- |
+| Run your first extraction                  | [Quickstart](https://jordanestralioto.github.io/Global-Data-Finance/en/user-guide/quickstart/)                 |
+| Select documents and handle CVM results    | [CVM guide](https://jordanestralioto.github.io/Global-Data-Finance/en/user-guide/cvm-docs/)                    |
+| Prepare COTAHIST files and select markets  | [B3 guide](https://jordanestralioto.github.io/Global-Data-Finance/en/user-guide/b3-docs/)                      |
+| Look up arguments, results, and exceptions | [API reference](https://jordanestralioto.github.io/Global-Data-Finance/en/dev-guide/api-reference/)            |
+| Run examples with synthetic B3 samples     | [Repository examples](https://github.com/jordanestralioto/Global-Data-Finance/blob/main/examples/README.en.md) |
 
 In notebooks and applications with an active event loop, use
 `await cvm.async_download(...)` or `await b3.extract_async(...)`. Each source
@@ -179,7 +179,7 @@ guide describes the arguments and failure handling.
 ## Contributing
 
 Code, test, and documentation contributions are welcome. Start with the
-[contribution guide](https://github.com/jordanestralioto/Global-Data-Finance/blob/develop/CONTRIBUTING.md)
+[contribution guide](https://github.com/jordanestralioto/Global-Data-Finance/blob/main/CONTRIBUTING.md)
 for the branch and pull request workflow, testing rules, and quality gates.
 
 After cloning the repository, set up the development environment with the
@@ -191,21 +191,20 @@ uv run --locked --no-sync pre-commit install --install-hooks
 uv run --locked --no-sync python scripts/check_push_snapshot.py --install
 ```
 
-Participation follows the [Code of Conduct](https://github.com/jordanestralioto/Global-Data-Finance/blob/develop/CODE_OF_CONDUCT.md).
+Participation follows the [Code of Conduct](https://github.com/jordanestralioto/Global-Data-Finance/blob/main/CODE_OF_CONDUCT.md).
 
 ## Development with AI agents
 
 The project is developed with AI agents. The harness that guides them is
-versioned in [`.agents/`](https://github.com/jordanestralioto/Global-Data-Finance/tree/develop/.agents),
-and [`AGENTS.md`](https://github.com/jordanestralioto/Global-Data-Finance/blob/develop/AGENTS.md)
+versioned in [`.agents/`](https://github.com/jordanestralioto/Global-Data-Finance/tree/main/.agents),
+and [`AGENTS.md`](https://github.com/jordanestralioto/Global-Data-Finance/blob/main/AGENTS.md)
 defines the repository rules for any agent.
 
 - **Separate roles:** `developer-engineer` implements changes and runs the
   checks; `security-engineer` assesses risks and verifies fixes without
   implementing them.
 - **Pinned selection:** `harness.json` picks skills from a central catalog,
-  leaving out the frontend, mobile, Node.js, and Supabase ones, and
-  `harness.lock.json` pins each component by hash.
+  and `harness.lock.json` pins each component by hash.
 - **Risk-based review:** `review-workflow` builds the review plan from the
   changed files and records findings and a verdict.
 - **Same standards:** code written by agents is subject to the same local
@@ -222,7 +221,7 @@ To report bugs or suggest improvements, open a
 [GitHub issue](https://github.com/jordanestralioto/Global-Data-Finance/issues)
 with the library version, Python version, and a reproducible example.
 For vulnerabilities, follow the private reporting channel in the
-[security policy](https://github.com/jordanestralioto/Global-Data-Finance/blob/develop/SECURITY.md).
+[security policy](https://github.com/jordanestralioto/Global-Data-Finance/blob/main/SECURITY.md).
 
 ## License
 

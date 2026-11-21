@@ -10,10 +10,10 @@ else:
 from globaldatafinance import FundamentalStocksDataCVM
 
 # SETTINGS: change the values here. The README explains each option.
-INITIAL_YEAR = 2010
+INITIAL_YEAR = 2024
 LAST_YEAR = 2026
 DESTINATION_PATH = './dados_cvm'
-DOCUMENTS: list[str] = []  # All types; use ['DFP'] for annual statements.
+DOCUMENTS: list[str] = ['DFP']  # All types; use ['DFP'] for annual statements.
 AUTOMATIC_EXTRACTOR = True  # Set True to also convert the ZIPs to Parquet.
 
 
