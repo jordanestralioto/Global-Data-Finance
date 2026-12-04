@@ -150,6 +150,15 @@ def _source_warnings(
                 'and trailer controls.',
             )
         )
+    if scanned.utf8_quotes:
+        warnings.append(
+            B3SourceWarning(
+                'UTF8_QUOTATIONS',
+                scanned.utf8_quotes,
+                'UTF-8 quotations were losslessly encoded in the '
+                '245-byte Latin-1 layout. Source hashes cover physical bytes.',
+            )
+        )
     warnings.extend(
         B3SourceWarning(
             'UNKNOWN_TPMERC',

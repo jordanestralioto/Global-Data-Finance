@@ -102,8 +102,8 @@ sem substituir seus hashes ou atribuir-lhe dados posteriores a setembro.
 O ZIP oficial de 2026 tem SHA-256
 `26f2a0c96e37f2cfdca02e467f472d764a91e1c908a38edc0002c2c8ef913021`.
 Sua linha física 2.072.135, de 22/10/2026, ticker `FR0T5L`, tem 246 bytes em
-UTF-8. A [rejeição do original](../dev-guide/benchmark-results/cotahist-release-20261109/official-2026-rejection.json)
-é esperada e preserva a saída: o contrato continua exigindo 245 bytes.
+UTF-8. A versão usada em novembro registrou a
+[rejeição do original](../dev-guide/benchmark-results/cotahist-release-20261109/official-2026-rejection.json).
 A campanha usou uma cópia TXT convertida estritamente de UTF-8 para Latin-1,
 alterando somente essa linha; o original foi preservado. A cópia tem SHA-256
 `44ee9ffb6bc33d1d205d17966d6e7d5108c4b014b55b5290cff43ee63dfe5be6`.
@@ -117,9 +117,12 @@ A reconciliação também compara os 20 campos anteriores e as 2.671 cotações
 `19f73a7a8471d38c2c592ea50d904c53dbacf2b036b4d5291dda63b1dbf7835d`.
 Essa execução local em Linux não substitui o aceite do commit final no CI.
 
-Para reproduzir, preserve os hashes e prepare a cópia conforme o
-[guia de encoding](../user-guide/b3-docs.md#diagnosticar-texto-utf-8-em-registros-com-largura-invalida),
-deixando apenas o ZIP 2025 e o TXT convertido 2026 na pasta selecionada:
+O leitor atual aceita o ZIP original conforme as regras de
+[codificação das cotações](../user-guide/b3-docs.md#codificacao-das-cotacoes).
+Para reproduzir os hashes históricos, siga o [procedimento de conversão para
+Latin-1 da 0.2.0](../user-guide/b3-docs.md#diagnosticar-texto-utf-8-em-registros-com-largura-invalida)
+e confira o SHA-256 da cópia. Na pasta selecionada para o ensaio, coloque
+apenas o ZIP de 2025 e o TXT convertido de 2026.
 
 ```bash
 uv run --locked --no-sync python scripts/real_validation.py \

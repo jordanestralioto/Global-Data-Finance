@@ -40,6 +40,8 @@ class SourceFacts:
     declared_count: int | None = None
     quote_count: int = 0
     blank_lines: int = 0
+    utf8_quotes: int = 0
+    has_latin1_quotes: bool = False
     trailer_convention: str = ''
     generation_date: date | None = None
     first_date: date | None = None
@@ -47,6 +49,31 @@ class SourceFacts:
     market_counts: dict[str, int] = field(default_factory=dict)
     unknown_market_counts: dict[str, int] = field(default_factory=dict)
     rows_digest: Any = field(default_factory=new_rows_digest)
+
+    def layout_record(self, physical: bytes, line_number: int) -> bytes:
+        """Recover the fixed-width row and establish one source encoding."""
+        if len(physical) == 245:
+            if physical.isascii() or physical[:2] != b'01':
+                return physical
+            self.has_latin1_quotes = True
+            layout = physical
+        else:
+            label = f'{self.path.name}: line {line_number}'
+            if len(physical) < 245 or physical[:2] != b'01':
+                raise OracleMismatch(f'{label}: expected a 245-byte record')
+            try:
+                text = physical.decode('utf-8')
+                layout = text.encode('latin-1')
+            except UnicodeError as error:
+                raise OracleMismatch(f'{label}: invalid encoding') from error
+            if len(text) != 245:
+                raise OracleMismatch(f'{label}: expected 245 characters')
+            self.utf8_quotes += 1
+        if self.utf8_quotes and self.has_latin1_quotes:
+            raise OracleMismatch(
+                f'{self.path.name}: mixed encodings at line {line_number}'
+            )
+        return layout
 
 
 def inspect_source(path: Path) -> SourceFacts:
@@ -118,14 +145,15 @@ def _open_source(path: Path, member: str) -> Iterator[Any]:
 
 def iter_bounded_lines(path: Path, member: str) -> Iterator[tuple[int, bytes]]:
     """Yield source lines through the bounded reader."""
+    max_bytes = 2 * 245 + len(b'\r\n')
     with _open_source(path, member) as stream:
         line_number = 0
-        while raw_line := stream.readline(248):
+        while raw_line := stream.readline(max_bytes + 1):
             line_number += 1
-            if len(raw_line) > 247:
+            if len(raw_line) > max_bytes:
                 raise OracleMismatch(
                     f'{path.name}: physical line {line_number} exceeds '
-                    '247 bytes'
+                    f'{max_bytes} bytes'
                 )
             yield line_number, raw_line
 

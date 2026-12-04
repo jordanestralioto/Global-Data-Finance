@@ -8,11 +8,10 @@ from datetime import date
 from typing import Any
 
 from ..cotahist_parser import CotahistParserB3
-from ..integrity import B3RawLine
+from ..integrity import COTAHIST_RECORD_WIDTH, B3RawLine
 from ..row_digest import B3OrderedRowDigest
 from ..zip_reader import _OpenedCotahistSource
 from .control_records import (
-    HEADER_SIZE,
     line_error,
     validate_header,
     validate_trailer,
@@ -33,6 +32,8 @@ class ScannedDocument:
     state: str = 'before_header'
     quote_count: int = 0
     blank_lines: int = 0
+    utf8_quotes: int = 0
+    has_latin1_quotes: bool = False
     content_bytes: int = 0
     first_date: str | None = None
     last_date: str | None = None
@@ -48,14 +49,24 @@ def scan_document(
     """Scan one document and accumulate parser and digest results."""
     scanned = ScannedDocument()
     for raw_line in source.iter_raw_lines():
-        scanned.content_hash.update(raw_line.complete_bytes)
-        scanned.content_bytes += len(raw_line.complete_bytes)
+        physical = raw_line.complete_bytes
+        scanned.content_hash.update(physical)
+        scanned.content_bytes += len(physical)
         if not raw_line.content:
             scanned.blank_lines += 1
             continue
-        _validate_record_width(raw_line)
+        record = raw_line.layout_bytes
+        if len(record) != COTAHIST_RECORD_WIDTH:
+            raise line_error(
+                raw_line.context,
+                'record_length',
+                str(len(raw_line.content)),
+                f'Expected exactly {COTAHIST_RECORD_WIDTH} bytes '
+                'in the Latin-1 layout',
+            )
         _scan_record(
             raw_line,
+            record,
             year,
             target_tpmerc_codes,
             all_markets,
@@ -65,30 +76,9 @@ def scan_document(
     return scanned
 
 
-def _validate_record_width(raw_line: B3RawLine) -> None:
-    if len(raw_line.content) == HEADER_SIZE:
-        return
-    cause = f'Expected exactly {HEADER_SIZE} bytes'
-    try:
-        latin1_content = raw_line.content.decode('utf-8').encode('latin-1')
-    except (UnicodeDecodeError, UnicodeEncodeError):
-        latin1_content = b''
-    if len(latin1_content) == HEADER_SIZE:
-        cause += (
-            '; detected UTF-8 text that has the expected width in Latin-1. '
-            'Keep the original source and create a separate Latin-1 copy '
-            'before extraction'
-        )
-    raise line_error(
-        raw_line.context,
-        'record_length',
-        str(len(raw_line.content)),
-        cause,
-    )
-
-
 def _scan_record(
     raw_line: B3RawLine,
+    record: bytes,
     year: int,
     target_tpmerc_codes: set[str],
     all_markets: bool,
@@ -101,6 +91,7 @@ def _scan_record(
     elif record_type == b'01':
         _scan_quote(
             raw_line,
+            record,
             year,
             target_tpmerc_codes,
             all_markets,
@@ -137,6 +128,7 @@ def _scan_header(
 
 def _scan_quote(
     raw_line: B3RawLine,
+    record: bytes,
     year: int,
     target_tpmerc_codes: set[str],
     all_markets: bool,
@@ -150,8 +142,20 @@ def _scan_quote(
             '01',
             'Quotation is before the header or after the trailer',
         )
+    if not record.isascii():
+        if len(raw_line.content) != len(record):
+            scanned.utf8_quotes += 1
+        else:
+            scanned.has_latin1_quotes = True
+        if scanned.utf8_quotes and scanned.has_latin1_quotes:
+            raise line_error(
+                raw_line.context,
+                'record_encoding',
+                str(len(raw_line.content)),
+                'Mixed Latin-1 and UTF-8 quotations in one COTAHIST source',
+            )
     parsed = scanned.parser._parse_bytes_to_csv_row(
-        raw_line.content,
+        record,
         target_tpmerc_codes,
         context=raw_line.context,
         all_markets=all_markets,

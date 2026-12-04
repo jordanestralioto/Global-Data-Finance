@@ -27,35 +27,53 @@ com o mesmo ano do arquivo externo. Membros ausentes, aninhados, ambíguos ou
 com ano diferente são rejeitados. A fonte deve conter ao menos um registro
 `01` válido, além dos controles.
 
+### Codificação das cotações
+
+O leitor passou a aceitar cotações em UTF-8 após a versão 0.2.0. Use o ZIP ou
+TXT original em `path_of_docs`. Cada cotação `01` ocupa **245 bytes em Latin-1**,
+sem o terminador. Quando um acento em UTF-8 aumenta a largura física, o leitor
+converte a cotação em memória. Ele exige UTF-8 válido, representação exata em
+Latin-1 e os 245 bytes do layout.
+Por exemplo, o `Â` de um nome ocupa dois bytes na fonte UTF-8 e um no layout.
+
+Registros de 245 bytes mantêm seus bytes. Uma fonte com cotações acentuadas
+em codificações diferentes falha com `field=record_encoding`. Cabeçalho,
+trailer, campos e mercados excluídos passam pela validação integral nos dois
+modos. Um preço inválido em um leilão impede também uma extração de `ações`.
+
+O aviso `UTF8_QUOTATIONS` em `integrity.sources[].warnings` e no manifesto
+do Parquet conta as cotações convertidas antes do filtro. Os hashes e as
+coordenadas identificam a fonte original. Para recuperar os bytes físicos
+de qualquer cotação de uma fonte com esse aviso, use
+`registro_original.decode("latin-1").encode("utf-8")`.
+
 ### Diagnosticar texto UTF-8 em registros com largura inválida
 
-O layout COTAHIST exige registros de **245 bytes**, sem o terminador de linha.
-Um registro com 245 caracteres pode ultrapassar essa largura quando um acento
-está codificado em UTF-8. Por exemplo, `Â` ocupa dois bytes em UTF-8 e um byte
-em Latin-1. O erro `field=record_length` informa a linha física e o tamanho
+Na versão 0.2.0, o leitor exige **245 bytes físicos**, sem o terminador da
+linha. O erro `field=record_length` informa a linha física e o tamanho
 observado. Quando a conversão estrita para Latin-1 produz 245 bytes, o
-diagnóstico também identifica esse possível problema de codificação.
+diagnóstico indica que a codificação UTF-8 pode explicar a diferença.
 
-Todos os mercados são validados antes do filtro; um registro de leilão inválido
-também impede uma extração de `ações`. `fast` e `slow` aplicam a mesma regra.
-
-Depois de confirmar que a fonte é UTF-8, preserve o original e crie uma cópia
-Latin-1 em outra pasta. No Linux, para um ZIP com o membro moderno:
+Depois de confirmar que a fonte é UTF-8, preserve o original e gere uma cópia
+Latin-1 em uma pasta nova. Use este comando Bash para um ZIP com o membro
+moderno.
 
 ```bash
-set -o pipefail
-mkdir ./cotahist_latin1
-unzip -p ./cotahist/COTAHIST_A2026.ZIP COTAHIST_A2026.TXT \
-  | iconv -f UTF-8 -t ISO-8859-1 \
-  > ./cotahist_latin1/COTAHIST_A2026.TXT
+(
+  set -o pipefail
+  mkdir ./cotahist_latin1 &&
+    unzip -p ./cotahist/COTAHIST_A2026.ZIP COTAHIST_A2026.TXT \
+    | iconv -f UTF-8 -t ISO-8859-1 \
+    > ./cotahist_latin1/COTAHIST_A2026.TXT
+)
 ```
 
-Prossiga apenas se a conversão terminar com sucesso; em caso de falha, remova
-a cópia parcial antes de tentar novamente. Use `path_of_docs="./cotahist_latin1"`
-para que a cópia passe pela validação completa. A conversão deve preservar
-texto, linhas, ordem e valores, com erros estritos de codificação. No Parquet,
-`id_fonte` e `registro_original` descrevem a cópia normalizada. Guarde também
-os hashes do original e da cópia para rastrear essa preparação.
+Se a conversão falhar, descarte a cópia parcial e use uma pasta nova para
+tentar novamente. Depois de uma conversão bem-sucedida, use
+`path_of_docs="./cotahist_latin1"` para passar pela validação completa. A
+conversão preserva texto, linhas, ordem e valores. Guarde os hashes do original
+e da cópia. Na extração da cópia, os hashes e `registro_original` identificam
+a fonte convertida.
 
 ## Extrair cotações
 

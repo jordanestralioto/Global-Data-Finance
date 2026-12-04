@@ -55,6 +55,38 @@ def _extract_all_markets(
 
 
 @pytest.mark.integration
+def test_oracle_reconciles_utf8_source_bytes_and_encoding_warning(
+    tmp_path: Path,
+) -> None:
+    """Read past multiple UTF-8 accents and verify the physical source hash."""
+    source = tmp_path / 'COTAHIST_A2024.TXT'
+    quote = build_cotahist_record(market='017')
+    quote = quote[:27] + 'AÇÕES AÇÚCAR' + quote[39:]
+    payload = '\r\n'.join(
+        [
+            build_cotahist_header(2024),
+            quote,
+            build_cotahist_trailer(2024, 1),
+        ]
+    ).encode('utf-8')
+    source.write_bytes(payload)
+    result = _extract_all_markets(tmp_path, tmp_path / 'output')
+    assert result['success'] is True, result['errors']
+
+    output = Path(result['output_file'])
+    checked = reconcile_sources([source], output, public_result=result)
+
+    assert checked['verifiedRows'] == 1
+    row = pq.read_table(output).to_pylist()[0]
+    assert row['nome_resumido'] == 'AÇÕES AÇÚCAR'
+    assert (
+        row['registro_original'].decode('latin-1').encode('utf-8')
+        == payload.splitlines()[1]
+    )
+    assert row['id_fonte'] == hashlib.sha256(payload).hexdigest()
+
+
+@pytest.mark.integration
 def test_oracle_reconciles_every_source_field_and_public_report(
     tmp_path: Path,
 ) -> None:
@@ -208,10 +240,10 @@ def test_oracle_rejects_empty_ranges_and_bad_source_identity(
         inspect_source(tmp_path / 'other.txt')
 
 
-@pytest.mark.unit
-def test_oracle_control_and_numeric_decoders_are_exact(tmp_path: Path) -> None:
-    """Control, decimal, date, and text rules are independently explicit."""
-    source = SourceFacts(
+@pytest.fixture
+def source_facts(tmp_path: Path) -> SourceFacts:
+    """Supply an independent reader state for one COTAHIST source."""
+    return SourceFacts(
         path=tmp_path / 'COTAHIST_A2024.TXT',
         year=2024,
         member='',
@@ -219,13 +251,88 @@ def test_oracle_control_and_numeric_decoders_are_exact(tmp_path: Path) -> None:
         content_sha256='',
         uncompressed_bytes=0,
     )
+
+
+@pytest.mark.parametrize(
+    ('first_encoding', 'second_encoding'),
+    [('latin-1', 'utf-8'), ('utf-8', 'latin-1')],
+)
+@pytest.mark.unit
+def test_oracle_rejects_mixed_quotation_encodings(
+    source_facts: SourceFacts, first_encoding: str, second_encoding: str
+) -> None:
+    """The second accented quote cannot use a different source encoding."""
+    quote = build_cotahist_record()
+    quote = quote[:27] + 'Â' + quote[28:]
+
+    assert source_facts.layout_record(
+        quote.encode(first_encoding), 2
+    ) == quote.encode('latin-1')
+    with pytest.raises(
+        OracleMismatch,
+        match=r'^COTAHIST_A2024\.TXT: mixed encodings at line 3$',
+    ):
+        source_facts.layout_record(quote.encode(second_encoding), 3)
+
+
+@pytest.mark.parametrize(
+    ('physical_record', 'message'),
+    [
+        pytest.param(
+            b'01' + b' ' * 242,
+            'expected a 245-byte record',
+            id='short-quote',
+        ),
+        pytest.param(
+            b'99' + 'Â'.encode() + b' ' * 242,
+            'expected a 245-byte record',
+            id='wide-trailer',
+        ),
+        pytest.param(
+            b'01\xc2 ' + b' ' * 242,
+            'invalid encoding',
+            id='invalid-utf8',
+        ),
+        pytest.param(
+            b'01' + '€'.encode() + b' ' * 242,
+            'invalid encoding',
+            id='not-representable-in-latin1',
+        ),
+        pytest.param(
+            b'01' + 'ÂÂ'.encode() + b' ' * 240,
+            'expected 245 characters',
+            id='too-short-after-conversion',
+        ),
+        pytest.param(
+            b'01' + 'Â'.encode() + b' ' * 243,
+            'expected 245 characters',
+            id='too-wide-after-conversion',
+        ),
+    ],
+)
+@pytest.mark.unit
+def test_oracle_rejects_invalid_physical_records(
+    source_facts: SourceFacts, physical_record: bytes, message: str
+) -> None:
+    """Only an exact Latin-1 layout or a lossless UTF-8 quote is accepted."""
+    with pytest.raises(
+        OracleMismatch, match=rf'^COTAHIST_A2024\.TXT: line 2: {message}$'
+    ):
+        source_facts.layout_record(physical_record, 2)
+
+
+@pytest.mark.unit
+def test_oracle_control_and_numeric_decoders_are_exact(
+    source_facts: SourceFacts,
+) -> None:
+    """Control, decimal, date, and text rules are independently explicit."""
     header = build_cotahist_header(2024).encode()
     trailer = build_cotahist_trailer(2024, 1).encode()
-    assert validate_header(header, source, 1).year == 2024
-    source.header = header
-    source.quote_count = 1
-    validate_trailer(trailer, source, 3)
-    assert source.declared_count == 3
+    assert validate_header(header, source_facts, 1).year == 2024
+    source_facts.header = header
+    source_facts.quote_count = 1
+    validate_trailer(trailer, source_facts, 3)
+    assert source_facts.declared_count == 3
 
     by_name = {field.name: field for field in FIELD_DEFINITIONS}
     assert decode_field(

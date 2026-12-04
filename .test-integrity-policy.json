@@ -13,6 +13,10 @@
   "uncommitted_test_removals": {
     "tests/tooling/test_release_reviews.py": "Removed before its first commit because release acceptance no longer requires versioned planning or reviewer records. Native, campaign, SHA, coverage, and distribution checks remain covered by test_release_acceptance.py, including acceptance without planning files."
   },
+  "test_replacements": {
+    "tests/application/b3_docs/test_document_validation_matrix.py::test_utf8_source_requires_an_explicit_latin1_copy": "test_source_encoding_preserves_layout_and_physical_provenance exercises the same quote directly from UTF-8 and Latin-1 sources in both modes. It verifies the original bytes, hashes, coordinates, and manifest after extraction.",
+    "tests/application/b3_docs/test_document_validation_matrix.py::test_encoding_hint_requires_lossless_latin1_conversion": "test_wrong_width_requires_lossless_latin1_conversion retains the invalid UTF-8 and unrepresentable character cases and adds a wrong-width record after conversion. All must fail before publication."
+  },
   "allowed_assertion_reductions": [
     {
       "path": "tests/application/cvm_docs/test_file_validation.py",
@@ -45,11 +49,13 @@
     },
     {
       "path": "tests/brazil/b3_data/historical_quotes/test_zip_reader.py",
-      "diff_sha256": "58088e27b0b1bc949cc7f302d786d3a1a46ef1899885848e28478221040c8d21",
+      "diff_sha256": "eaa880b5ee6c43a068a5d91ec705e5477dc01f18e9f82869b06324533eda7314",
       "replacement_test_ids": [
-        "tests/brazil/b3_data/historical_quotes/test_zip_reader.py::test_reader_does_not_schedule_a_coroutine_for_each_source_batch"
+        "tests/brazil/b3_data/historical_quotes/test_zip_reader.py::test_reader_does_not_schedule_a_coroutine_for_each_source_batch",
+        "tests/brazil/b3_data/historical_quotes/test_zip_reader.py::test_text_reader_preserves_layout_and_raw_reader_preserves_wire_bytes",
+        "tests/brazil/b3_data/historical_quotes/test_zip_reader.py::test_reader_rejects_overwide_line_after_quote_record"
       ],
-      "reason": "Reader coroutine scheduler removed in favor of streaming batches; full zip/txt processing invariants and error boundaries remain verified."
+      "reason": "The reader coroutine scheduler was removed in favor of streaming batches. The updated patch against v0.1.4 retains that regression and adds checks for exact physical bytes, lossless UTF-8 decoding, and oversized lines in both TXT and ZIP inputs."
     },
     {
       "path": "tests/brazil/b3_data/historical_quotes/test_processing_mode.py",

@@ -2,7 +2,7 @@
 
 O schema Parquet padrão produzido por `HistoricalQuotesB3` é a versão `2`. Os
 20 campos históricos mantêm a ordem e os valores lógicos; a versão acrescenta
-campos oficiais do COTAHIST, tipo do registro, proveniência e os bytes originais.
+campos oficiais do COTAHIST, tipo do registro, proveniência e a cotação completa.
 Todos os campos são obrigatórios, exceto `data_vencimento`. O footer contém o
 manifesto de integridade e a impressão digital lógica do schema.
 
@@ -41,7 +41,13 @@ manifesto de integridade e a impressão digital lógica do schema.
 | `membro_origem`          | `large_string`               | Membro ZIP selecionado; vazio para TXT            |
 | `ano_origem`             | `int64`                      | Ano validado pelo nome do arquivo                 |
 | `linha_origem`           | `int64`                      | Linha física de origem, começando em 1            |
-| `registro_original`      | `fixed_size_binary[245]`     | Bytes originais do registro `01`, sem terminador  |
+| `registro_original`      | `fixed_size_binary[245]`     | Registro `01` completo em Latin-1, sem terminador |
+
+Para uma fonte Latin-1, `registro_original` contém os bytes físicos da cotação.
+Para uma fonte com o aviso `UTF8_QUOTATIONS`, a expressão
+`registro_original.decode("latin-1").encode("utf-8")` recupera os bytes
+físicos exatos. Em ambos os casos, `id_fonte` identifica o conteúdo físico
+descompactado, incluindo os terminadores de linha.
 
 `preco_exercicio` e `preco_exercicio_pontos` são decimais exatos com escalas 2
 e 6; valores financeiros não passam por ponto flutuante. As posições seguem o

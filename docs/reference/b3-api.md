@@ -342,6 +342,8 @@ Cada item de `sources` contém estas chaves obrigatórias:
 | `verified_rows_sha256` | `str \| None` | Digest conferido na saída; `None` antes da verificação |
 
 `B3SourceWarningReport` contém `code: str`, `count: int` e `explanation: str`.
+O código `UTF8_QUOTATIONS` conta cotações convertidas do UTF-8 sem perda para
+o layout Latin-1, inclusive em mercados excluídos da saída.
 `B3IntegrityWarning` acrescenta `source: str`, o nome da fonte ou do Parquet
 publicado. Os códigos de limpeza pós-commit estão descritos em `extract()`.
 O [schema B3 v2](b3-schema-v2.md) define o framing do digest de linhas.

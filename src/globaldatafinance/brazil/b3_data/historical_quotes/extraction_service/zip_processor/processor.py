@@ -193,7 +193,7 @@ class ZipProcessorB3:
                 context = raw_line.context
                 member = context.zip_member or member
                 row = parser._parse_bytes_to_csv_row(
-                    raw_line.content,
+                    raw_line.layout_bytes,
                     target_tpmerc_codes,
                     context=context,
                     all_markets=all_markets,

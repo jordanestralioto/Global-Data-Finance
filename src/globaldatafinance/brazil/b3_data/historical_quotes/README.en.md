@@ -34,16 +34,16 @@ configuration; `documents_to_download` contains resolved absolute paths.
 
 The `fast` and `slow` modes retain distinct batch and concurrency limits and the same
 integrity validation. Full private Parquet readback verifies schema, metadata,
-counts, provenance, original bytes, and digests before publication. Failures
-return zero output counters and preserve the previous published result.
+counts, provenance, the 245 layout bytes, and digests before publication.
+Failures return zero output counters and preserve the previous published result.
 
 Every worker uses canonical conversion and verifies source replay and the
 ordered digest, including when its factory returns a parser subclass. Internal
 extensions must implement the complete `CotahistParserB3` contract.
 
 `iter_lines()`, `read_lines_from_zip()`, and `ParquetWriterB3` remain available
-to their existing callers. Text reading derives from the original bytes;
-writing uses the same Arrow sessions and current schema. These interfaces do
+to their existing callers. Text reading uses the Latin-1 layout bytes.
+Writing uses the same Arrow sessions and current schema. These interfaces do
 not retain an alternative production parser or engine.
 
 The standalone writer closes its session and Parquet readers before publishing

@@ -26,6 +26,7 @@ from .integrity import (
     B3RecordContext,
     CotahistLineTooLongError,
     iter_bounded_cotahist_lines,
+    split_line_terminator,
 )
 
 
@@ -83,7 +84,7 @@ class ZipFileReaderB3:
     ) -> Iterator[tuple[str, B3RecordContext]]:
         """Decode byte-preserved records for string-based callers."""
         for raw_line in self.iter_raw_lines(source_path):
-            yield raw_line.content.decode('latin-1'), raw_line.context
+            yield raw_line.layout_bytes.decode('latin-1'), raw_line.context
 
     async def read_lines_from_zip(self, zip_path: str) -> AsyncIterator[str]:
         """Retain the asynchronous reader contract without per-line pauses."""
@@ -167,7 +168,7 @@ def _raw_line_with_context(
     line_number: int,
 ) -> B3RawLine:
     """Split one terminator without changing the fixed-width record bytes."""
-    content, terminator = _split_line_terminator(raw_line)
+    content, terminator = split_line_terminator(raw_line)
     context = B3RecordContext(
         source_basename=source_basename,
         zip_member=member,
@@ -177,12 +178,3 @@ def _raw_line_with_context(
         raw_preview=content[:80].decode('latin-1'),
     )
     return B3RawLine(content, terminator, context)
-
-
-def _split_line_terminator(raw_line: bytes) -> tuple[bytes, bytes]:
-    """Split one physical CRLF, LF, or CR line ending."""
-    if raw_line.endswith(b'\r\n'):
-        return raw_line[:-2], b'\r\n'
-    if raw_line.endswith(b'\n') or raw_line.endswith(b'\r'):
-        return raw_line[:-1], raw_line[-1:]
-    return raw_line, b''

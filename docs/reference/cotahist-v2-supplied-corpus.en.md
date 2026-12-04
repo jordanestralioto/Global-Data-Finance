@@ -101,9 +101,9 @@ replacing its hashes or attributing later records to its September snapshot.
 The official 2026 ZIP has SHA-256
 `26f2a0c96e37f2cfdca02e467f472d764a91e1c908a38edc0002c2c8ef913021`.
 Physical line 2,072,135, dated 2026-10-22 with ticker `FR0T5L`, occupies 246
-UTF-8 bytes. [Rejection of the original](../dev-guide/benchmark-results/cotahist-release-20261109/official-2026-rejection.json)
-is expected and preserves existing output: the contract still requires 245
-bytes. The campaign used a TXT copy strictly converted from UTF-8 to Latin-1,
+UTF-8 bytes. The version used in November recorded the
+[rejection of the original](../dev-guide/benchmark-results/cotahist-release-20261109/official-2026-rejection.json).
+The campaign used a TXT copy strictly converted from UTF-8 to Latin-1,
 changing only this record while retaining the original. Its SHA-256 is
 `44ee9ffb6bc33d1d205d17966d6e7d5108c4b014b55b5290cff43ee63dfe5be6`.
 
@@ -116,9 +116,12 @@ in market `021`. The ordered logical digest is
 `19f73a7a8471d38c2c592ea50d904c53dbacf2b036b4d5291dda63b1dbf7835d`.
 This local Linux run does not replace final-commit acceptance in CI.
 
-To reproduce, retain source hashes and prepare the copy following the
-[encoding guide](../user-guide/b3-docs.en.md#diagnose-utf-8-text-in-records-with-an-invalid-width),
-leaving only the 2025 ZIP and converted 2026 TXT in the selected directory:
+The current reader accepts the original ZIP under the
+[quotation encoding rules](../user-guide/b3-docs.en.md#quotation-encoding).
+To reproduce the historical hashes, follow the [0.2.0 Latin-1 conversion
+procedure](../user-guide/b3-docs.en.md#diagnose-utf-8-text-in-records-with-an-invalid-width)
+and check the copy's SHA-256. Place only the 2025 ZIP and the converted
+2026 TXT in the directory selected for the campaign.
 
 ```bash
 uv run --locked --no-sync python scripts/real_validation.py \

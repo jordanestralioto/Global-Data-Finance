@@ -8,8 +8,6 @@ from .....macro_exceptions import ExtractionError
 from ..integrity import B3RecordContext
 from ..layout import B3_QUOTATION_WIDTH
 
-HEADER_SIZE = B3_QUOTATION_WIDTH
-
 
 def validate_header(
     record: bytes,

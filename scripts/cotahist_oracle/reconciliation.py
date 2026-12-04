@@ -126,12 +126,8 @@ def _reconcile_source(
         if not content:
             fact.blank_lines += 1
             continue
-        if len(content) != 245:
-            raise OracleMismatch(
-                f'{fact.path.name}: line {line_number} has '
-                f'{len(content)} bytes, expected 245'
-            )
-        _consume_source_line(fact, content, line_number, output_rows, totals)
+        layout = fact.layout_record(content, line_number)
+        _consume_source_line(fact, layout, line_number, output_rows, totals)
 
 
 def _consume_source_line(

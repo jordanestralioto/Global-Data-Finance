@@ -232,6 +232,18 @@ def _expected_source_warnings(source: SourceFacts) -> list[dict[str, Any]]:
                 ),
             }
         )
+    if source.utf8_quotes:
+        warnings.append(
+            {
+                'code': 'UTF8_QUOTATIONS',
+                'count': source.utf8_quotes,
+                'explanation': (
+                    'UTF-8 quotations were losslessly encoded in the '
+                    '245-byte Latin-1 layout. Source hashes cover '
+                    'physical bytes.'
+                ),
+            }
+        )
     warnings.extend(
         {
             'code': 'UNKNOWN_TPMERC',

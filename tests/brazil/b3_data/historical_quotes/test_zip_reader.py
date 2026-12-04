@@ -83,6 +83,29 @@ async def test_reader_plain_txt_and_zip_preserve_identical_fixed_width_lines(
     assert zip_lines[1].endswith('001')
 
 
+@pytest.mark.parametrize(
+    ('ticker', 'encoding'), [('AÇÕESÚ', 'utf-8'), ('Ã©', 'latin-1')]
+)
+def test_text_reader_preserves_layout_and_raw_reader_preserves_wire_bytes(
+    tmp_path: Path, ticker: str, encoding: str
+) -> None:
+    """A 245-byte Latin-1 row can contain a valid UTF-8 byte sequence."""
+    quote = build_cotahist_record(ticker=ticker)
+    payload = quote.encode(encoding) + b'\r\n'
+    path = tmp_path / 'COTAHIST_A2024.ZIP'
+    write_zip(path, {'COTAHIST_A2024.TXT': payload})
+    reader = ZipFileReaderB3()
+
+    (raw,) = reader.iter_raw_lines(str(path))
+    ((text, context),) = reader.iter_lines(str(path))
+
+    assert raw.complete_bytes == payload
+    assert raw.content == quote.encode(encoding)
+    assert raw.terminator == b'\r\n'
+    assert text == quote
+    assert context.physical_line == 1
+
+
 @pytest.mark.asyncio
 @pytest.mark.parametrize('extension', ['TXT', 'ZIP'])
 async def test_reader_accepts_official_header_and_trailer_widths(
@@ -187,12 +210,13 @@ async def test_reader_rejects_empty_txt_before_streaming(
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize('extension', ['TXT', 'ZIP'])
+@pytest.mark.parametrize('byte_length', [248, 1_000_002])
 async def test_reader_rejects_overwide_line_after_quote_record(
-    tmp_path: Path, extension: str
+    tmp_path: Path, extension: str, byte_length: int
 ) -> None:
     """The parser never receives a complete oversized line from either IO."""
     record = build_cotahist_record(ticker='BOUNDED')
-    oversized_line = build_long_cotahist_line(1_000_002)
+    oversized_line = build_long_cotahist_line(byte_length)
     payload = record.encode('latin-1') + b'\n' + oversized_line + b'\n'
     if extension == 'TXT':
         path = tmp_path / 'COTAHIST_A2024.TXT'

@@ -34,17 +34,17 @@ configuração; `documents_to_download` contém caminhos absolutos resolvidos.
 
 Os modos `fast` e `slow` mantêm limites de lote e concorrência distintos e a mesma
 validação de integridade. A leitura completa do Parquet privado verifica schema,
-metadata, contagens, proveniência, bytes originais e digests antes da publicação.
-Falhas retornam contadores de saída zerados e preservam o resultado anterior.
+metadata, contagens, proveniência, os 245 bytes do layout e digests antes da
+publicação. Falhas retornam contadores de saída zerados e preservam o resultado anterior.
 
 Todo worker usa a conversão canônica e confere a releitura da fonte e o digest
 ordenado, inclusive quando a fábrica retorna uma subclasse do parser. Extensões
 internas devem implementar o contrato completo de `CotahistParserB3`.
 
 `iter_lines()`, `read_lines_from_zip()` e `ParquetWriterB3` continuam disponíveis
-para seus consumidores existentes. A leitura textual deriva dos bytes originais;
-a escrita usa as mesmas sessões Arrow e o schema atual. Essas interfaces não
-mantêm um parser ou um engine produtivo alternativo.
+para seus consumidores existentes. A leitura textual usa os bytes do layout
+Latin-1. A escrita usa as mesmas sessões Arrow e o schema atual. Essas
+interfaces não mantêm um parser ou um engine produtivo alternativo.
 
 O writer avulso fecha a sessão e os leitores Parquet antes de publicar ou
 remover o temporário. Falhas de conversão, append ou publicação preservam o

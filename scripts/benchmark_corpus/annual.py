@@ -77,7 +77,7 @@ def annual_b3_rows(paths: tuple[Path, ...]) -> Iterator[dict[str, Any]]:
             content, _terminator = split_line_terminator(raw_line)
             if content[:2] == b'01':
                 yield decode_quote(
-                    content,
+                    source.layout_record(content, line_number),
                     source_name=path.name,
                     member=source.member,
                     year=source.year,

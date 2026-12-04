@@ -13,10 +13,11 @@ from .async_execution import check_phase_cancellation
 from .layout import B3_QUOTATION_WIDTH
 
 COTAHIST_RECORD_WIDTH = B3_QUOTATION_WIDTH
-_COTAHIST_MAX_PHYSICAL_LINE_CONTENT_BYTES = COTAHIST_RECORD_WIDTH + 2
+_COTAHIST_MAX_LATIN1_CONTENT_BYTES = COTAHIST_RECORD_WIDTH + 2
 _COTAHIST_MAX_LINE_ENDING_BYTES = 2
+# Each Latin-1 character takes at most two bytes on the UTF-8 wire.
 _COTAHIST_MAX_PHYSICAL_LINE_BYTES = (
-    _COTAHIST_MAX_PHYSICAL_LINE_CONTENT_BYTES + _COTAHIST_MAX_LINE_ENDING_BYTES
+    2 * COTAHIST_RECORD_WIDTH + _COTAHIST_MAX_LINE_ENDING_BYTES
 )
 
 
@@ -45,6 +46,31 @@ class B3RawLine:
         """Return the exact physical line bytes as read from the source."""
         return self.content + self.terminator
 
+    @property
+    def layout_bytes(self) -> bytes:
+        """Return the fixed-width representation for parsing and Parquet."""
+        return _quotation_layout_bytes(self.content)
+
+
+def _quotation_layout_bytes(content: bytes) -> bytes:
+    """Recognize only an expanded UTF-8 quote that fits Latin-1 exactly."""
+    if len(content) <= COTAHIST_RECORD_WIDTH or not content.startswith(b'01'):
+        return content
+    try:
+        layout = content.decode('utf-8').encode('latin-1')
+    except (UnicodeDecodeError, UnicodeEncodeError):
+        return content
+    return layout if len(layout) == COTAHIST_RECORD_WIDTH else content
+
+
+def split_line_terminator(raw_line: bytes) -> tuple[bytes, bytes]:
+    """Remove exactly one physical line ending."""
+    if raw_line.endswith(b'\r\n'):
+        return raw_line[:-2], b'\r\n'
+    if raw_line.endswith((b'\n', b'\r')):
+        return raw_line[:-1], raw_line[-1:]
+    return raw_line, b''
+
 
 def iter_bounded_cotahist_lines(
     source: BoundedLineSource,
@@ -55,17 +81,18 @@ def iter_bounded_cotahist_lines(
         if line_number % 128 == 0:
             check_phase_cancellation()
         line_number += 1
-        content = raw_line.removesuffix(b'\r\n').removesuffix(b'\n')
-        content = content.removesuffix(b'\r')
-        if (
-            len(raw_line) > _COTAHIST_MAX_PHYSICAL_LINE_BYTES
-            or len(content) > _COTAHIST_MAX_PHYSICAL_LINE_CONTENT_BYTES
-        ):
-            raise CotahistLineTooLongError(
-                f'physical line {line_number} exceeds the COTAHIST '
-                'physical-line limit of '
-                f'{_COTAHIST_MAX_PHYSICAL_LINE_CONTENT_BYTES} content bytes'
-            )
+        if len(raw_line) > _COTAHIST_MAX_LATIN1_CONTENT_BYTES:
+            content, _ = split_line_terminator(raw_line)
+            if len(raw_line) > _COTAHIST_MAX_PHYSICAL_LINE_BYTES or (
+                len(_quotation_layout_bytes(content))
+                > _COTAHIST_MAX_LATIN1_CONTENT_BYTES
+            ):
+                raise CotahistLineTooLongError(
+                    f'physical line {line_number} exceeds the COTAHIST '
+                    'physical-line limit of '
+                    f'{_COTAHIST_MAX_LATIN1_CONTENT_BYTES} content bytes '
+                    'without a lossless UTF-8 quotation'
+                )
         yield line_number, raw_line
 
 

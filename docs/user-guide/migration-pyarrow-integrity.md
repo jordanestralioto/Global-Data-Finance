@@ -114,10 +114,10 @@ conferiu 6.604.374 cotações até 06/11/2026, com igualdade integral entre
 
 **Fonte oficial 2026 e espaço em disco:** uma versão de
 `COTAHIST_A2026.ZIP` publicada em novembro contém um registro UTF-8 com 246
-bytes, em vez dos 245 bytes exigidos. A validação estrita rejeita esse arquivo
-e preserva a saída anterior. Preserve o original e siga a
-[conversão explícita para uma cópia Latin-1](b3-docs.md#diagnosticar-texto-utf-8-em-registros-com-largura-invalida);
-os hashes e `registro_original` dessa extração identificam a cópia convertida.
+bytes, em vez dos 245 bytes exigidos pela 0.2.0. A validação estrita nessa
+versão rejeita o arquivo e preserva a saída anterior. Preserve o original e
+siga a [conversão explícita para uma cópia Latin-1](b3-docs.md#diagnosticar-texto-utf-8-em-registros-com-largura-invalida).
+Os hashes e `registro_original` dessa extração identificam a cópia convertida.
 A [regra de espaço livre](b3-docs.md#espaco-livre-antes-da-extracao) é uma
 estimativa conservadora para staging e publicação, e pode superar bastante
 o tamanho do Parquet final.
@@ -136,6 +136,13 @@ O progresso e os resumos de CVM e B3 deixam de abortar com
 `UnicodeEncodeError` nesse caso: as barras usam `#` e `-`, e símbolos sem
 suporte viram `?`. A versão 0.1.4 tinha essa falha.
 
+## Mudanças após a 0.2.0
+
+O leitor passou a aceitar o ZIP ou TXT original com cotações em UTF-8 que
+se convertem sem perda para os 245 bytes do layout Latin-1. Os hashes
+identificam a fonte original e o manifesto registra o aviso `UTF8_QUOTATIONS`.
+Consulte [Codificação das cotações](b3-docs.md#codificacao-das-cotacoes).
+
 ## B3
 
 Todas as linhas `01` são validadas e convertidas antes da seleção de mercados.
@@ -152,7 +159,7 @@ versionado `2`. O padrão agora é `assets_list=None`, equivalente a
 `assets_list=["todos"]`: todas as cotações `01` com TPMERC numérico são
 preservadas, incluindo `021` e códigos ainda desconhecidos. A saída tem 32
 colunas, incluindo os cinco campos oficiais antes ausentes, coordenadas da
-fonte e os 245 bytes originais de cada cotação. Valores financeiros são
+fonte e os 245 bytes de cada cotação em Latin-1. Valores financeiros são
 decimais exatos; `preco_exercicio_pontos` usa escala 6.
 
 Parquets v1 não contêm linhas TPMERC `021`, todos os campos oficiais nem bytes

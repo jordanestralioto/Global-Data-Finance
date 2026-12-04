@@ -73,6 +73,12 @@ linhas excedentes, cabeçalhos ausentes e estruturas ambíguas falham sem
 publicar. CSV apenas com cabeçalho produz Parquet vazio com campos null, ordem
 do cabeçalho e sem metadata pandas.
 
+Após a versão 0.2.0, a exigência de 245 bytes físicos para cotações `01`
+foi substituída pelo contrato de [codificação das cotações](../user-guide/b3-docs.md#codificacao-das-cotacoes).
+O leitor passou a aceitar cotações em UTF-8 quando a conversão estrita e sem
+perda resulta nos 245 bytes do layout Latin-1. As demais regras B3 de Q4
+continuam aplicáveis.
+
 B3 aceita somente linhas vazias, controles 00/99 e registros 01 de exatamente
 245 bytes. Todos os campos de cada cotação são validados antes do filtro
 TPMERC; valores inválidos nunca viram zero, string vazia ou nulo. A seleção

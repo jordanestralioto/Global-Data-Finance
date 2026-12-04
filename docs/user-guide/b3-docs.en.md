@@ -27,35 +27,52 @@ same year as the outer file. Missing, nested, ambiguous, or wrong-year members
 are rejected. Sources must contain at least one valid `01` record in addition
 to their controls.
 
+### Quotation encoding
+
+Support for UTF-8 quotations was added after 0.2.0. Pass the original ZIP or
+TXT to `path_of_docs`. Each `01` quotation occupies **245 bytes in Latin-1**,
+excluding the terminator. When a UTF-8 accent increases the physical width,
+the reader converts the quotation in memory. It requires valid UTF-8, an exact
+Latin-1 representation, and the full 245-byte layout. For example, `Â` in a
+name occupies two bytes in the UTF-8 source and one in the layout.
+
+Records that occupy 245 bytes retain their bytes. A source with accented
+quotations in different encodings fails with `field=record_encoding`. Both
+modes fully validate the header, trailer, fields, and excluded markets. An
+invalid price in an auction also stops an `ações` extraction.
+
+The `UTF8_QUOTATIONS` warning in `integrity.sources[].warnings` and in the
+Parquet manifest counts converted quotations before filtering. Hashes and
+coordinates identify the original source. To recover the physical bytes of
+any quotation from a source with this warning, use
+`registro_original.decode("latin-1").encode("utf-8")`.
+
 ### Diagnose UTF-8 text in records with an invalid width
 
-The COTAHIST layout requires **245-byte** records, excluding the line ending.
-A record with 245 characters can exceed this width when an accent is encoded
-in UTF-8. For example, `Â` occupies two bytes in UTF-8 and one byte in Latin-1.
-The `field=record_length` error reports the physical line and observed size.
-When strict conversion to Latin-1 produces 245 bytes, the diagnostic also
-identifies this possible encoding problem.
+In release 0.2.0, the reader requires **245 physical bytes**, excluding the
+line ending. The `field=record_length` error reports the physical line and
+observed size. When strict conversion to Latin-1 produces 245 bytes, the
+diagnostic indicates that UTF-8 encoding may explain the difference.
 
-Every market is validated before filtering; an invalid auction record also
-prevents an `ações` extraction. `fast` and `slow` apply the same rule.
-
-After confirming that the source is UTF-8, preserve the original and create a
-Latin-1 copy in another directory. On Linux, for a ZIP with the modern member:
+After confirming that the source is UTF-8, retain the original and create a
+Latin-1 copy in a new directory. Use this Bash command for a ZIP with the
+modern member.
 
 ```bash
-set -o pipefail
-mkdir ./cotahist_latin1
-unzip -p ./cotahist/COTAHIST_A2026.ZIP COTAHIST_A2026.TXT \
-  | iconv -f UTF-8 -t ISO-8859-1 \
-  > ./cotahist_latin1/COTAHIST_A2026.TXT
+(
+  set -o pipefail
+  mkdir ./cotahist_latin1 &&
+    unzip -p ./cotahist/COTAHIST_A2026.ZIP COTAHIST_A2026.TXT \
+    | iconv -f UTF-8 -t ISO-8859-1 \
+    > ./cotahist_latin1/COTAHIST_A2026.TXT
+)
 ```
 
-Proceed only if conversion succeeds; on failure, remove the partial copy before
-trying again. Use `path_of_docs="./cotahist_latin1"` so the copy goes through
-full validation. Conversion must preserve text, lines, order, and values, with
-strict encoding errors. In Parquet, `id_fonte` and `registro_original` describe
-the normalized copy. Also retain hashes of the original and copy to track this
-preparation.
+If conversion fails, discard the partial copy and use a new directory to try
+again. After a successful conversion, use `path_of_docs="./cotahist_latin1"`
+for full validation. The conversion preserves text, lines, order, and values.
+Retain the original and copy hashes. When you extract the copy, the hashes and
+`registro_original` identify the converted source.
 
 ## Extract quotes
 

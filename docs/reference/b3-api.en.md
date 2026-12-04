@@ -342,6 +342,8 @@ Each item in `sources` contains these required keys:
 | `verified_rows_sha256` | `str \| None` | Verified output digest; `None` before verification |
 
 `B3SourceWarningReport` contains `code: str`, `count: int`, and `explanation: str`.
+The `UTF8_QUOTATIONS` code counts quotations losslessly converted from UTF-8
+to the Latin-1 layout, including markets excluded from the output.
 `B3IntegrityWarning` adds `source: str`, the input or published Parquet basename.
 Post-commit cleanup warning codes are described under `extract()`.
 The [B3 v2 schema](b3-schema-v2.md) defines the row-digest framing.

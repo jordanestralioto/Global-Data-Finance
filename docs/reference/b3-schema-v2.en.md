@@ -2,7 +2,7 @@
 
 The default Parquet schema produced by `HistoricalQuotesB3` is version `2`.
 The 20 historical fields retain their order and logical values; v2 adds
-official COTAHIST fields, the record type, provenance, and original bytes.
+official COTAHIST fields, the record type, provenance, and the full quotation.
 Every field is required except `data_vencimento`. The footer carries the
 integrity manifest and logical schema fingerprint.
 
@@ -41,7 +41,13 @@ integrity manifest and logical schema fingerprint.
 | `membro_origem`          | `large_string`               | Selected ZIP member; empty for TXT                |
 | `ano_origem`             | `int64`                      | Year validated from the filename                  |
 | `linha_origem`           | `int64`                      | One-based physical source line                    |
-| `registro_original`      | `fixed_size_binary[245]`     | Original `01` record bytes without a terminator   |
+| `registro_original`      | `fixed_size_binary[245]`     | Complete `01` record in Latin-1 without a terminator |
+
+For a Latin-1 source, `registro_original` contains the physical quotation
+bytes. For a source with the `UTF8_QUOTATIONS` warning, use
+`registro_original.decode("latin-1").encode("utf-8")` to recover the exact
+physical bytes. In both cases, `id_fonte` identifies the physical uncompressed
+contents, including line terminators.
 
 `preco_exercicio` and `preco_exercicio_pontos` use exact decimals with scales
 2 and 6; financial values never pass through floating point. Positions follow

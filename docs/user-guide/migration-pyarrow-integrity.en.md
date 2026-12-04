@@ -111,11 +111,11 @@ verified 6,604,374 quotations through 2026-11-06 with exact `fast`/`slow`
 equality, using the Latin-1 copy explicitly recorded below.
 
 **Official 2026 source and disk space:** a November version of
-`COTAHIST_A2026.ZIP` contains one UTF-8 record occupying 246 bytes instead of
-the required 245. Strict validation rejects that file and preserves the
-previous output. Retain the original and follow the
-[explicit conversion to a Latin-1 copy](b3-docs.en.md#diagnose-utf-8-text-in-records-with-an-invalid-width);
-the extraction hashes and `registro_original` identify that converted copy.
+`COTAHIST_A2026.ZIP` contains a UTF-8 record that occupies 246 bytes, while
+0.2.0 requires 245 bytes. Strict validation in that release rejects the file
+and preserves the previous output. Retain the original and follow the
+[explicit conversion to a Latin-1 copy](b3-docs.en.md#diagnose-utf-8-text-in-records-with-an-invalid-width).
+The extraction hashes and `registro_original` identify the converted copy.
 The [free-space rule](b3-docs.en.md#free-space-before-extraction) conservatively
 estimates staging and publication needs and can substantially exceed the
 final Parquet size.
@@ -134,6 +134,13 @@ progress and summaries no longer abort with `UnicodeEncodeError` there: bars
 use `#` and `-`, and unsupported symbols become `?`. The 0.1.4 release had
 this failure.
 
+## Changes after 0.2.0
+
+The reader gained support for original ZIP or TXT sources with UTF-8 quotations
+that convert losslessly to the 245-byte Latin-1 layout. The hashes identify the
+original source, and the manifest records the `UTF8_QUOTATIONS` warning.
+See [Quotation encoding](b3-docs.en.md#quotation-encoding).
+
 ## B3
 
 Every `01` record is validated and converted before market selection. Blank
@@ -149,8 +156,8 @@ The persisted COTAHIST contract changed incompatibly to versioned schema `2`.
 The default is now `assets_list=None`, equivalent to `assets_list=["todos"]`:
 all type-`01` quotations with numeric TPMERC codes are preserved, including
 `021` and codes that are not yet known. The output has 32 columns, adding the
-five previously omitted official fields, source coordinates, and the original
-245 bytes of each quote. Financial values use exact decimals;
+five previously omitted official fields, source coordinates, and all
+245 Latin-1 bytes of each quote. Financial values use exact decimals;
 `preco_exercicio_pontos` has scale 6.
 
 Version 1 Parquets do not contain TPMERC `021` rows, all official fields, or
