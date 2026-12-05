@@ -49,9 +49,11 @@ is outside the matrix, the campaign stops with exit code 1; omit this option
 for intentionally partial campaigns. Every CSV is reconciled field by field by an
 independent parser, including headers, ordering, empty fields, and counts.
 Results record hashes for every ZIP member, attachments, and compared fields.
-For complete CVM history, use `--initial-year 2003 --document all`; ZIPs the
-facade retains in the isolated workspace are removed by the executor only
-after evidence is persisted, along with other campaign artifacts.
+To check the full CVM history, use `--source cvm`, `--document all`, and
+`--verify-cvm-catalog`. Supply `--cvm-output` and `--report` and omit both years.
+The campaign then includes IPE from 2003 and the other types from their first
+years. The runner removes the ZIPs and other artifacts from the isolated
+workspace after writing the evidence.
 
 ## Historical baseline and monitoring
 

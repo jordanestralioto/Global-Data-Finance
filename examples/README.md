@@ -92,8 +92,21 @@ Os arquivos serão salvos em `dados_cvm`. Parquet é o formato de dados gerado
 pela conversão; os ZIPs originais também são preservados. Os documentos reúnem
 várias empresas, e o download pode levar alguns minutos.
 
-O arquivo está configurado para **2010 a 2026**, com `DOCUMENTS = []`
-para todos os tipos. Para uma primeira execução menor, use o bloco acima.
+O exemplo vem configurado para baixar `DFP` de 2024 a 2026. Para baixar e
+converter todo o histórico da CVM, use este bloco `SETTINGS`.
+
+```python
+INITIAL_YEAR = None
+LAST_YEAR = None
+DESTINATION_PATH = './dados_cvm'
+DOCUMENTS: list[str] = []
+AUTOMATIC_EXTRACTOR = True
+```
+
+A lista vazia seleciona todos os tipos. Com os dois limites em `None`, a
+biblioteca começa no primeiro ano de cada tipo e segue até o ano corrente.
+Para processar apenas o IPE de 2003 a 2009, use `DOCUMENTS = ['IPE']`,
+`INITIAL_YEAR = 2003` e `LAST_YEAR = 2009`.
 
 ### Exemplo 02: cotações da B3
 

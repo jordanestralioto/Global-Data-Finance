@@ -115,7 +115,7 @@ def get_available_years(self) -> AvailableYearsInfoCVM:
 Returns an `AvailableYearsInfoCVM` named tuple with the first supported years
 and the current system year:
 
-- `general_min_year` (`int`): Minimum available year for standard documents (e.g. 2010).
+- `general_min_year` (`int`) gives the first year for DFP, FCA, and FRE (2010).
 - `itr_min_year` (`int`): Minimum available year for quarterly ITR filings (e.g. 2011).
 - `cgvn_vlmo_min_year` (`int`): Minimum available year for CGVN / VLMO filings (e.g. 2018).
 - `current_year` (`int`): Current system year.

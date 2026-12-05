@@ -15,20 +15,28 @@ Downloads require internet access; Parquet conversion is optional.
 | `VLMO` | Traded and held securities | 2018 |
 | `IPE` | Periodic and occasional documents | 2003 |
 
-Start and end years are inclusive. In mixed selections, each document respects
-its first year. `get_available_docs()` returns codes and descriptions;
-`get_available_years()` returns the limits by group and the current year.
+The table shows the first annual ZIP for each type in the
+[official CVM directories](https://dados.cvm.gov.br/dados/CIA_ABERTA/DOC/).
+`get_available_docs()` lists the types. In `get_available_years()`,
+`ipe_min_year` gives the first IPE year (2003) and `general_min_year` gives
+the first year for DFP, FCA, and FRE (2010).
 
 ## Download and convert
+
+To convert the full history, omit `list_docs`, `initial_year`, and `last_year`.
+The library selects each type from its first year through the current year,
+including both bounds. This is the largest possible workload: in 2026, it
+covers 109 ZIPs. In the
+[reference measurement](../dev-guide/benchmarks.md#31-historical-baseline-v2-17-years-20102026-revision-703d9ab),
+the 102 ZIPs from 2010 through 2026 alone took about 15 minutes and produced
+70.8 million rows. For a first run, prefer a small range, such as
+`list_docs=["DFP"]` with `initial_year=2023` and `last_year=2023`.
 
 ```python
 from globaldatafinance import FundamentalStocksDataCVM
 
 result = FundamentalStocksDataCVM().download(
     destination_path="./data_cvm",
-    list_docs=["DFP", "ITR"],
-    initial_year=2023,
-    last_year=2023,
     automatic_extractor=True,
 )
 if result.error_count_downloads > 0 or result.success_count_downloads == 0:
@@ -36,8 +44,10 @@ if result.error_count_downloads > 0 or result.success_count_downloads == 0:
 print(result.successful_downloads)
 ```
 
-Choose a small range for the first run. The destination can be relative or
-absolute and must allow writing.
+To backfill only the years before 2010, pass `list_docs=["IPE"]`,
+`initial_year=2003`, and `last_year=2009` to the same call. This selects
+the seven ZIPs from `IPE_2003` through `IPE_2009`. The destination can be
+relative or absolute and must be writable.
 
 | Option | Behavior |
 | --- | --- |
@@ -48,6 +58,8 @@ absolute and must allow writing.
 
 The [CVM reference](../reference/cvm-api.md) contains the full signature,
 year limits, and exceptions.
+To compare the library's catalog with the published ZIPs, use `--verify-cvm-catalog`
+in the [external data validation run](../dev-guide/real-data-validation.md).
 
 ## Understand the generated files
 

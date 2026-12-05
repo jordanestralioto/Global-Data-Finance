@@ -51,6 +51,12 @@ def download(
 | `last_year`           | `int \| None`       | Não         | `None`  | Ano final (None = ano atual)           |
 | `automatic_extractor` | `bool`              | Não         | `False` | Extrair para Parquet com PyArrow       |
 
+A API aceita `initial_year` entre o primeiro ano do catálogo (2003) e o ano
+corrente. Com `initial_year=None`, o início depende dos tipos selecionados.
+Cada tipo gera URLs e pastas anuais a partir do seu próprio primeiro ZIP.
+Por exemplo, `list_docs=["IPE", "DFP"]` de 2009 a 2010 seleciona `IPE_2009`,
+`IPE_2010` e `DFP_2010`. Consulte os [primeiros anos por tipo](#tipos-de-documentos).
+
 Com `automatic_extractor=True`, todas as colunas CVM são Arrow `string`
 no contrato `exact-text-v1`. Cada campo mantém o texto original: decimais,
 zeros iniciais, sinais, caixa e tokens como `N/A`, `NULL` ou `None`; campos
@@ -146,10 +152,6 @@ sistemas como o macOS, cujo `/dev/fd` não permite esse acesso, usam esse fallba
 Nesses sistemas, alterações simultâneas por processos que não seguem o protocolo
 de ownership não têm a mesma garantia atômica.
 
-A seleção de URLs respeita o primeiro ano de cada documento: IPE em 2003;
-DFP, FCA e FRE em 2010; ITR em 2011; CGVN e VLMO em 2018. Um intervalo misto
-não gera URLs para anos anteriores ao início do documento.
-
 **Exemplo**:
 
 ```python
@@ -212,7 +214,8 @@ def get_available_years(self) -> AvailableYearsInfoCVM:
 
 ```python
 years = cvm.get_available_years()
-print(f"Docs gerais a partir de: {years.general_min_year}")
+print(f"IPE desde {years.ipe_min_year}")
+print(f"DFP, FCA e FRE desde {years.general_min_year}")
 print(f"ITR a partir de: {years.itr_min_year}")
 print(f"Ano atual: {years.current_year}")
 ```

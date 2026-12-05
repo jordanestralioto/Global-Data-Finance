@@ -91,6 +91,9 @@ Os arquivos ficam em `data/cvm/DFP/2023/`, e o ZIP original é preservado.
 de falha ficam em `failed_downloads`. Verifique o resultado, pois um lote pode
 ter sucessos e falhas.
 
+Para processar todo o histórico, omita `list_docs`, `initial_year` e `last_year`.
+A biblioteca começa no primeiro ZIP anual de cada tipo, incluindo o IPE de 2003.
+
 **As colunas CVM são preservadas como texto**, incluindo zeros iniciais,
 separadores decimais e campos vazios. Converta datas e números explicitamente
 durante a análise. Para salvar somente os ZIPs, use

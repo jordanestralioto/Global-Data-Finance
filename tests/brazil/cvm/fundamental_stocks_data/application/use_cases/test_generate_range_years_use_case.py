@@ -35,10 +35,10 @@ class TestGenerateRangeYearsUseCasesExecuteSuccess:
 
     def test_execute_with_none_initial_year_uses_default(self):
         use_case = generate_range_years
-        result = use_case(initial_year=None, last_year=2023)
+        result = use_case(last_year=2009)
 
         assert isinstance(result, range)
-        assert 2023 in list(result)
+        assert result == range(2003, 2010)
 
     def test_execute_with_none_last_year_uses_current_year(self):
         use_case = generate_range_years
@@ -142,10 +142,10 @@ class TestGenerateRangeYearsUseCasesEdgeCases:
     def test_execute_with_minimum_valid_year(self):
         use_case = generate_range_years
 
-        result = use_case(initial_year=2010, last_year=2012)
+        result = use_case(initial_year=2003, last_year=2005)
 
         assert isinstance(result, range)
-        assert 2010 in list(result)
+        assert result == range(2003, 2006)
 
     def test_execute_with_current_year(self):
         use_case = generate_range_years

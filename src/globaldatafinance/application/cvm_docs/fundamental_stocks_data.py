@@ -147,12 +147,12 @@ class FundamentalStocksDataCVM:
                              The directory will be created if it doesn't exist.
                              Example: "/home/user/cvm_data"
             list_docs: List of document type codes to download.
-                      If None, downloads all available types.
+                      None or an empty list selects all available types.
                       Valid types: DFP, ITR, FCA, FRE, etc.
                       Example: ["DFP", "ITR"]
             initial_year: Starting year for downloads (inclusive).
                        If None, uses each document's minimum available year.
-                       Example: 2020
+                       IPE starts in 2003. DFP, FCA, and FRE start in 2010.
             last_year: Ending year for downloads (inclusive).
                      If None, uses the current year.
                      Example: 2023
@@ -338,7 +338,7 @@ class FundamentalStocksDataCVM:
 
         Returns:
             AvailableYearsInfoCVM named tuple with:
-            - general_min_year: Minimum year for general documents (e.g., 2010)
+            - general_min_year: First DFP, FCA, and FRE archive year (2010)
             - itr_min_year: Minimum year for ITR documents (e.g., 2011)
             - cgvn_vlmo_min_year: Minimum year for CGVN/VLMO (e.g., 2018)
             - current_year: Current year (e.g., 2026)
@@ -351,22 +351,19 @@ class FundamentalStocksDataCVM:
             >>> years = cvm.get_available_years()
             >>>
             >>> # Access via typed attributes (IDE-friendly)
-            >>> print(
-            ...     f"General documents available from: "
-            ...         f"{years.general_min_year}"
-            ... )
+            >>> print("DFP, FCA, and FRE since", years.general_min_year)
             >>> print(f"ITR documents available from: {years.itr_min_year}")
             >>> print(f"Current year: {years.current_year}")
             >>>
             >>> # Inspect the named tuple as a dictionary
             >>> years_dict = years._asdict()
             >>>
-            >>> # Use this info to make informed download requests
+            >>> # Backfill IPE archives through 2009.
             >>> result = cvm.download(
             ...     destination_path="/data",
-            ...     list_docs=["DFP"],
-            ...     initial_year=years.general_min_year,
-            ...     last_year=years.current_year
+            ...     list_docs=["IPE"],
+            ...     initial_year=years.ipe_min_year,
+            ...     last_year=2009,
             ... )
         """
         logger.debug('Retrieving available years information')

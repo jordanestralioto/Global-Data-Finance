@@ -171,7 +171,7 @@ class AvailableYearsCVM:
         return date.today().year
 
     def get_minimal_general_year(self) -> int:
-        """Return minimum supported year for general documents."""
+        """Return the first archive year for DFP, FCA, and FRE."""
         return DOCUMENT_START_YEARS['DFP']
 
     def get_minimal_itr_year(self) -> int:
@@ -186,35 +186,29 @@ class AvailableYearsCVM:
         """Return the earliest official IPE metadata archive year."""
         return DOCUMENT_START_YEARS['IPE']
 
-    def __validate_years(self, initial_year: int, last_year: int) -> None:
-        if (
-            not isinstance(initial_year, int)
-            or initial_year < self.get_minimal_ipe_year()
-            or initial_year > self.get_current_year()
-        ):
-            raise InvalidFirstYear(
-                self.get_minimal_ipe_year(), self.get_current_year()
-            )
-
-        if (
-            not isinstance(last_year, int)
-            or last_year > self.get_current_year()
-            or initial_year > last_year
-        ):
-            raise InvalidLastYear(initial_year, self.get_current_year())
-
     def return_range_years(
         self,
         initial_year: int | None = None,
         last_year: int | None = None,
     ) -> range:
-        """Return inclusive year range; defaults span all supported years."""
+        """Return an inclusive range within the catalog's supported years."""
+        earliest_year = min(DOCUMENT_START_YEARS.values())
+        current_year = self.get_current_year()
         if initial_year is None:
-            initial_year = self.get_minimal_general_year()
+            initial_year = earliest_year
         if last_year is None:
-            last_year = self.get_current_year()
+            last_year = current_year
 
-        self.__validate_years(initial_year, last_year)
+        if not (
+            isinstance(initial_year, int)
+            and earliest_year <= initial_year <= current_year
+        ):
+            raise InvalidFirstYear(earliest_year, current_year)
+        if not (
+            isinstance(last_year, int)
+            and initial_year <= last_year <= current_year
+        ):
+            raise InvalidLastYear(initial_year, current_year)
 
         return range(initial_year, last_year + 1)
 

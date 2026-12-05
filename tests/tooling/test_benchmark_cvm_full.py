@@ -34,6 +34,9 @@ def test_full_benchmark_returns_download_status(
     assert benchmark_cvm_full.main(tmp_path) == (1 if errors else 0)
     assert observed['destination_path'] == str(tmp_path)
     assert observed['automatic_extractor'] is True
+    assert observed.get('list_docs') in (None, [])
+    assert observed.get('initial_year') is None
+    assert observed.get('last_year') is None
 
 
 def test_full_benchmark_rejects_nonempty_destination(

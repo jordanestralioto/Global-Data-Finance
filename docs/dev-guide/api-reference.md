@@ -114,7 +114,7 @@ def get_available_years(self) -> AvailableYearsInfoCVM:
 
 Retorna uma `namedtuple` `AvailableYearsInfoCVM` contendo os limites de anos disponíveis para cada categoria de documento:
 
-- `general_min_year` (`int`): Ano mínimo para documentos gerais (ex.: 2010).
+- `general_min_year` (`int`) indica o primeiro ano de DFP, FCA e FRE (2010).
 - `itr_min_year` (`int`): Ano mínimo para ITR (ex.: 2011).
 - `cgvn_vlmo_min_year` (`int`): Ano mínimo para relatórios CGVN e VLMO (ex.: 2018).
 - `current_year` (`int`): Ano corrente do sistema.

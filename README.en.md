@@ -91,6 +91,9 @@ Files are saved under `data/cvm/DFP/2023/`, and the original ZIP is retained.
 diagnostics are available in `failed_downloads`. Check the result, as a batch
 can contain both successes and failures.
 
+To process the full history, omit `list_docs`, `initial_year`, and `last_year`.
+The library starts with each type's first annual ZIP, including IPE from 2003.
+
 **CVM columns are preserved as text**, including leading zeros, decimal
 separators, and empty fields. Convert dates and numbers explicitly during
 analysis. To save only the ZIP files, use `automatic_extractor=False`,

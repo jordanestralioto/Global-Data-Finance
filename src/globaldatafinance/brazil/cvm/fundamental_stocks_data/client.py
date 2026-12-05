@@ -273,10 +273,6 @@ class DownloadDocumentsUseCaseCVM:
             last_year=last_year,
         )
 
-        if initial_year is None:
-            initial_year = min(
-                core.DOCUMENT_START_YEARS[doc] for doc in new_set_docs
-            )
         range_years = generate_range_years(
             initial_year=initial_year, last_year=last_year
         )

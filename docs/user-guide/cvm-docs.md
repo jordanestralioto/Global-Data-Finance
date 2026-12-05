@@ -15,20 +15,28 @@ O download requer internet; a conversão para Parquet é opcional.
 | `VLMO` | Valores mobiliários negociados e detidos | 2018 |
 | `IPE` | Documentos periódicos e eventuais | 2003 |
 
-Os anos inicial e final são inclusivos. Em seleções mistas, cada documento
-respeita seu primeiro ano. `get_available_docs()` retorna os códigos e suas
-descrições; `get_available_years()` retorna os limites por grupo e o ano atual.
+Os anos da tabela correspondem aos primeiros ZIPs anuais nos
+[diretórios oficiais da CVM](https://dados.cvm.gov.br/dados/CIA_ABERTA/DOC/).
+`get_available_docs()` lista os tipos. Em `get_available_years()`,
+`ipe_min_year` informa o início do IPE (2003) e `general_min_year` informa
+o início de DFP, FCA e FRE (2010).
 
 ## Baixar e converter
+
+Para converter todo o histórico, omita `list_docs`, `initial_year` e
+`last_year`. A biblioteca seleciona cada tipo desde seu primeiro ano até o
+ano corrente, com os dois limites inclusivos. Essa é a maior carga possível:
+em 2026, são 109 ZIPs. Na
+[medição de referência](../dev-guide/benchmarks.md#31-linha-de-base-historica-v2-17-anos-20102026-revisao-703d9ab),
+só os 102 ZIPs de 2010 a 2026 levaram cerca de 15 minutos e geraram
+70,8 milhões de linhas. Na primeira execução, prefira um recorte pequeno, como
+`list_docs=["DFP"]` com `initial_year=2023` e `last_year=2023`.
 
 ```python
 from globaldatafinance import FundamentalStocksDataCVM
 
 result = FundamentalStocksDataCVM().download(
     destination_path="./data_cvm",
-    list_docs=["DFP", "ITR"],
-    initial_year=2023,
-    last_year=2023,
     automatic_extractor=True,
 )
 if result.error_count_downloads > 0 or result.success_count_downloads == 0:
@@ -36,8 +44,10 @@ if result.error_count_downloads > 0 or result.success_count_downloads == 0:
 print(result.successful_downloads)
 ```
 
-Escolha um intervalo pequeno na primeira execução. A pasta de destino pode ser
-relativa ou absoluta e precisa permitir escrita.
+Para completar apenas o período anterior a 2010, passe `list_docs=["IPE"]`,
+`initial_year=2003` e `last_year=2009` à mesma chamada. Esse recorte seleciona
+os sete ZIPs de `IPE_2003` a `IPE_2009`. A pasta de destino pode ser relativa
+ou absoluta e precisa permitir escrita.
 
 | Opção | Comportamento |
 | --- | --- |
@@ -48,6 +58,8 @@ relativa ou absoluta e precisa permitir escrita.
 
 A [referência CVM](../reference/cvm-api.md) contém a assinatura completa,
 os limites de anos e as exceções.
+Para comparar o catálogo incluído na biblioteca com os ZIPs publicados, use
+`--verify-cvm-catalog` na [validação com dados externos](../dev-guide/real-data-validation.md).
 
 ## Entender os arquivos gerados
 

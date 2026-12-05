@@ -55,7 +55,7 @@ class TestAvailableYears:
         years_range = available_years.return_range_years()
 
         assert isinstance(years_range, range)
-        assert years_range.start == 2010
+        assert years_range.start == 2003
         assert years_range.stop == date.today().year + 1
 
     def test_return_range_years_with_custom_range(self, available_years):
@@ -77,11 +77,13 @@ class TestAvailableYears:
         assert years_range.start == 2015
         assert years_range.stop == date.today().year + 1
 
-    def test_return_range_years_with_only_last_year(self, available_years):
-        years_range = available_years.return_range_years(last_year=2020)
+    @pytest.mark.parametrize('last_year', [2009, 2020])
+    def test_return_range_years_with_only_last_year(
+        self, available_years, last_year
+    ):
+        years_range = available_years.return_range_years(last_year=last_year)
 
-        assert years_range.start == 2010
-        assert years_range.stop == 2021
+        assert years_range == range(2003, last_year + 1)
 
     def test_return_range_years_includes_both_boundaries(
         self, available_years
@@ -148,10 +150,12 @@ class TestAvailableYears:
     ):
         years_range = available_years.return_range_years(None, None)
 
-        assert years_range.start == 2010
+        assert years_range.start == 2003
         assert years_range.stop == date.today().year + 1
 
-    def test_return_range_years_with_minimum_year_2010(self, available_years):
+    def test_return_range_years_with_general_min_year_2010(
+        self, available_years
+    ):
         years_range = available_years.return_range_years(2010, 2015)
 
         assert 2010 in list(years_range)
@@ -222,7 +226,9 @@ class TestAvailableYears:
         assert isinstance(years_list, list)
         assert all(isinstance(year, int) for year in years_list)
 
-    def test_return_range_years_with_boundary_year_2010(self, available_years):
+    def test_return_range_years_starting_at_general_min_year(
+        self, available_years
+    ):
         years_range = available_years.return_range_years(2010, 2011)
 
         assert 2010 in list(years_range)
@@ -234,7 +240,8 @@ class TestAvailableYears:
             available_years.return_range_years(2000, 2020)
 
         error_message = str(exc_info.value)
-        assert '2010' in error_message or 'first year' in error_message.lower()
+        assert '2003' in error_message
+        assert str(date.today().year) in error_message
 
     def test_invalid_first_year_with_boolean(self, available_years):
         with pytest.raises(InvalidFirstYear):
@@ -245,8 +252,19 @@ class TestAvailableYears:
             available_years.return_range_years(2020, [2021])
 
     def test_return_range_years_minimum_boundary(self, available_years):
-        years_range = available_years.return_range_years(2010, 2010)
-        assert list(years_range) == [2010]
+        years_range = available_years.return_range_years(2003, 2003)
+        assert list(years_range) == [2003]
+
+    def test_year_range_follows_the_earliest_document_in_the_catalog(
+        self, available_years, monkeypatch
+    ):
+        monkeypatch.setitem(core.DOCUMENT_START_YEARS, 'FCA', 2001)
+
+        assert available_years.return_range_years(last_year=2002) == range(
+            2001, 2003
+        )
+        with pytest.raises(InvalidFirstYear, match='2001'):
+            available_years.return_range_years(2000, 2002)
 
     def test_return_range_years_maximum_boundary(self, available_years):
         current_year = date.today().year

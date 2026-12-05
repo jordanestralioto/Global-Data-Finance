@@ -185,8 +185,8 @@ benchmarks.
 | --------------: | -----------------: | -------------: | -----------: | ------------: | --------: | -----: |
 |             102 |              1,569 |     70,821,466 |    382.27 MB |   906.85 s | 333.91 MB |      0 |
 
-- Includes: CVM server connection, downloading all 102 available ZIPs,
-  validation, CSV extraction, and Parquet conversion.
+- The measurement includes connecting to CVM, downloading and validating the
+  102 ZIPs for 2010 through 2026, extracting the CSVs, and converting to Parquet.
 - Peak RSS memory dropped to 333.91 MB (~27% lower than v1), even while
   processing 70.82 million rows and generating 1,569 Parquet files.
 
@@ -432,11 +432,12 @@ passed. The official measurement was `skipped`: DNS lookup for
 
 ### 6.3. Full benchmark against live CVM data
 
-`scripts/benchmark_cvm_full.py` manually downloads and extracts CVM filings
-from 2010 through 2026, measures elapsed time and parent-process peak RSS, and
-summarizes the generated Parquet files. It accesses CVM and writes large
-artifacts, so it is outside deterministic tests and CI. Provide an existing,
-empty directory:
+`scripts/benchmark_cvm_full.py` downloads and converts all seven types from
+each type's first year through the current year. This includes IPE from 2003
+through 2009. The script measures elapsed time and peak parent RSS and counts
+the output Parquet files and rows. The historical 906.85-second measurement
+covers the 2010–2026 period in section 3.1. The manual run requires access to
+CVM and space for the ZIPs and Parquet files. Provide an existing, empty directory.
 
 ```bash
 mkdir -p .benchmarks/cvm-full
