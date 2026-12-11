@@ -1,6 +1,5 @@
 """Persistent Arrow session regressions for B3 row groups."""
 
-from decimal import Decimal
 from pathlib import Path
 
 import pyarrow as pa
@@ -8,38 +7,71 @@ import pyarrow.parquet as pq
 import pytest
 
 from globaldatafinance.brazil.b3_data.historical_quotes import (
+    CotahistParserB3,
     parquet_writer,
 )
+from globaldatafinance.brazil.b3_data.historical_quotes.integrity import (
+    B3RecordContext,
+)
 from globaldatafinance.macro_exceptions import ExtractionError
-from tests.support.builders import build_b3_typed_record
+from tests.support.builders import build_cotahist_record
 
 pytestmark = pytest.mark.integration
 
 
-def _record(index: int) -> dict[str, object]:
-    """Build one canonical B3 data row."""
-    return build_b3_typed_record(
-        ticker=f'T{index:05d}',
-        price=Decimal(f'{index}.01'),
-        source_line=index,
+def _batches(
+    indices: list[int],
+    schema: pa.Schema,
+    *,
+    blank_optional: bool = False,
+) -> list[pa.RecordBatch]:
+    """Build canonical Arrow batches for session persistence tests."""
+    parser = CotahistParserB3()
+    rows = []
+    for index in indices:
+        source = build_cotahist_record(ticker=f'T{index:05d}')
+        if blank_optional:
+            source = (
+                source[:10]
+                + '  '
+                + source[12:27]
+                + (' ' * 22)
+                + source[49:202]
+                + (' ' * 8)
+                + source[210:230]
+                + (' ' * 12)
+                + source[242:]
+            )
+        row = parser.parse_line_to_csv_row(
+            source,
+            {'010'},
+            context=B3RecordContext('COTAHIST_A2024.TXT', '', index, index),
+            source_year=2024,
+            source_sha256='a' * 64,
+        )
+        assert row is not None
+        rows.append(row)
+    return parquet_writer.B3ParquetWriterSession._csv_rows_to_batches(
+        rows, schema
     )
 
 
-def test_session_flushes_bounded_row_groups_and_clears_python_records(
+def test_session_flushes_bounded_row_groups_and_releases_pending_batches(
     tmp_path: Path,
 ) -> None:
     """No reopen/append cycle is needed to write multiple groups."""
     output = tmp_path / 'quotes.parquet'
+    schema = parquet_writer.build_b3_schema()
     session = parquet_writer.B3ParquetWriterSession(row_group_limit=2).open(
-        output, parquet_writer.build_b3_schema()
+        output, schema
     )
-    records = [_record(1), _record(2), _record(3)]
 
-    session.write_records(records)
+    session.write_batches(_batches([1, 2, 3], schema))
     session.close()
 
     metadata = pq.ParquetFile(output).metadata
-    assert records == []
+    assert session._pending_batches == []
+    assert session._pending_rows == 0
     assert session.rows_written == metadata.num_rows == 3
     assert [metadata.row_group(index).num_rows for index in range(2)] == [2, 1]
 
@@ -100,10 +132,11 @@ def test_failed_close_is_terminal_and_clears_pending_batches(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """Validation errors close the resource and forbid a second open."""
+    schema = parquet_writer.build_b3_schema()
     session = parquet_writer.B3ParquetWriterSession().open(
-        tmp_path / 'quotes.parquet', parquet_writer.build_b3_schema()
+        tmp_path / 'quotes.parquet', schema
     )
-    session.write_records([_record(1)])
+    session.write_batches(_batches([1], schema))
 
     def fail_validation() -> None:
         raise ExtractionError('B3 Parquet', 'injected validation failure')
@@ -141,21 +174,10 @@ def test_session_preserves_empty_optional_strings_as_empty_strings(
 ) -> None:
     """Empty B3 text fields are distinct from absent nullable values."""
     output = tmp_path / 'quotes.parquet'
-    record = _record(1)
-    record.update(
-        {
-            'codigo_bdi': '',
-            'nome_resumido': '',
-            'especificacao_papel': '',
-            'codigo_isin': '',
-            'data_vencimento': None,
-        }
-    )
-    session = parquet_writer.B3ParquetWriterSession().open(
-        output, parquet_writer.build_b3_schema()
-    )
+    schema = parquet_writer.build_b3_schema()
+    session = parquet_writer.B3ParquetWriterSession().open(output, schema)
 
-    session.write_records([record])
+    session.write_batches(_batches([1], schema, blank_optional=True))
     session.close()
 
     row = pq.read_table(output).to_pylist()[0]
@@ -166,30 +188,15 @@ def test_session_preserves_empty_optional_strings_as_empty_strings(
     assert row['data_vencimento'] is None
 
 
-def test_public_record_and_canonical_row_reject_reserved_null_sentinel(
-    tmp_path: Path,
-) -> None:
+def test_canonical_row_rejects_reserved_null_sentinel() -> None:
     """The private null marker cannot be smuggled in as real B3 data."""
     reserved = '__GLOBALDATAFINANCE_NULL__'
     schema = parquet_writer.build_b3_schema()
 
-    record_output = tmp_path / 'record.parquet'
-    record_session = parquet_writer.B3ParquetWriterSession().open(
-        record_output, schema
-    )
-    record = _record(1)
-    record['ticker'] = reserved
-    with pytest.raises(ExtractionError, match='column='):
-        record_session.write_records([record])
-    record_session.close()
-
-    row_output = tmp_path / 'row.parquet'
-    row_session = parquet_writer.B3ParquetWriterSession().open(
-        row_output, schema
-    )
     row: list[str | bytes] = [''] * len(schema.names)
     row[schema.get_field_index('ticker')] = reserved
     row[schema.get_field_index('registro_original')] = bytes(245)
     with pytest.raises(ExtractionError, match='row=1; column='):
-        row_session.write_csv_rows([tuple(row)])
-    row_session.close()
+        parquet_writer.B3ParquetWriterSession._csv_rows_to_batches(
+            [tuple(row)], schema
+        )

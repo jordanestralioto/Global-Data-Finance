@@ -27,12 +27,14 @@ from tests.support.builders import (
 pytestmark = pytest.mark.integration
 
 
-async def _read_all(reader: ZipFileReaderB3, path: Path) -> list[str]:
-    """Collect one small bounded stream for exact line assertions."""
-    return [line async for line in reader.read_lines_from_zip(str(path))]
+def _read_all(reader: ZipFileReaderB3, path: Path) -> list[str]:
+    """Collect one small bounded stream for exact layout assertions."""
+    return [
+        raw.layout_bytes.decode('latin-1')
+        for raw in reader.iter_raw_lines(str(path))
+    ]
 
 
-@pytest.mark.asyncio
 @pytest.mark.parametrize(
     ('year', 'member_name'),
     [
@@ -41,7 +43,7 @@ async def _read_all(reader: ZipFileReaderB3, path: Path) -> list[str]:
         (2024, 'COTAHIST_A2024.TXT'),
     ],
 )
-async def test_reader_accepts_modern_and_historical_internal_member_layouts(
+def test_reader_accepts_modern_and_historical_internal_member_layouts(
     tmp_path: Path, year: int, member_name: str
 ) -> None:
     """All supported modern and historical member names resolve explicitly."""
@@ -53,7 +55,7 @@ async def test_reader_accepts_modern_and_historical_internal_member_layouts(
         member_name=member_name,
     )
 
-    lines = await _read_all(ZipFileReaderB3(), archive_path)
+    lines = _read_all(ZipFileReaderB3(), archive_path)
 
     assert lines == [
         build_cotahist_header(year),
@@ -62,8 +64,7 @@ async def test_reader_accepts_modern_and_historical_internal_member_layouts(
     ]
 
 
-@pytest.mark.asyncio
-async def test_reader_plain_txt_and_zip_preserve_identical_fixed_width_lines(
+def test_reader_plain_txt_and_zip_preserve_identical_fixed_width_lines(
     tmp_path: Path,
 ) -> None:
     """Only CR/LF is removed; trailing spaces stay available to the parser."""
@@ -72,8 +73,8 @@ async def test_reader_plain_txt_and_zip_preserve_identical_fixed_width_lines(
     archive_path = write_cotahist_zip(tmp_path, year=2024, records=[record])
     reader = ZipFileReaderB3()
 
-    txt_lines = await _read_all(reader, txt_path)
-    zip_lines = await _read_all(reader, archive_path)
+    txt_lines = _read_all(reader, txt_path)
+    zip_lines = _read_all(reader, archive_path)
 
     assert txt_lines[1:-1] == [record]
     assert txt_lines[0].startswith('00COTAHIST.2024')
@@ -86,7 +87,7 @@ async def test_reader_plain_txt_and_zip_preserve_identical_fixed_width_lines(
 @pytest.mark.parametrize(
     ('ticker', 'encoding'), [('AÇÕESÚ', 'utf-8'), ('Ã©', 'latin-1')]
 )
-def test_text_reader_preserves_layout_and_raw_reader_preserves_wire_bytes(
+def test_raw_reader_preserves_wire_bytes_and_latin1_layout(
     tmp_path: Path, ticker: str, encoding: str
 ) -> None:
     """A 245-byte Latin-1 row can contain a valid UTF-8 byte sequence."""
@@ -97,18 +98,16 @@ def test_text_reader_preserves_layout_and_raw_reader_preserves_wire_bytes(
     reader = ZipFileReaderB3()
 
     (raw,) = reader.iter_raw_lines(str(path))
-    ((text, context),) = reader.iter_lines(str(path))
 
     assert raw.complete_bytes == payload
     assert raw.content == quote.encode(encoding)
     assert raw.terminator == b'\r\n'
-    assert text == quote
-    assert context.physical_line == 1
+    assert raw.layout_bytes.decode('latin-1') == quote
+    assert raw.context.physical_line == 1
 
 
-@pytest.mark.asyncio
 @pytest.mark.parametrize('extension', ['TXT', 'ZIP'])
-async def test_reader_accepts_official_header_and_trailer_widths(
+def test_reader_accepts_official_header_and_trailer_widths(
     tmp_path: Path, extension: str
 ) -> None:
     """Physical line bounds include official metadata and CRLF bytes."""
@@ -125,12 +124,11 @@ async def test_reader_accepts_official_header_and_trailer_widths(
         path = tmp_path / 'COTAHIST_A2024.ZIP'
         write_zip(path, {'COTAHIST_A2024.TXT': payload})
 
-    lines = await _read_all(ZipFileReaderB3(), path)
+    lines = _read_all(ZipFileReaderB3(), path)
 
     assert lines == [header, record, trailer]
 
 
-@pytest.mark.asyncio
 @pytest.mark.parametrize(
     ('external_year', 'members', 'reason'),
     [
@@ -155,7 +153,7 @@ async def test_reader_accepts_official_header_and_trailer_widths(
         ),
     ],
 )
-async def test_reader_rejects_missing_ambiguous_nested_and_wrong_year_members(
+def test_reader_rejects_missing_ambiguous_nested_and_wrong_year_members(
     tmp_path: Path,
     external_year: int,
     members: dict[str, bytes],
@@ -168,11 +166,10 @@ async def test_reader_rejects_missing_ambiguous_nested_and_wrong_year_members(
             archive.writestr(name, content)
 
     with pytest.raises(ExtractionError, match=reason):
-        await _read_all(ZipFileReaderB3(), archive_path)
+        _read_all(ZipFileReaderB3(), archive_path)
 
 
-@pytest.mark.asyncio
-async def test_reader_rejects_nonofficial_external_zip_filename(
+def test_reader_rejects_nonofficial_external_zip_filename(
     tmp_path: Path,
 ) -> None:
     """The B3 owner never guesses a COTAHIST year from arbitrary ZIP names."""
@@ -181,11 +178,10 @@ async def test_reader_rejects_nonofficial_external_zip_filename(
         archive.writestr('COTAHIST_A2024.TXT', b'content')
 
     with pytest.raises(ExtractionError, match='filename contract'):
-        await _read_all(ZipFileReaderB3(), archive_path)
+        _read_all(ZipFileReaderB3(), archive_path)
 
 
-@pytest.mark.asyncio
-async def test_reader_rejects_nonofficial_external_txt_filename(
+def test_reader_rejects_nonofficial_external_txt_filename(
     tmp_path: Path,
 ) -> None:
     """Plain text inputs keep the same official filename contract as ZIPs."""
@@ -193,11 +189,10 @@ async def test_reader_rejects_nonofficial_external_txt_filename(
     txt_path.write_text('01not-a-valid-record\n', encoding='latin-1')
 
     with pytest.raises(ExtractionError, match='filename contract'):
-        await _read_all(ZipFileReaderB3(), txt_path)
+        _read_all(ZipFileReaderB3(), txt_path)
 
 
-@pytest.mark.asyncio
-async def test_reader_rejects_empty_txt_before_streaming(
+def test_reader_rejects_empty_txt_before_streaming(
     tmp_path: Path,
 ) -> None:
     """The byte reader rejects an empty source before yielding any line."""
@@ -205,13 +200,12 @@ async def test_reader_rejects_empty_txt_before_streaming(
     txt_path.write_bytes(b'')
 
     with pytest.raises(ExtractionError, match='empty'):
-        await _read_all(ZipFileReaderB3(), txt_path)
+        _read_all(ZipFileReaderB3(), txt_path)
 
 
-@pytest.mark.asyncio
 @pytest.mark.parametrize('extension', ['TXT', 'ZIP'])
 @pytest.mark.parametrize('byte_length', [248, 1_000_002])
-async def test_reader_rejects_overwide_line_after_quote_record(
+def test_reader_rejects_overwide_line_after_quote_record(
     tmp_path: Path, extension: str, byte_length: int
 ) -> None:
     """The parser never receives a complete oversized line from either IO."""
@@ -232,11 +226,10 @@ async def test_reader_rejects_overwide_line_after_quote_record(
             'of 247 content bytes'
         ),
     ):
-        await _read_all(ZipFileReaderB3(), path)
+        _read_all(ZipFileReaderB3(), path)
 
 
-@pytest.mark.asyncio
-async def test_reader_rejects_corrupted_zip_before_parsing(
+def test_reader_rejects_corrupted_zip_before_parsing(
     tmp_path: Path,
 ) -> None:
     """Invalid archives raise a public error before yielding lines."""
@@ -244,11 +237,10 @@ async def test_reader_rejects_corrupted_zip_before_parsing(
     archive_path.write_bytes(b'not zip data')
 
     with pytest.raises(CorruptedZipError):
-        await _read_all(ZipFileReaderB3(), archive_path)
+        _read_all(ZipFileReaderB3(), archive_path)
 
 
-@pytest.mark.asyncio
-async def test_reader_applies_shared_zip_policy_before_member_selection(
+def test_reader_applies_shared_zip_policy_before_member_selection(
     tmp_path: Path,
 ) -> None:
     """B3 rejects unsafe archive metadata before it resolves COTAHIST names."""
@@ -257,14 +249,13 @@ async def test_reader_applies_shared_zip_policy_before_member_selection(
         archive.writestr('../COTAHIST_A2024.TXT', b'unsafe')
 
     with pytest.raises(CorruptedZipError, match='unsafe ZIP member path'):
-        await _read_all(ZipFileReaderB3(), archive_path)
+        _read_all(ZipFileReaderB3(), archive_path)
 
 
-@pytest.mark.asyncio
-async def test_reader_does_not_schedule_a_coroutine_for_each_source_batch(
+def test_reader_yields_every_line_of_a_large_stored_archive(
     tmp_path: Path,
 ) -> None:
-    """The synchronous worker reader does not await while scanning lines."""
+    """A stored archive past 8,192 quotes yields every line in order."""
     records = [build_cotahist_record(ticker='BATCH')] * 8_193
     archive_path = write_cotahist_zip(
         tmp_path,
@@ -272,6 +263,7 @@ async def test_reader_does_not_schedule_a_coroutine_for_each_source_batch(
         records=records,
         compression=zipfile.ZIP_STORED,
     )
-    lines = await _read_all(ZipFileReaderB3(), archive_path)
+    lines = _read_all(ZipFileReaderB3(), archive_path)
 
     assert len(lines) == 8_195
+    assert lines[1:-1] == records

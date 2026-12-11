@@ -143,6 +143,32 @@ se convertem sem perda para os 245 bytes do layout Latin-1. Os hashes
 identificam a fonte original e o manifesto registra o aviso `UTF8_QUOTATIONS`.
 Consulte [Codificação das cotações](b3-docs.md#codificacao-das-cotacoes).
 
+### Remoções incompatíveis com a 0.2.0
+
+Os nomes abaixo existiam na 0.2.0 e foram removidos sem alias de
+compatibilidade. Imports desses nomes passam a falhar com `ImportError`, e o
+acesso aos atributos removidos falha com `AttributeError`. Essas remoções não
+alteram as fachadas raiz, suas assinaturas, os resultados, os schemas
+persistidos nem os nomes de saída.
+
+| Nome removido | Ação necessária |
+| --- | --- |
+| `ExtractHistoricalQuotesUseCaseB3.execute_sync()` | Use `HistoricalQuotesB3` ou aguarde `ExtractHistoricalQuotesUseCaseB3.execute()` em código assíncrono. |
+| `CreateSetToDownloadUseCaseB3`, `ValidateCotahistInputUseCaseB3`, `FileSystemServiceB3.find_files_by_years()` e `validate_and_resolve_cotahist_input()` | Use `HistoricalQuotesB3`, que valida o diretório e resolve as fontes de cada ano solicitado. |
+| `ParquetWriterB3`, `B3ParquetWriterSession.write_records()` e `B3ParquetWriterSession.write_csv_rows()` | Use `HistoricalQuotesB3` para gerar o Parquet. |
+| `ZipFileReaderB3.iter_lines()` e `ZipFileReaderB3.read_lines_from_zip()` | Use `ZipFileReaderB3.iter_raw_lines()`, que preserva os bytes físicos de cada registro. |
+| `CotahistParserB3.parse_line()` e `cotahist_parser.field_conversion.typed_record()` | Use `CotahistParserB3.parse_line_to_csv_row()` com o registro já sem o terminador físico da linha. |
+| `CotahistParserB3.EXPECTED_LINE_LENGTH` | Não dependa de constantes internas; o registro COTAHIST tem largura fixa de 245 bytes. |
+| `extraction_service.types.ParsedRecord` e `extraction_service.types.ExtractionSummary` | Use o resultado público `ExtractionResultB3`. |
+| `EmptyDirectoryError` em `globaldatafinance.macro_exceptions` | Remova o import e as cláusulas `except`. A 0.2.0 não levantava essa exceção: com uma pasta vazia, a fachada B3 retorna `success=False` e os anos em `integrity.missing_years`. |
+| Variável `DATAFIN_LOG_LOG_FILE` | Renomeie para `DATAFIN_LOG_FILE`. O nome antigo falha com `ValidationError` quando `LoggingSettings()` é criado, inclusive por `setup_logging()` sem argumentos. |
+| Leitura de `LOG_FILE` sem prefixo | Use `DATAFIN_LOG_FILE`. A variável genérica deixou de ser lida e é ignorada sem erro. |
+
+Também foram removidos helpers internos sem uso em produção, entre eles
+`RequestsAdapter.async_head()`, `RequestsAdapter.async_download_file()`,
+`discard_head_body()` e `AvailableYearsCVM.get_minimal_ipe_year()`. Os
+downloads CVM continuam disponíveis pela fachada `FundamentalStocksDataCVM`.
+
 ## B3
 
 Todas as linhas `01` são validadas e convertidas antes da seleção de mercados.
@@ -239,7 +265,9 @@ para preservar integrações existentes em seus namespaces internos atuais:
 
 Novas integrações devem usar `HistoricalQuotesB3` e o contrato público
 `ExtractionResultB3`. A preservação desses nomes nesta migração não amplia os
-exports da raiz.
+exports da raiz. Esses nomes, as interfaces de leitura textual e
+`ParquetWriterB3` foram removidos depois da 0.2.0; consulte
+[Remoções incompatíveis com a 0.2.0](#remocoes-incompativeis-com-a-020).
 
 ## Dependências e medição
 

@@ -3,7 +3,6 @@
 import io
 import zipfile
 from pathlib import Path
-from unittest.mock import AsyncMock
 
 import httpx
 import pytest
@@ -121,12 +120,14 @@ async def test_automatic_extraction_keeps_adapter_configuration_unchanged(
 ) -> None:
     """Creating a default extractor does not configure later operations."""
     payload = _archive_bytes()
-    install_mock_http_transport(
-        monkeypatch, lambda _request: httpx.Response(200, content=payload)
-    )
+    methods: list[str] = []
+
+    def respond(request: httpx.Request) -> httpx.Response:
+        methods.append(request.method)
+        return httpx.Response(200, content=payload)
+
+    install_mock_http_transport(monkeypatch, respond)
     adapter = CvmDownloadAdapter(None)
-    head = AsyncMock(side_effect=AssertionError('unexpected HEAD'))
-    monkeypatch.setattr(adapter.requests_adapter, 'async_head', head)
     automatic = tmp_path / 'automatic'
     disabled = tmp_path / 'disabled'
     automatic.mkdir()
@@ -150,4 +151,4 @@ async def test_automatic_extraction_keeps_adapter_configuration_unchanged(
     assert sorted(path.name for path in disabled.iterdir()) == ['source.zip']
     assert adapter.file_extractor_repository is None
     assert adapter.automatic_extractor is False
-    head.assert_not_awaited()
+    assert methods == ['GET', 'GET']

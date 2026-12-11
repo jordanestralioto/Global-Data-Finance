@@ -99,3 +99,18 @@ def test_null_batch_is_rejected_without_changing_the_digest() -> None:
         digest.update_batch(batch)
 
     assert digest.hexdigest() == expected
+
+
+def test_record_bytes_digest_matches_decoded_rows() -> None:
+    """Joined UTF-8 records hash exactly like their decoded field rows."""
+    rows = [['0001', 'ação 🧪', ''], ['', '', ''], ['-0', ' 1.50 ', 'N/A']]
+    decoded = content_fingerprint.RecordDigest(['id', 'descrição', 'value'])
+    encoded = content_fingerprint.RecordDigest(['id', 'descrição', 'value'])
+
+    for row in rows:
+        decoded.update(row)
+    encoded.update_records([';'.join(row).encode() for row in rows[:2]])
+    encoded.update_records([])
+    encoded.update_records([';'.join(rows[2]).encode()])
+
+    assert encoded.hexdigest() == decoded.hexdigest()

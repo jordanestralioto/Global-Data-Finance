@@ -13,7 +13,6 @@ from ....core.utils.destination_paths import (
 from ....macro_exceptions import (
     PathIsNotDirectoryError,
 )
-from .catalog import resolve_cotahist_sources
 
 logger = get_logger(__name__)
 
@@ -79,26 +78,3 @@ class FileSystemServiceB3:
         )
         validate_existing_writable_directory(normalized)
         return normalized
-
-    def find_files_by_years(self, directory: Path, years: range) -> set[str]:
-        """Return validated annual inputs selected by the canonical catalog.
-
-        Both ZIP and TXT representations pass full source validation before
-        an equivalent TXT can be ignored. Missing years contribute no paths;
-        extraction reports coverage using the full catalog resolution.
-        """
-        if not years:
-            return set()
-        resolution = resolve_cotahist_sources(directory, expected_years=years)
-        matching_files = {str(source.path) for source in resolution.sources}
-        if resolution.ignored_duplicate_sources:
-            logger.warning(
-                'Equivalent COTAHIST TXT ignored after complete validation',
-                extra={
-                    'selected_files': sorted(matching_files),
-                    'ignored_files': list(
-                        resolution.ignored_duplicate_sources
-                    ),
-                },
-            )
-        return matching_files

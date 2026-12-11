@@ -10,7 +10,11 @@ from typing import TYPE_CHECKING, Any
 from .....macro_exceptions import ExtractionError, ParquetWriteError
 from ..async_execution import check_phase_cancellation
 from ..parquet_writer.metadata_verification import open_verified_parquet
-from ..parquet_writer.session import ROW_GROUP_LIMIT, B3ParquetWriterSession
+from ..parquet_writer.session import (
+    ROW_GROUP_LIMIT,
+    B3ParquetWriterSession,
+    discard_unpublished_artifact,
+)
 
 if TYPE_CHECKING:
     from pyarrow import Schema
@@ -48,8 +52,7 @@ def merge_temp_files_streaming(
     except Exception as error:
         with contextlib.suppress(Exception):
             session.close()
-        with contextlib.suppress(OSError):
-            final_output.unlink(missing_ok=True)
+        discard_unpublished_artifact(final_output)
         if isinstance(error, ExtractionError):
             raise
         raise ParquetWriteError(

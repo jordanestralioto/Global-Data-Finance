@@ -1,12 +1,10 @@
-"""Convert canonical B3 fields and materialize typed quotation rows."""
+"""Convert canonical B3 quotation fields into normalized scalar rows."""
 
 from __future__ import annotations
 
 from collections.abc import Callable
 from datetime import date
-from decimal import Decimal
 from functools import partial
-from typing import Any, cast
 
 from .....macro_exceptions import ExtractionError
 from ..integrity import B3RecordContext
@@ -77,27 +75,6 @@ def normalize_numeric_code(
         )
         raise field_error(context, definition.name, raw_value, cause)
     return raw_value
-
-
-def typed_record(row: CsvRow) -> dict[str, Any]:
-    """Materialize typed Python values from canonical normalized values."""
-    if len(row) != len(B3_QUOTATION_LAYOUT):
-        raise ValueError('Canonical B3 row has an incompatible width')
-    values: dict[str, Any] = {}
-    for definition, value in zip(B3_QUOTATION_LAYOUT, row, strict=True):
-        if definition.kind in {'date', 'optional_date'}:
-            values[definition.name] = (
-                date.fromisoformat(cast(str, value))
-                if value is not None
-                else None
-            )
-        elif definition.kind == 'decimal':
-            values[definition.name] = Decimal(cast(str, value))
-        elif definition.kind in {'integer', 'source_year', 'source_line'}:
-            values[definition.name] = int(cast(str, value))
-        else:
-            values[definition.name] = value
-    return values
 
 
 def field_error(

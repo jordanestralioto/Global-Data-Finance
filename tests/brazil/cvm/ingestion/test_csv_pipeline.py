@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import hashlib
+import tracemalloc
 import zipfile
 from pathlib import Path
 
@@ -9,11 +11,21 @@ import pyarrow as pa
 import pyarrow.parquet as pq
 import pytest
 
+from globaldatafinance.brazil.cvm.ingestion.content_fingerprint import (
+    RecordDigest,
+)
 from globaldatafinance.brazil.cvm.ingestion.csv_pipeline import (
     CvmCsvParquetPipeline,
+    inference,
 )
 from globaldatafinance.brazil.cvm.ingestion.csv_pipeline import (
     models as csv_models,
+)
+from globaldatafinance.brazil.cvm.ingestion.csv_pipeline import (
+    records as csv_records,
+)
+from globaldatafinance.brazil.cvm.ingestion.csv_pipeline.source import (
+    ReopenableCsvSource,
 )
 from globaldatafinance.macro_exceptions import ExtractionError
 
@@ -206,6 +218,45 @@ def test_short_and_blank_rows_are_padded_only_at_the_tail(
     ]
 
 
+@pytest.mark.parametrize('read_bytes', [1, 5, 1024 * 1024])
+def test_mixed_terminators_and_short_rows_keep_the_exact_text_digest(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, read_bytes: int
+) -> None:
+    """Records split across reads hash and pad exactly like decoded text."""
+    monkeypatch.setattr(csv_records, 'READ_BYTES', read_bytes)
+    output, result = _convert(
+        tmp_path, 'id;nome;valor\r\n1;ação\r2\n\r\n3;€;9'.encode()
+    )
+    expected_digest = hashlib.sha256(
+        'exact-text-v1\x00id;nome;valor\n1;ação;\n2;;\n;;\n3;€;9\n'.encode()
+    ).hexdigest()
+
+    assert result.rows == 4
+    assert result.schema.metadata[b'cvm.content-sha256'] == (
+        expected_digest.encode()
+    )
+    assert pq.read_table(output).to_pylist() == [
+        {'id': '1', 'nome': 'ação', 'valor': ''},
+        {'id': '2', 'nome': '', 'valor': ''},
+        {'id': '', 'nome': '', 'valor': ''},
+        {'id': '3', 'nome': '€', 'valor': '9'},
+    ]
+
+
+def test_excess_field_reports_its_record_after_earlier_read_blocks(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Record numbering continues across bounded reads of the member."""
+    monkeypatch.setattr(csv_records, 'READ_BYTES', 4)
+
+    with pytest.raises(
+        ExtractionError,
+        match=r'record=3; line=4; expected_fields=2; observed_fields=3; '
+        r"value='5;6;7'",
+    ):
+        _convert(tmp_path, b'id;value\n1;2\n3;4\n5;6;7\n8;9\n')
+
+
 def test_one_column_blank_physical_row_is_preserved_as_empty_text(
     tmp_path: Path,
 ) -> None:
@@ -334,3 +385,57 @@ def test_signed_decimals_and_scientific_notation_remain_exact_text(
         {'value': '1e5'},
         {'value': '-3.2e-2'},
     ]
+
+
+def test_short_rows_keep_bounded_python_allocations_and_exact_digest(
+    tmp_path: Path,
+) -> None:
+    """Padding many short rows streams without materializing the full block."""
+    row_count = 20_000
+    columns = tuple(f'c{index}' for index in range(32))
+    payload = (';'.join(columns) + '\n' + '1;val\n' * row_count).encode()
+    archive = tmp_path / 'short.zip'
+    with zipfile.ZipFile(archive, 'w') as zip_file:
+        zip_file.writestr('short.csv', payload)
+
+    expected_digest = RecordDigest(columns)
+    padded_row = ('1', 'val', *([''] * 30))
+    for _ in range(row_count):
+        expected_digest.update(padded_row)
+
+    source = ReopenableCsvSource(archive, 'short.csv')
+    plan = csv_models.EncodingPlan(
+        encoding='utf-8',
+        has_utf8_bom=False,
+        needs_utf8_spool=False,
+        source_member='short.csv',
+    )
+    tracemalloc.start()
+    try:
+        analysis = inference.analyse_csv(source, None, plan)
+        _, analyse_peak = tracemalloc.get_traced_memory()
+    finally:
+        tracemalloc.stop()
+
+    tracemalloc.start()
+    try:
+        with inference.normalize_short_rows(
+            source, None, plan, tmp_path, analysis.header
+        ) as normalized_path:
+            normalized_size = normalized_path.stat().st_size
+        _, normalize_peak = tracemalloc.get_traced_memory()
+    finally:
+        tracemalloc.stop()
+
+    assert analysis.rows == row_count
+    assert analysis.short_rows_seen is True
+    assert analysis.content_sha256 == expected_digest.hexdigest()
+    assert normalized_size > len(payload)
+    assert analyse_peak < 1_500_000
+    assert normalize_peak < 1_500_000
+
+    e2e_dir = tmp_path / 'e2e'
+    e2e_dir.mkdir()
+    output, result = _convert(e2e_dir, payload)
+    assert result.rows == row_count
+    assert pq.ParquetFile(output).metadata.num_rows == row_count

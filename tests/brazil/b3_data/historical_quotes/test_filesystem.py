@@ -2,8 +2,8 @@ from pathlib import Path
 
 import pytest
 
-from globaldatafinance.brazil.b3_data.historical_quotes.errors import (
-    CotahistCatalogError,
+from globaldatafinance.brazil.b3_data.historical_quotes.catalog import (
+    resolve_cotahist_sources,
 )
 from globaldatafinance.brazil.b3_data.historical_quotes.filesystem import (
     FileSystemServiceB3,
@@ -14,28 +14,9 @@ from globaldatafinance.macro_exceptions import (
     PathIsNotDirectoryError,
     SecurityError,
 )
-from tests.support.builders import (
-    build_cotahist_record,
-    write_cotahist_txt,
-    write_cotahist_zip,
-)
+from tests.support.builders import build_cotahist_record, write_cotahist_zip
 
 pytestmark = pytest.mark.integration
-
-
-def _write_source(path: Path) -> None:
-    """Create a fully valid annual source under the requested test basename."""
-    year = int(path.stem[-4:])
-    writer = (
-        write_cotahist_zip
-        if path.suffix.casefold() == '.zip'
-        else write_cotahist_txt
-    )
-    source = writer(
-        path.parent, year=year, records=[build_cotahist_record(year=year)]
-    )
-    if source != path:
-        source.rename(path)
 
 
 class TestFileSystemService:
@@ -65,10 +46,6 @@ class TestFileSystemService:
         assert result.exists()
         assert result.is_dir()
 
-    def test_validate_directory_path_not_string_type(self, service):
-        with pytest.raises(TypeError):
-            service.validate_directory_path(123)
-
     def test_validate_directory_path_none(self, service):
         with pytest.raises(TypeError):
             service.validate_directory_path(None)
@@ -76,10 +53,6 @@ class TestFileSystemService:
     def test_validate_directory_path_empty_string(self, service):
         with pytest.raises(InvalidDestinationPathError):
             service.validate_directory_path('')
-
-    def test_validate_directory_path_whitespace_only(self, service):
-        with pytest.raises(InvalidDestinationPathError):
-            service.validate_directory_path('   ')
 
     def test_validate_directory_path_nonexistent(self, service):
         with pytest.raises(PathIsNotDirectoryError):
@@ -237,237 +210,31 @@ class TestFileSystemServiceSecurityValidation:
             service.validate_directory_path(traversal_path)
 
 
-class TestFileSystemServiceFindFiles:
-    @pytest.fixture
-    def service(self):
-        return FileSystemServiceB3()
-
-    def test_find_files_by_years_single_year(self, service, tmp_path):
-        test_dir = tmp_path / 'data'
-        test_dir.mkdir()
-
-        _write_source(test_dir / 'COTAHIST_A2023.ZIP')
-        _write_source(test_dir / 'COTAHIST_A2022.ZIP')
-
-        years = range(2023, 2024)
-        result = service.find_files_by_years(test_dir, years)
-
-        assert len(result) == 1
-        assert any('COTAHIST_A2023.ZIP' in f for f in result)
-        assert not any('2022' in f for f in result)
-
-    def test_find_files_by_years_multiple_years(self, service, tmp_path):
-        test_dir = tmp_path / 'data'
-        test_dir.mkdir()
-
-        _write_source(test_dir / 'COTAHIST_A2020.ZIP')
-        _write_source(test_dir / 'COTAHIST_A2021.ZIP')
-        _write_source(test_dir / 'COTAHIST_A2022.ZIP')
-        _write_source(test_dir / 'COTAHIST_A2023.ZIP')
-        _write_source(test_dir / 'COTAHIST_A2024.ZIP')
-
-        years = range(2021, 2024)
-        result = service.find_files_by_years(test_dir, years)
-
-        assert len(result) == 3
-        assert any('COTAHIST_A2021.ZIP' in f for f in result)
-        assert any('COTAHIST_A2022.ZIP' in f for f in result)
-        assert any('COTAHIST_A2023.ZIP' in f for f in result)
-        assert not any('A2020' in f for f in result)
-        assert not any('A2024' in f for f in result)
-
-    def test_find_files_by_years_no_matches(self, service, tmp_path):
-        test_dir = tmp_path / 'data'
-        test_dir.mkdir()
-
-        _write_source(test_dir / 'COTAHIST_A2020.ZIP')
-        _write_source(test_dir / 'COTAHIST_A2021.ZIP')
-
-        years = range(2025, 2027)
-        result = service.find_files_by_years(test_dir, years)
-
-        assert len(result) == 0
-
-    def test_find_files_by_years_empty_directory(self, service, tmp_path):
-        test_dir = tmp_path / 'empty'
-        test_dir.mkdir()
-
-        years = range(2020, 2024)
-        result = service.find_files_by_years(test_dir, years)
-
-        assert len(result) == 0
-
-    def test_find_files_by_years_ignores_subdirectories(
-        self, service, tmp_path
-    ):
-        test_dir = tmp_path / 'data'
-        test_dir.mkdir()
-
-        _write_source(test_dir / 'COTAHIST_A2023.ZIP')
-        subdir = test_dir / 'COTAHIST_A2023'
-        subdir.mkdir()
-
-        years = range(2023, 2024)
-        result = service.find_files_by_years(test_dir, years)
-
-        assert len(result) == 1
-        assert 'COTAHIST_A2023.ZIP' in str(next(iter(result)))
-
-    def test_find_files_by_years_accepts_zip_and_txt(self, service, tmp_path):
-        test_dir = tmp_path / 'data'
-        test_dir.mkdir()
-
-        _write_source(test_dir / 'COTAHIST_A2023.ZIP')
-        _write_source(test_dir / 'COTAHIST_A2023.TXT')
-        # Non-official extension must be ignored.
-        (test_dir / 'COTAHIST_A2023.CSV').write_text('data')
-
-        years = range(2023, 2024)
-        result = service.find_files_by_years(test_dir, years)
-
-        assert result == {str(test_dir / 'COTAHIST_A2023.ZIP')}
-
-    def test_find_files_by_years_uses_txt_when_zip_is_absent(
-        self, service, tmp_path
-    ):
-        test_dir = tmp_path / 'data'
-        test_dir.mkdir()
-        txt_path = test_dir / 'COTAHIST_A2023.TXT'
-        _write_source(txt_path)
-
-        result = service.find_files_by_years(test_dir, range(2023, 2024))
-
-        assert result == {str(txt_path)}
-
-    def test_find_files_by_years_prefers_zip_for_duplicate_year(
-        self, service, tmp_path, caplog
-    ):
-        test_dir = tmp_path / 'data'
-        test_dir.mkdir()
-        zip_path = test_dir / 'COTAHIST_A2023.ZIP'
-        txt_path = test_dir / 'COTAHIST_A2023.TXT'
-        _write_source(zip_path)
-        _write_source(txt_path)
-
-        result = service.find_files_by_years(test_dir, range(2023, 2024))
-
-        assert result == {str(zip_path)}
-        assert 'ignored after complete validation' in caplog.text
-        warning = next(
-            record
-            for record in caplog.records
-            if record.levelname == 'WARNING'
-        )
-        assert warning.selected_files == [str(zip_path)]
-        assert warning.ignored_files == [str(txt_path)]
-
-    def test_find_files_by_years_is_case_insensitive(self, service, tmp_path):
-        test_dir = tmp_path / 'data'
-        test_dir.mkdir()
-
-        lower_case_path = test_dir / 'cotahist_a2023.zip'
-        upper_case_path = test_dir / 'CotaHist_A2024.Zip'
-        _write_source(lower_case_path)
-        _write_source(upper_case_path)
-
-        years = range(2023, 2025)
-        result = service.find_files_by_years(test_dir, years)
-
-        assert result == {str(lower_case_path), str(upper_case_path)}
-
-    def test_find_files_by_years_rejects_conflicting_duplicate_contents(
-        self, service, tmp_path
-    ):
-        """The filesystem entrypoint cannot bypass catalog conflict checks."""
-        _write_source(tmp_path / 'COTAHIST_A2023.ZIP')
-        write_cotahist_txt(
-            tmp_path,
-            year=2023,
-            records=[build_cotahist_record(year=2023, ticker='VALE3')],
-        )
-
-        with pytest.raises(
-            CotahistCatalogError, match='Conflicting ZIP and TXT'
-        ):
-            service.find_files_by_years(tmp_path, range(2023, 2024))
-
-    def test_find_files_by_years_validates_duplicate_txt_before_ignoring_it(
-        self, service, tmp_path
-    ):
-        """A valid ZIP never hides a corrupt annual TXT representation."""
-        _write_source(tmp_path / 'COTAHIST_A2023.ZIP')
-        (tmp_path / 'COTAHIST_A2023.TXT').write_bytes(b'invalid')
-
-        with pytest.raises(CotahistCatalogError, match=r'COTAHIST_A2023\.TXT'):
-            service.find_files_by_years(tmp_path, range(2023, 2024))
-
-    def test_find_files_by_years_ignores_non_cotahist_files(
-        self, service, tmp_path
-    ):
-        """Non-COTAHIST files in the directory must never match."""
-        test_dir = tmp_path / 'data'
-        test_dir.mkdir()
-
-        (test_dir / 'OTHER_2023.ZIP').write_text('data')
-        (test_dir / 'DATA_2023.TXT').write_text('data')
-        (test_dir / '2023_DATA.ZIP').write_text('data')
-        (test_dir / 'COTAHIST_A2023_FINAL.ZIP').write_text('data')
-        (test_dir / 'README.md').write_text('data')
-
-        years = range(2023, 2024)
-        result = service.find_files_by_years(test_dir, years)
-
-        assert len(result) == 0
-
-    def test_find_files_by_years_rejects_partial_year_false_positive(
-        self, service, tmp_path
-    ):
-        """``data_12020.zip`` must not match the year ``2020`` (E3)."""
-        test_dir = tmp_path / 'data'
-        test_dir.mkdir()
-
-        (test_dir / 'data_12020.zip').write_text('data')
-        (test_dir / 'COTAHIST_A20201.ZIP').write_text('data')
-        (test_dir / 'COTAHIST_A202.ZIP').write_text('data')
-        (test_dir / 'VERSION_20231.ZIP').write_text('data')
-
-        years = range(2020, 2024)
-        result = service.find_files_by_years(test_dir, years)
-
-        assert len(result) == 0
-
-    def test_find_files_by_years_empty_range(self, service, tmp_path):
-        test_dir = tmp_path / 'data'
-        test_dir.mkdir()
-
-        _write_source(test_dir / 'COTAHIST_A2023.ZIP')
-
-        years = range(2023, 2023)
-        result = service.find_files_by_years(test_dir, years)
-
-        assert len(result) == 0
-
-
 class TestFileSystemServiceIntegration:
     @pytest.fixture
     def service(self):
         return FileSystemServiceB3()
 
-    def test_validate_and_find_workflow(self, service, tmp_path):
+    def test_validated_directory_resolves_requested_sources(
+        self, service, tmp_path
+    ):
         data_dir = tmp_path / 'cotahist_data'
         data_dir.mkdir()
-
-        _write_source(data_dir / 'COTAHIST_A2022.ZIP')
-        _write_source(data_dir / 'COTAHIST_A2023.ZIP')
-        _write_source(data_dir / 'COTAHIST_A2024.ZIP')
+        for year in range(2022, 2025):
+            write_cotahist_zip(
+                data_dir, year=year, records=[build_cotahist_record(year=year)]
+            )
 
         validated_path = service.validate_directory_path(str(data_dir))
+        resolution = resolve_cotahist_sources(
+            validated_path, expected_years=range(2022, 2025)
+        )
 
-        years = range(2022, 2025)
-        files = service.find_files_by_years(validated_path, years)
-
-        assert len(files) == 3
-        assert all('COTAHIST' in f for f in files)
+        assert [source.path.name for source in resolution.sources] == [
+            'COTAHIST_A2022.ZIP',
+            'COTAHIST_A2023.ZIP',
+            'COTAHIST_A2024.ZIP',
+        ]
 
     def test_handles_symlinks(self, service, tmp_path):
         real_dir = tmp_path / 'real'
@@ -480,7 +247,9 @@ class TestFileSystemServiceIntegration:
             result = service.validate_directory_path(str(link_dir))
             assert result.exists()
         except OSError:
-            pytest.skip('Symlink creation not supported')
+            pytest.skip(  # skip-reason: needs symlink privilege
+                'Symlink creation not supported'
+            )
 
     def test_multiple_validations(self, service, tmp_path):
         dir1 = tmp_path / 'dir1'
@@ -503,14 +272,20 @@ class TestFileSystemServiceIntegration:
         data_dir.mkdir()
 
         for year in range(2000, 2025):
-            _write_source(data_dir / f'COTAHIST_A{year}.ZIP')
+            write_cotahist_zip(
+                data_dir, year=year, records=[build_cotahist_record(year=year)]
+            )
 
         validated_path = service.validate_directory_path(str(data_dir))
+        resolution = resolve_cotahist_sources(
+            validated_path, expected_years=range(2020, 2023)
+        )
 
-        years = range(2020, 2023)
-        files = service.find_files_by_years(validated_path, years)
-
-        assert len(files) == 3
+        assert [source.year for source in resolution.sources] == [
+            2020,
+            2021,
+            2022,
+        ]
 
 
 class TestFileSystemServiceEdgeCases:
@@ -543,30 +318,3 @@ class TestFileSystemServiceEdgeCases:
 
         result = service.validate_directory_path(str(long_path))
         assert result.exists()
-
-    def test_find_files_ignores_numeric_only_names(self, service, tmp_path):
-        """Numeric-only names are not official COTAHIST files (E3)."""
-        data_dir = tmp_path / 'data'
-        data_dir.mkdir()
-
-        (data_dir / '2023').write_text('data')
-        (data_dir / '20231231').write_text('data')
-
-        years = range(2023, 2024)
-        files = service.find_files_by_years(data_dir, years)
-
-        assert len(files) == 0
-
-    def test_find_files_only_matches_official_naming(self, service, tmp_path):
-        data_dir = tmp_path / 'data'
-        data_dir.mkdir()
-
-        _write_source(data_dir / 'COTAHIST_A2023.zip')
-        (data_dir / 'file_2023.zip').write_text('data')
-        (data_dir / 'COTAHIST_AXXXX.zip').write_text('data')
-
-        years = range(2023, 2024)
-        files = service.find_files_by_years(data_dir, years)
-
-        assert len(files) == 1
-        assert 'COTAHIST_A2023' in next(iter(files))

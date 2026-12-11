@@ -39,17 +39,15 @@ publicação. Falhas retornam contadores de saída zerados e preservam o resulta
 
 Todo worker usa a conversão canônica e confere a releitura da fonte e o digest
 ordenado, inclusive quando a fábrica retorna uma subclasse do parser. Extensões
-internas devem implementar o contrato completo de `CotahistParserB3`.
+internas devem implementar o contrato completo de `CotahistParserB3`. O leitor
+expõe apenas `iter_raw_lines()` preservando os bytes físicos; os atalhos
+legados `iter_lines()`, `read_lines_from_zip()`, `ParquetWriterB3`,
+`CotahistParserB3.parse_line()` e `B3ParquetWriterSession.write_records()`
+foram removidos.
 
-`iter_lines()`, `read_lines_from_zip()` e `ParquetWriterB3` continuam disponíveis
-para seus consumidores existentes. A leitura textual usa os bytes do layout
-Latin-1. A escrita usa as mesmas sessões Arrow e o schema atual. Essas
-interfaces não mantêm um parser ou um engine produtivo alternativo.
-
-O writer avulso fecha a sessão e os leitores Parquet antes de publicar ou
-remover o temporário. Falhas de conversão, append ou publicação preservam o
-arquivo anterior e a exceção original; falhas adicionais de limpeza são
-registradas pelo logger.
+A sessão de escrita (`B3ParquetWriterSession`) recebe batches Arrow já
+tipados, fecha o escritor e os leitores Parquet na validação final e não pode
+ser reaberta depois de fechada.
 
 Chamadas diretas ao serviço de extração ou ao worker executam preflight
 automaticamente quando não recebem descritores validados. A facade fornece

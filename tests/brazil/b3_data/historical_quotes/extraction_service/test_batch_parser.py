@@ -15,9 +15,14 @@ def test_parser_metrics_are_isolated_between_worker_instances() -> None:
     selected = CotahistParserB3()
     filtered = CotahistParserB3()
 
-    assert selected.parse_line(build_cotahist_record(), {'010'}) is not None
     assert (
-        filtered.parse_line(build_cotahist_record(market='070'), {'010'})
+        selected.parse_line_to_csv_row(build_cotahist_record(), {'010'})
+        is not None
+    )
+    assert (
+        filtered.parse_line_to_csv_row(
+            build_cotahist_record(market='070'), {'010'}
+        )
         is None
     )
 

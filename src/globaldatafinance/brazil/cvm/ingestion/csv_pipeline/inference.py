@@ -5,16 +5,16 @@ from __future__ import annotations
 from collections.abc import Iterator
 from contextlib import contextmanager
 from pathlib import Path
+from typing import BinaryIO
 
 import pyarrow as pa
 
 from .....macro_exceptions import DiskFullError, ExtractionError
 from .....macro_infra.temporary_files import reserve_temporary_path
 from ..content_fingerprint import CONTRACT_VERSION, RecordDigest
-from .constants import MAX_COLUMNS
 from .models import CsvAnalysis, EncodingPlan
-from .records import read_records
-from .source import ReopenableCsvSource, text_source
+from .records import read_record_blocks
+from .source import ReopenableCsvSource, binary_source
 
 
 def analyse_csv(
@@ -23,28 +23,35 @@ def analyse_csv(
     plan: EncodingPlan,
 ) -> CsvAnalysis:
     """Validate every record and fingerprint all decoded source fields."""
-    with text_source(source, utf8_source, plan) as text:
-        reader = read_records(text, str(source.source_path))
-        try:
-            header = tuple(next(reader))
-        except StopIteration as error:
-            raise ExtractionError(
-                str(source.source_path), 'CSV member has no header'
-            ) from error
+    with binary_source(source, utf8_source, plan) as raw:
+        blocks = read_record_blocks(raw, str(source.source_path))
+        header_record, first_rows = _header_and_rows(source, blocks)
+        header = tuple(header_record.decode('utf-8').split(';'))
         validate_header(header)
         digest = RecordDigest(header)
+        expected = len(header) - 1
+        padding_cache: dict[int, bytes] = {}
         rows = 0
-        max_record_bytes = len(';'.join(header).encode('utf-8')) + 2
+        max_record_bytes = len(header_record) + 2
         short_rows_seen = False
-        for record, row in enumerate(reader, start=1):
-            row, short = pad_record(source, header, record, row)
-            short_rows_seen |= short
-            digest.update(row)
-            max_record_bytes = max(
-                max_record_bytes,
-                len(';'.join(row).encode('utf-8')) + 2,
-            )
-            rows += 1
+        for block in _with_first_block(first_rows, blocks):
+            if all(record.count(b';') == expected for record in block):
+                digest.update_records(block)
+                max_record_bytes = max(
+                    max_record_bytes, 2 + max(map(len, block))
+                )
+            else:
+                short_rows_seen = True
+                max_record_bytes = _digest_short_block(
+                    source,
+                    header,
+                    rows,
+                    block,
+                    digest,
+                    padding_cache,
+                    max_record_bytes,
+                )
+            rows += len(block)
     return CsvAnalysis(
         header=header,
         rows=rows,
@@ -70,19 +77,24 @@ def normalize_short_rows(
                 staging_dir / 'cvm-normalized', suffix='.csv'
             )
             with (
-                text_source(source, utf8_source, plan) as text,
-                normalized.open('w', encoding='utf-8', newline='') as target,
+                binary_source(source, utf8_source, plan) as raw,
+                normalized.open('wb') as target,
             ):
-                reader = read_records(text, str(source.source_path))
-                if tuple(next(reader)) != header:
+                blocks = read_record_blocks(raw, str(source.source_path))
+                header_record, first_rows = _header_and_rows(source, blocks)
+                if tuple(header_record.decode('utf-8').split(';')) != header:
                     raise ExtractionError(
                         str(source.source_path),
                         'CSV header changed while normalizing short rows',
                     )
-                target.write(';'.join(header) + '\n')
-                for record, row in enumerate(reader, start=1):
-                    padded, _ = pad_record(source, header, record, row)
-                    target.write(';'.join(padded) + '\n')
+                target.write(header_record + b'\n')
+                padding_cache: dict[int, bytes] = {}
+                rows = 0
+                for block in _with_first_block(first_rows, blocks):
+                    _write_padded_block(
+                        source, header, rows, block, target, padding_cache
+                    )
+                    rows += len(block)
         except OSError as error:
             if getattr(error, 'errno', None) == 28:
                 raise DiskFullError(str(staging_dir)) from error
@@ -108,35 +120,111 @@ def build_schema(analysis: CsvAnalysis) -> pa.Schema:
 
 
 def validate_header(header: tuple[str, ...]) -> None:
-    """Reject absent, unusable, duplicate, and excessively wide headers."""
+    """Reject absent, unusable, and duplicate headers.
+
+    The record reader already rejects any record, including the header, with
+    more than ``MAX_COLUMNS`` fields.
+    """
     if not header or not all(column.strip() for column in header):
         raise ExtractionError('CVM CSV', 'CSV member has no usable header')
-    if len(header) > MAX_COLUMNS:
-        raise ExtractionError(
-            'CVM CSV', f'CSV header exceeds {MAX_COLUMNS} columns'
-        )
     if len(set(header)) != len(header):
         raise ExtractionError(
             'CVM CSV', 'CSV member has duplicate header column names'
         )
 
 
-def pad_record(
+def _extra_fields_error(
     source: ReopenableCsvSource,
     header: tuple[str, ...],
     record: int,
-    row: list[str],
-) -> tuple[list[str], bool]:
-    """Reject extra fields and pad absent trailing fields with empty text."""
-    if len(row) > len(header):
-        preview = ';'.join(row)[:80]
-        raise ExtractionError(
-            str(source.source_path),
-            f'CSV structure error source={source.source_path.name}; '
-            f'member={source.member_name}; record={record}; '
-            f'line={record + 1}; '
-            f'expected_fields={len(header)}; observed_fields={len(row)}; '
-            f'value={preview!r}',
+    content: bytes,
+) -> ExtractionError:
+    """Describe the first record with more fields than its header."""
+    text = content.decode('utf-8')
+    return ExtractionError(
+        str(source.source_path),
+        f'CSV structure error source={source.source_path.name}; '
+        f'member={source.member_name}; record={record}; '
+        f'line={record + 1}; '
+        f'expected_fields={len(header)}; '
+        f'observed_fields={len(text.split(";"))}; '
+        f'value={text[:80]!r}',
+    )
+
+
+def _padding_suffix(missing: int, cache: dict[int, bytes]) -> bytes:
+    """Return cached trailing semicolon padding plus newline."""
+    if not missing:
+        return b'\n'
+    suffix = cache.get(missing)
+    if suffix is None:
+        suffix = b';' * missing + b'\n'
+        cache[missing] = suffix
+    return suffix
+
+
+def _digest_short_block(
+    source: ReopenableCsvSource,
+    header: tuple[str, ...],
+    previous_rows: int,
+    block: list[bytes],
+    digest: RecordDigest,
+    padding_cache: dict[int, bytes],
+    max_record_bytes: int,
+) -> int:
+    """Digest records with streaming padding without materializing copies."""
+    expected = len(header) - 1
+    for index, record in enumerate(block):
+        missing = expected - record.count(b';')
+        if missing < 0:
+            raise _extra_fields_error(
+                source, header, previous_rows + index + 1, record
+            )
+        digest.update_record_parts(
+            record, _padding_suffix(missing, padding_cache)
         )
-    short = len(row) < len(header)
-    return [*row, *([''] * (len(header) - len(row)))], short
+        record_bytes = len(record) + missing + 2
+        if record_bytes > max_record_bytes:
+            max_record_bytes = record_bytes
+    return max_record_bytes
+
+
+def _write_padded_block(
+    source: ReopenableCsvSource,
+    header: tuple[str, ...],
+    previous_rows: int,
+    block: list[bytes],
+    target: BinaryIO,
+    padding_cache: dict[int, bytes],
+) -> None:
+    """Stream padded UTF-8 records into the normalized spool file."""
+    expected = len(header) - 1
+    for index, record in enumerate(block):
+        missing = expected - record.count(b';')
+        if missing < 0:
+            raise _extra_fields_error(
+                source, header, previous_rows + index + 1, record
+            )
+        target.write(record)
+        target.write(_padding_suffix(missing, padding_cache))
+
+
+def _header_and_rows(
+    source: ReopenableCsvSource, blocks: Iterator[list[bytes]]
+) -> tuple[bytes, list[bytes]]:
+    """Split the header from the first record block of a CSV member."""
+    first_block = next(blocks, None)
+    if first_block is None:
+        raise ExtractionError(
+            str(source.source_path), 'CSV member has no header'
+        )
+    return first_block[0], first_block[1:]
+
+
+def _with_first_block(
+    first_rows: list[bytes], blocks: Iterator[list[bytes]]
+) -> Iterator[list[bytes]]:
+    """Resume the record stream after the header without empty blocks."""
+    if first_rows:
+        yield first_rows
+    yield from blocks

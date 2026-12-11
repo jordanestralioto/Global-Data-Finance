@@ -1,50 +1,47 @@
-"""Create Parquet writer sessions for decoded B3 rows."""
+"""Write one B3 source's Arrow chunks to its lazy private artifact."""
 
 from __future__ import annotations
 
-from collections.abc import Callable
 from contextlib import suppress
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
-from ...cotahist_parser import CsvRow
-from ...parquet_writer.schema import build_b3_schema, schema_fingerprint
+from ...parquet_writer.schema import schema_fingerprint
 from ...parquet_writer.session import B3ParquetWriterSession
+from ...parquet_writer.verification import canonical_columns
+from ...row_digest import B3OrderedRowDigest
+
+if TYPE_CHECKING:
+    from pyarrow import Schema
 
 
-def write_csv_rows(
-    session: B3ParquetWriterSession | None,
-    rows: list[CsvRow],
-    temp_output: Path,
-    schema_metadata: dict[bytes, bytes] | None,
-    *,
-    batch_observer: Callable[[Any], None] | None = None,
-) -> tuple[B3ParquetWriterSession, str]:
-    """Write strict parser rows without a typed-dictionary round trip."""
-    session, fingerprint = session_for_write(
-        session, temp_output, schema_metadata
-    )
-    try:
-        session.write_csv_rows(rows, batch_observer=batch_observer)
-    except BaseException:
-        with suppress(Exception):
-            session.close()
-        raise
-    return session, fingerprint
+class SourceOutput:
+    """Open the source artifact on the first selected row and digest rows."""
 
+    def __init__(self, path: Path, schema: Schema) -> None:
+        """Bind the private output path and the fixed source schema."""
+        self.path = path
+        self.schema = schema
+        self.session: B3ParquetWriterSession | None = None
+        self.fingerprint = ''
+        self.digest = B3OrderedRowDigest()
 
-def session_for_write(
-    session: B3ParquetWriterSession | None,
-    temp_output: Path,
-    schema_metadata: dict[bytes, bytes] | None,
-) -> tuple[B3ParquetWriterSession, str]:
-    """Create or validate the one lazy Arrow session for a source."""
-    if session is None:
-        schema = build_b3_schema(metadata=schema_metadata)
-        session = B3ParquetWriterSession().open(temp_output, schema)
-        fingerprint = schema_fingerprint(schema)
-    else:
-        if session.schema is None:
-            raise RuntimeError('B3 writer session lost its schema')
-        fingerprint = schema_fingerprint(session.schema)
-    return session, fingerprint
+    def write(self, batches: list[Any]) -> None:
+        """Digest each written Arrow batch before the session buffers it."""
+        if not batches:
+            return
+        if self.session is None:
+            self.session = B3ParquetWriterSession().open(
+                self.path, self.schema
+            )
+            self.fingerprint = schema_fingerprint(self.schema)
+        try:
+            self.session.write_batches(batches, batch_observer=self._observe)
+        except BaseException:
+            with suppress(Exception):
+                self.session.close()
+            raise
+
+    def _observe(self, batch: Any) -> None:
+        """Hash persisted Arrow values independently of parser rows."""
+        self.digest.update_columns(canonical_columns(batch))

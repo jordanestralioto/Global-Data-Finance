@@ -91,12 +91,6 @@ def identity_headers(headers: Mapping[str, str] | None) -> dict[str, str]:
     return dict(merged.items())
 
 
-async def discard_head_body(response: httpx.Response) -> None:
-    """Close HEAD bodies without reading or decoding, preserving metadata."""
-    await cast(httpx.AsyncByteStream, response.stream).aclose()
-    response.stream = httpx.ByteStream(b'')
-
-
 def validate_download_response_headers(
     headers: Mapping[str, str], max_bytes: int | None, output_path: str
 ) -> None:

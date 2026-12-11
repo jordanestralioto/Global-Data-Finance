@@ -16,7 +16,7 @@ from contextlib import contextmanager, suppress
 from pathlib import Path
 from typing import Any, Literal
 
-from pydantic import AliasChoices, Field, field_validator
+from pydantic import Field, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 from .logging_redaction import format_structured_message
@@ -36,7 +36,6 @@ _KNOWN_LOGGING_ENV_NAMES = frozenset(
         'DATAFIN_LOG_LEVEL',
         'DATAFIN_LOG_FORMAT',
         'DATAFIN_LOG_FILE',
-        'DATAFIN_LOG_LOG_FILE',
         'DATAFIN_LOG_DETAILED_FORMAT',
     }
 )
@@ -73,9 +72,7 @@ class LoggingSettings(BaseSettings):
     log_file: str | None = Field(
         default=None,
         description='Path to log file (None = console only)',
-        validation_alias=AliasChoices(
-            'log_file', 'DATAFIN_LOG_FILE', 'DATAFIN_LOG_LOG_FILE'
-        ),
+        validation_alias='DATAFIN_LOG_FILE',
     )
     detailed_format: bool = Field(
         default=False, description='Include line numbers and function names'
@@ -86,6 +83,7 @@ class LoggingSettings(BaseSettings):
         case_sensitive=False,
         extra='forbid',
         frozen=True,
+        populate_by_name=True,
     )
 
     @field_validator('level', mode='before')

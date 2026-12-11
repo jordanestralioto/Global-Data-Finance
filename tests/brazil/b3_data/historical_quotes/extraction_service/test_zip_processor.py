@@ -1,6 +1,7 @@
 """B3 source-worker tests for strict bounded Arrow artifacts."""
 
 import hashlib
+import logging
 from pathlib import Path
 
 import pyarrow.parquet as pq
@@ -16,6 +17,7 @@ from globaldatafinance.brazil.b3_data.historical_quotes.zip_reader import (
 )
 from globaldatafinance.macro_exceptions import ExtractionError
 from tests.support.builders import build_cotahist_record, write_cotahist_txt
+from tests.support.cleanup_faults import BlockedUnlink
 
 pytestmark = pytest.mark.integration
 
@@ -152,3 +154,103 @@ def test_parser_subclass_cannot_publish_a_modified_financial_value(
 
     assert not output.exists()
     assert source.exists()
+
+
+def test_replay_failure_before_the_first_chunk_leaves_no_artifact(
+    tmp_path: Path,
+) -> None:
+    """A worker error before any written row propagates without a temp."""
+
+    class FailingParser(CotahistParserB3):
+        """Reject every quotation during the worker replay only."""
+
+        def _select_quote(
+            self, *_args: object, **_kwargs: object
+        ) -> cotahist_parser.CsvRow | None:
+            raise ExtractionError('COTAHIST_A2024.TXT', 'injected replay')
+
+    source = write_cotahist_txt(
+        tmp_path, year=2024, records=[build_cotahist_record()]
+    )
+    output = tmp_path / 'staging' / 'failed.parquet'
+    processor = extraction_service.ZipProcessorB3(
+        ZipFileReaderB3(), parser_factory=FailingParser
+    )
+
+    with pytest.raises(ExtractionError, match='injected replay'):
+        processor.process(source, {'010'}, output)
+
+    assert not output.exists()
+    assert source.exists()
+
+
+@pytest.mark.parametrize('interruption', ['failure', 'cancellation'])
+def test_worker_cleanup_failure_is_logged_without_replacing_the_error(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+    interruption: str,
+) -> None:
+    """A blocked temp removal is logged while the worker's error propagates."""
+    source = write_cotahist_txt(
+        tmp_path,
+        year=2024,
+        records=[
+            build_cotahist_record(ticker='PETR4'),
+            build_cotahist_record(ticker='VALE3'),
+        ],
+    )
+    output = tmp_path / 'staging' / 'partial.parquet'
+    blocked = BlockedUnlink(monkeypatch, output)
+
+    class SecondQuoteFails(CotahistParserB3):
+        """Fail once the first quotation reached the private artifact."""
+
+        def _select_quote(
+            self,
+            values: cotahist_parser.CsvRow,
+            market: str,
+            target_tpmerc_codes: set[str],
+            all_markets: bool,
+        ) -> cotahist_parser.CsvRow | None:
+            if output.exists():
+                raise ExtractionError(source.name, 'injected replay')
+            return super()._select_quote(
+                values, market, target_tpmerc_codes, all_markets
+            )
+
+    class CancelOnceArtifactExists:
+        """Request cancellation after the worker created its artifact."""
+
+        def is_set(self) -> bool:
+            return output.exists()
+
+    expected: type[ExtractionError]
+    if interruption == 'failure':
+        processor = extraction_service.ZipProcessorB3(
+            ZipFileReaderB3(),
+            parser_factory=SecondQuoteFails,
+            python_record_limit=1,
+        )
+        expected, message = ExtractionError, 'injected replay'
+    else:
+        processor = extraction_service.ZipProcessorB3(
+            ZipFileReaderB3(),
+            python_record_limit=1,
+            cancel_event=CancelOnceArtifactExists(),
+        )
+        expected = extraction_service.zip_processor.ProcessingCancelled
+        message = 'cancelled by parent'
+
+    with (
+        caplog.at_level(logging.WARNING, logger='globaldatafinance'),
+        pytest.raises(expected, match=message) as raised,
+    ):
+        processor.process(source, {'010'}, output)
+
+    assert type(raised.value) is expected
+    assert blocked.attempts == [output]
+    assert blocked.cleanup_warnings(caplog.records, output) == [
+        (logging.WARNING, blocked.failure)
+    ]
+    assert [path.name for path in output.parent.iterdir()] == [output.name]

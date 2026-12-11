@@ -286,3 +286,6 @@ class TestAvailableYears:
             available_years.get_minimal_cgvn_vlmo_year()
             <= available_years.get_current_year()
         )
+
+    def test_minimal_ipe_year_accessor_is_removed(self):
+        assert not hasattr(AvailableYearsCVM, 'get_minimal_ipe_year')

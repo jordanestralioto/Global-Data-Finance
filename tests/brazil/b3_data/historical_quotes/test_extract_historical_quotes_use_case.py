@@ -34,6 +34,10 @@ class TestExtractHistoricalQuotesUseCaseInitialization:
         use_case = ExtractHistoricalQuotesUseCaseB3()
         assert not hasattr(use_case, 'data_writer')
 
+    def test_invalid_executor_backend_raises_value_error(self):
+        with pytest.raises(ValueError, match='Invalid executor_backend'):
+            ExtractHistoricalQuotesUseCaseB3(executor_backend='invalid')
+
 
 class TestExecuteAsyncMethod:
     @pytest.mark.asyncio
@@ -262,63 +266,14 @@ class TestExecuteAsyncMethod:
         call_args = mock_extraction_service.call_args
         assert call_args.kwargs['processing_mode'] == 'slow'
 
-
-class TestExecuteSyncMethod:
+    @pytest.mark.asyncio
     @patch(
         'globaldatafinance.brazil.b3_data.historical_quotes.client.ExtractionServiceB3'
     )
     @patch(
         'globaldatafinance.brazil.b3_data.historical_quotes.client.AvailableAssetsServiceB3'
     )
-    def test_execute_sync_returns_dict(
-        self, mock_assets_service, mock_extraction_service
-    ):
-        expected_result = {
-            'total_files': 1,
-            'success_count': 1,
-            'error_count': 0,
-            'total_records': 100,
-            'errors': {},
-            'output_file': '/path/output.parquet',
-        }
-        mock_service = AsyncMock()
-        mock_service.extract_from_zip_files.return_value = expected_result
-        mock_extraction_service.return_value = mock_service
-        mock_assets_service.get_tpmerc_codes_for_assets.return_value = {'010'}
-
-        docs = DocsToExtractorB3(
-            path_of_docs='/path/to/docs',
-            set_assets={'ações'},
-            range_years=range(2020, 2021),
-            destination_path='/path/to/output',
-            documents_to_download={'COTAHIST_A2020.ZIP'},
-        )
-
-        use_case = ExtractHistoricalQuotesUseCaseB3()
-        result = use_case.execute_sync(docs)
-        assert result == expected_result
-        mock_assets_service.get_tpmerc_codes_for_assets.assert_called_once_with(
-            {'ações'}
-        )
-        mock_service.extract_from_zip_files.assert_awaited_once_with(
-            zip_files={'COTAHIST_A2020.ZIP'},
-            target_tpmerc_codes={'010'},
-            output_path=Path('/path/to/output/cotahist_extracted.parquet'),
-            validated_sources=None,
-            all_markets=False,
-            requested_years=(2020,),
-            missing_years=(),
-            asset_classes=['ações'],
-            ignored_duplicate_sources=(),
-        )
-
-    @patch(
-        'globaldatafinance.brazil.b3_data.historical_quotes.client.ExtractionServiceB3'
-    )
-    @patch(
-        'globaldatafinance.brazil.b3_data.historical_quotes.client.AvailableAssetsServiceB3'
-    )
-    def test_execute_sync_with_all_parameters(
+    async def test_execute_forwards_all_parameters_and_timings(
         self, mock_assets_service, mock_extraction_service
     ):
         expected_result = {
@@ -331,6 +286,7 @@ class TestExecuteSyncMethod:
         }
         mock_service = AsyncMock()
         mock_service.extract_from_zip_files.return_value = expected_result
+        mock_service.last_phase_timings = {'effective_backend': 'thread'}
         mock_extraction_service.return_value = mock_service
         mock_assets_service.get_tpmerc_codes_for_assets.return_value = {'010'}
 
@@ -343,13 +299,11 @@ class TestExecuteSyncMethod:
         )
 
         use_case = ExtractHistoricalQuotesUseCaseB3()
-        result = use_case.execute_sync(
+        result = await use_case.execute(
             docs, processing_mode='slow', output_filename='custom.parquet'
         )
         assert result == expected_result
-        mock_assets_service.get_tpmerc_codes_for_assets.assert_called_once_with(
-            {'ações'}
-        )
+        assert use_case.last_phase_timings == {'effective_backend': 'thread'}
         assert (
             mock_extraction_service.call_args.kwargs['processing_mode']
             == 'slow'
@@ -366,42 +320,22 @@ class TestExecuteSyncMethod:
             ignored_duplicate_sources=(),
         )
 
-    @patch(
-        'globaldatafinance.brazil.b3_data.historical_quotes.client.ExtractionServiceB3'
-    )
-    @patch(
-        'globaldatafinance.brazil.b3_data.historical_quotes.client.AvailableAssetsServiceB3'
-    )
-    def test_execute_sync_reports_missing_year_failure(
-        self, mock_assets_service, mock_extraction_service
+    @pytest.mark.asyncio
+    async def test_execute_rejects_output_path_escaping_destination(
+        self, tmp_path
     ):
-        mock_assets_service.get_tpmerc_codes_for_assets.return_value = {'010'}
-        mock_service = AsyncMock()
-        mock_service.extract_from_zip_files.return_value = {
-            'total_files': 0,
-            'success_count': 0,
-            'error_count': 1,
-            'total_records': 0,
-            'errors': {'coverage': 'Missing requested COTAHIST years: [2020]'},
-            'output_file': '',
-            'schema_version': 2,
-            'integrity': {'status': 'failed', 'missing_years': [2020]},
-        }
-        mock_extraction_service.return_value = mock_service
-
         docs = DocsToExtractorB3(
-            path_of_docs='/path/to/docs',
+            path_of_docs=str(tmp_path),
             set_assets={'ações'},
             range_years=range(2020, 2021),
-            destination_path='/path/to/output',
+            destination_path=str(tmp_path),
             documents_to_download=set(),
         )
-
         use_case = ExtractHistoricalQuotesUseCaseB3()
-        result = use_case.execute_sync(docs)
-        assert result['error_count'] == 1
-        assert result['integrity']['status'] == 'failed'
-        mock_extraction_service.assert_called_once()
+        with pytest.raises(
+            InvalidOutputFilename, match='output path escapes destination'
+        ):
+            await use_case.execute(docs, output_filename='../escape.parquet')
 
 
 class TestOutputPathGeneration:

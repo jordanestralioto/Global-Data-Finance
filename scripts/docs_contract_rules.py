@@ -85,7 +85,6 @@ KNOWN_IMPORTS: dict[str, set[str]] = {
         'InvalidOutputFilename',
     },
     'globaldatafinance.macro_exceptions': {
-        'EmptyDirectoryError',
         'InvalidDestinationPathError',
         'PathIsNotDirectoryError',
         'PathPermissionError',

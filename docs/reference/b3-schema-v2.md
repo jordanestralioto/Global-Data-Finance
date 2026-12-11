@@ -71,12 +71,21 @@ Isso mantém nulo distinto de vazio e preserva ordem e ocorrências repetidas.
 O oracle implementa esse contrato independentemente e compara os digests e
 as demais informações do manifesto aos dados brutos reconciliados.
 
-Preflight, replay e leitura de verificação usam a mesma implementação de
-digest. Preflight e replay agrupam o framing por linha. A leitura de
-verificação usa operações Arrow para agrupar as colunas canônicas em
-segmentos limitados, preservando exatamente o fluxo de bytes da versão 2.
-Cada segmento termina na fronteira da fonte correspondente; fontes sem
-cotações selecionadas também têm seu digest conferido.
+Preflight, replay e leitura de verificação produzem o mesmo fluxo de bytes
+da versão 2. Cotações consecutivas de 245 bytes em Latin-1 imprimível
+(inclusive registros UTF-8 convertidos sem perda para esse layout) são
+processadas em lotes limitados: preflight e replay compartilham a validação
+dos campos; o preflight deriva as strings canônicas com kernels Arrow, e o
+replay monta as colunas tipadas diretamente. Essas derivações são
+independentes, então uma divergência falha na comparação de digests antes da
+publicação. Linhas com caracteres de controle, codificação mista, lotes curtos
+interrompidos e qualquer lote com um registro inválido passam pelo parser
+escalar, que mantém a mesma mensagem, linha e campo do primeiro erro.
+
+O framing agrupa as colunas canônicas com operações Arrow em segmentos de até
+5.000 linhas. Na leitura de verificação, cada segmento termina na fronteira
+da fonte correspondente; fontes sem cotações selecionadas também têm seu
+digest conferido.
 
 Os cabeçalhos de comprimento mais frequentes usam tabelas constantes de
 tamanho limitado. Essas tabelas contêm somente tags e comprimentos, sem
@@ -85,9 +94,9 @@ armazenar valores financeiros ou conteúdo das fontes.
 Antes do merge, cada Parquet temporário tem seu schema, footer completo,
 manifesto e contagem conferidos. O merge reaplica a validação de schema e
 metadados ao abrir cada temporário e compara os batches consumidos com a
-contagem do footer, independentemente dos flushes de row groups. A conversão
-CSV para Arrow também exige uma linha por registro original antes de montar
-o buffer de proveniência. O arquivo final recebe uma leitura
+contagem do footer, independentemente dos flushes de row groups. No caminho
+escalar, a conversão CSV para Arrow também exige uma linha por registro
+original antes de montar o buffer de proveniência. O arquivo final recebe uma leitura
 completa, em lotes limitados, para conferir valores, proveniência, ordem e
 digests por fonte antes da publicação transacional. As verificações de
 replay e identidade das fontes continuam obrigatórias.

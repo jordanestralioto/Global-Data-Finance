@@ -1,9 +1,10 @@
 from __future__ import annotations
 
 import asyncio
+import contextlib
 from pathlib import Path
-from typing import Any, cast
-from unittest.mock import AsyncMock, Mock, patch
+from typing import Any
+from unittest.mock import AsyncMock, MagicMock, patch
 
 import httpx
 import pytest
@@ -60,136 +61,153 @@ class TestRequestsAdapterInitialization:
         assert adapter.default_headers == {'User-Agent': 'test-client/1.0'}
 
 
-class TestRequestsAdapterAsyncMethods:
-    @pytest.mark.asyncio
-    @patch('globaldatafinance.macro_infra.requests_adapter.httpx.AsyncClient')
-    async def test_async_head_request_success(self, mock_client_class):
-        mock_response = Mock()
-        mock_response.status_code = 200
-        mock_response.headers = {'content-length': '1024'}
+class TestRequestsAdapterDownloadOptions:
+    @staticmethod
+    def _mock_stream_client(mock_client_class: MagicMock) -> MagicMock:
+        mock_response = FakeResponse('https://example.com/file.zip', [b'ok'])
+
+        @contextlib.asynccontextmanager
+        async def fake_stream(*_args: object, **_kwargs: object):
+            yield mock_response
 
         mock_client = AsyncMock()
         mock_client.__aenter__.return_value = mock_client
-        mock_client.head.return_value = mock_response
+        mock_client.stream = MagicMock(side_effect=fake_stream)
         mock_client_class.return_value = mock_client
-
-        adapter = RequestsAdapter()
-        response = await adapter.async_head('https://example.com')
-
-        assert response.status_code == 200
-        assert response.headers['content-length'] == '1024'
-        mock_client.head.assert_called_once()
+        return mock_client
 
     @pytest.mark.asyncio
     @patch('globaldatafinance.macro_infra.requests_adapter.httpx.AsyncClient')
-    async def test_async_head_with_custom_headers(self, mock_client_class):
-        mock_response = Mock()
-        mock_client = AsyncMock()
-        mock_client.__aenter__.return_value = mock_client
-        mock_client.head.return_value = mock_response
-        mock_client_class.return_value = mock_client
-
-        adapter = RequestsAdapter()
+    async def test_bounded_download_preserves_custom_headers_and_identity(
+        self, mock_client_class, tmp_path
+    ):
+        mock_client = self._mock_stream_client(mock_client_class)
         headers = {'Authorization': 'Bearer token'}
-        await adapter.async_head('https://example.com', headers=headers)
 
-        call_args = mock_client.head.call_args
-        assert httpx.Headers(call_args[1]['headers']) == httpx.Headers(
-            {'Authorization': 'Bearer token', 'Accept-Encoding': 'identity'}
+        staging = await RequestsAdapter().async_download_to_staging_file(
+            'https://example.com/file.zip',
+            str(tmp_path / 'file.zip'),
+            headers=headers,
+            max_bytes=16,
         )
-        assert headers == {'Authorization': 'Bearer token'}
+        try:
+            call_headers = mock_client.stream.call_args.kwargs['headers']
+            assert mock_client.stream.call_args.args[:2] == (
+                'GET',
+                'https://example.com/file.zip',
+            )
+            assert httpx.Headers(call_headers) == httpx.Headers(
+                {
+                    'Authorization': 'Bearer token',
+                    'Accept-Encoding': 'identity',
+                }
+            )
+            assert headers == {'Authorization': 'Bearer token'}
+            assert staging.read_bytes() == b'ok'
+        finally:
+            staging.unlink(missing_ok=True)
 
     @pytest.mark.asyncio
     @patch('globaldatafinance.macro_infra.requests_adapter.httpx.AsyncClient')
-    async def test_async_head_requests_identity_encoding_by_default(
-        self, mock_client_class
+    async def test_bounded_download_requests_identity_encoding_by_default(
+        self, mock_client_class, tmp_path
     ):
-        mock_client = AsyncMock()
-        mock_client.__aenter__.return_value = mock_client
-        mock_client.head.return_value = Mock()
-        mock_client_class.return_value = mock_client
+        mock_client = self._mock_stream_client(mock_client_class)
 
-        await RequestsAdapter().async_head('https://example.com')
-
-        assert mock_client.head.call_args.kwargs['headers'] == {
-            'accept-encoding': 'identity'
-        }
+        staging = await RequestsAdapter().async_download_to_staging_file(
+            'https://example.com/file.zip',
+            str(tmp_path / 'file.zip'),
+            max_bytes=16,
+        )
+        try:
+            assert mock_client.stream.call_args.kwargs['headers'] == {
+                'accept-encoding': 'identity'
+            }
+            assert staging.read_bytes() == b'ok'
+        finally:
+            staging.unlink(missing_ok=True)
 
     @pytest.mark.asyncio
     @patch('globaldatafinance.macro_infra.requests_adapter.httpx.AsyncClient')
-    async def test_async_head_propagates_configured_user_agent(
-        self, mock_client_class
+    async def test_download_propagates_configured_user_agent(
+        self, mock_client_class, tmp_path
     ):
-        mock_client = AsyncMock()
-        mock_client.__aenter__.return_value = mock_client
-        mock_client.head.return_value = Mock()
-        mock_client_class.return_value = mock_client
-
+        mock_client = self._mock_stream_client(mock_client_class)
         adapter = RequestsAdapter(
             default_headers={'User-Agent': 'configured-client/1.0'}
         )
-        await adapter.async_head('https://example.com')
 
-        assert httpx.Headers(
-            mock_client.head.call_args.kwargs['headers']
-        ) == httpx.Headers(
-            {
-                'User-Agent': 'configured-client/1.0',
-                'Accept-Encoding': 'identity',
-            }
+        staging = await adapter.async_download_to_staging_file(
+            'https://example.com/file.zip',
+            str(tmp_path / 'file.zip'),
+            max_bytes=16,
         )
+        try:
+            assert httpx.Headers(
+                mock_client.stream.call_args.kwargs['headers']
+            ) == httpx.Headers(
+                {
+                    'User-Agent': 'configured-client/1.0',
+                    'Accept-Encoding': 'identity',
+                }
+            )
+        finally:
+            staging.unlink(missing_ok=True)
 
     @pytest.mark.asyncio
     @patch('globaldatafinance.macro_infra.requests_adapter.httpx.AsyncClient')
     async def test_request_headers_override_default_headers(
-        self, mock_client_class
+        self, mock_client_class, tmp_path
     ):
-        mock_client = AsyncMock()
-        mock_client.__aenter__.return_value = mock_client
-        mock_client.head.return_value = Mock()
-        mock_client_class.return_value = mock_client
-
+        mock_client = self._mock_stream_client(mock_client_class)
         adapter = RequestsAdapter(
             default_headers={
                 'User-Agent': 'configured-client/1.0',
                 'Accept': 'application/octet-stream',
             }
         )
-        await adapter.async_head(
-            'https://example.com',
-            headers={'user-agent': 'per-request-client/2.0'},
-        )
 
-        assert httpx.Headers(
-            mock_client.head.call_args.kwargs['headers']
-        ) == httpx.Headers(
-            {
-                'Accept': 'application/octet-stream',
-                'User-Agent': 'per-request-client/2.0',
-                'Accept-Encoding': 'identity',
-            }
+        staging = await adapter.async_download_to_staging_file(
+            'https://example.com/file.zip',
+            str(tmp_path / 'file.zip'),
+            headers={'user-agent': 'per-request-client/2.0'},
+            max_bytes=16,
         )
+        try:
+            assert httpx.Headers(
+                mock_client.stream.call_args.kwargs['headers']
+            ) == httpx.Headers(
+                {
+                    'Accept': 'application/octet-stream',
+                    'User-Agent': 'per-request-client/2.0',
+                    'Accept-Encoding': 'identity',
+                }
+            )
+        finally:
+            staging.unlink(missing_ok=True)
 
     @pytest.mark.asyncio
     @patch('globaldatafinance.macro_infra.requests_adapter.httpx.AsyncClient')
-    async def test_async_head_with_custom_timeout(self, mock_client_class):
-        mock_response = Mock()
-        mock_client = AsyncMock()
-        mock_client.__aenter__.return_value = mock_client
-        mock_client.head.return_value = mock_response
-        mock_client_class.return_value = mock_client
+    async def test_download_with_custom_timeout(
+        self, mock_client_class, tmp_path
+    ):
+        self._mock_stream_client(mock_client_class)
 
-        adapter = RequestsAdapter()
-        await adapter.async_head('https://example.com', timeout=10.0)
-
-        mock_client_class.assert_called_once()
-        call_args = mock_client_class.call_args
-        assert call_args[1]['timeout'] == 10.0
+        staging = await RequestsAdapter().async_download_to_staging_file(
+            'https://example.com/file.zip',
+            str(tmp_path / 'file.zip'),
+            timeout=10.0,
+        )
+        try:
+            mock_client_class.assert_called_once()
+            assert mock_client_class.call_args.kwargs['timeout'] == 10.0
+        finally:
+            staging.unlink(missing_ok=True)
 
 
 class TestRequestsAdapterDownload:
     @pytest.mark.asyncio
-    async def test_valid_download_replaces_old_target_without_staging_left(
+    async def test_valid_chunked_download_stages_bytes_and_keeps_target(
         self, tmp_path, monkeypatch
     ):
         target = tmp_path / 'file.zip'
@@ -202,11 +220,37 @@ class TestRequestsAdapterDownload:
         )
         install_fake_http_client(monkeypatch, lambda _url: response)
 
-        await RequestsAdapter().async_download_file(
+        staging = await RequestsAdapter().async_download_to_staging_file(
             'https://example.com/file.zip', str(target), chunk_size=5
         )
+        try:
+            assert staging.read_bytes() == payload
+            assert target.read_bytes() == b'old archive'
+        finally:
+            staging.unlink(missing_ok=True)
+        assert _staging_files(target) == []
 
-        assert target.read_bytes() == payload
+    @pytest.mark.asyncio
+    async def test_content_length_mismatch_raises_and_cleans_staging(
+        self, tmp_path, monkeypatch
+    ):
+        target = tmp_path / 'file.zip'
+        target.write_bytes(b'old archive')
+        response = FakeResponse(
+            'https://example.com/file.zip',
+            [b'short'],
+            headers={'content-length': '20'},
+        )
+        install_fake_http_client(monkeypatch, lambda _url: response)
+
+        with pytest.raises(
+            httpx.RemoteProtocolError, match='Content-Length mismatch'
+        ):
+            await RequestsAdapter().async_download_to_staging_file(
+                'https://example.com/file.zip', str(target)
+            )
+
+        assert target.read_bytes() == b'old archive'
         assert _staging_files(target) == []
 
     @pytest.mark.asyncio
@@ -249,7 +293,7 @@ class TestRequestsAdapterDownload:
         install_fake_http_client(monkeypatch, lambda _url: response)
 
         with pytest.raises(SecurityError, match='Content-Length exceeds'):
-            await RequestsAdapter().async_download_file(
+            await RequestsAdapter().async_download_to_staging_file(
                 'https://example.com/file.zip', str(target), max_bytes=10
             )
 
@@ -270,7 +314,7 @@ class TestRequestsAdapterDownload:
         install_fake_http_client(monkeypatch, lambda _url: response)
 
         with pytest.raises(SecurityError, match='download exceeds'):
-            await RequestsAdapter().async_download_file(
+            await RequestsAdapter().async_download_to_staging_file(
                 'https://example.com/file.zip', str(target), max_bytes=6
             )
 
@@ -290,7 +334,7 @@ class TestRequestsAdapterDownload:
         install_fake_http_client(monkeypatch, lambda _url: response)
 
         with pytest.raises(httpx.HTTPStatusError):
-            await RequestsAdapter().async_download_file(
+            await RequestsAdapter().async_download_to_staging_file(
                 'https://example.com/file.zip', str(target)
             )
 
@@ -342,38 +386,7 @@ class TestRequestsAdapterDownload:
         monkeypatch.setattr(Path, 'open', open_with_failure)
 
         with pytest.raises(expected_error):
-            await RequestsAdapter().async_download_file(
-                'https://example.com/file.zip', str(target)
-            )
-
-        assert target.read_bytes() == old_bytes
-        assert _staging_files(target) == []
-
-    @pytest.mark.asyncio
-    async def test_promotion_failure_cleans_staging_and_preserves_old_target(
-        self, tmp_path, monkeypatch
-    ):
-        target = tmp_path / 'file.zip'
-        old_bytes = b'old archive'
-        target.write_bytes(old_bytes)
-        payload = b'new archive contents'
-        response = FakeResponse(
-            'https://example.com/file.zip',
-            [payload],
-            headers={'content-length': str(len(payload))},
-        )
-        install_fake_http_client(monkeypatch, lambda _url: response)
-        original_replace = Path.replace
-
-        def fail_staging_replace(source: Path, destination: Path) -> Path:
-            if source.name.startswith(f'.{target.name}.'):
-                raise OSError('promotion failed')
-            return cast(Path, original_replace(source, destination))
-
-        monkeypatch.setattr(Path, 'replace', fail_staging_replace)
-
-        with pytest.raises(OSError, match='promotion failed'):
-            await RequestsAdapter().async_download_file(
+            await RequestsAdapter().async_download_to_staging_file(
                 'https://example.com/file.zip', str(target)
             )
 
@@ -431,7 +444,7 @@ class TestRequestsAdapterDownload:
         install_fake_http_client(monkeypatch, response_factory)
 
         with pytest.raises(ValueError, match='max_bytes'):
-            await RequestsAdapter().async_download_file(
+            await RequestsAdapter().async_download_to_staging_file(
                 'https://example.com/file.zip', str(target), max_bytes=0
             )
 

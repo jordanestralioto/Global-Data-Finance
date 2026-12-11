@@ -182,10 +182,6 @@ class AvailableYearsCVM:
         """Return minimum supported year for CGVN/VLMO documents."""
         return DOCUMENT_START_YEARS['CGVN']
 
-    def get_minimal_ipe_year(self) -> int:
-        """Return the earliest official IPE metadata archive year."""
-        return DOCUMENT_START_YEARS['IPE']
-
     def return_range_years(
         self,
         initial_year: int | None = None,

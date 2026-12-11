@@ -1,9 +1,10 @@
-"""Public writer resources close before rollback and atomic publication."""
+"""B3 writer session, merge, and facade resources close before rollback."""
 
 from __future__ import annotations
 
 import errno
 import io
+import logging
 import os
 from collections.abc import Buffer
 from pathlib import Path
@@ -14,24 +15,26 @@ import pyarrow.parquet as pq
 import pytest
 
 from globaldatafinance import HistoricalQuotesB3
+from globaldatafinance.brazil.b3_data.historical_quotes import (
+    CotahistParserB3,
+    extraction_service,
+)
+from globaldatafinance.brazil.b3_data.historical_quotes.integrity import (
+    B3RecordContext,
+)
 from globaldatafinance.brazil.b3_data.historical_quotes.parquet_writer import (
     B3ParquetWriterSession,
-    ParquetWriterB3,
     build_b3_schema,
 )
-from globaldatafinance.macro_exceptions import (
-    DiskFullError,
-    ExtractionError,
-    ParquetWriteError,
-)
+from globaldatafinance.macro_exceptions import ExtractionError
 from globaldatafinance.macro_infra.transactional_publication.locking import (
     WINDOWS_GUARD_NAME,
 )
 from tests.support.builders import (
-    build_b3_typed_record,
     build_cotahist_record,
     write_cotahist_txt,
 )
+from tests.support.cleanup_faults import BlockedUnlink
 
 pytestmark = pytest.mark.integration
 
@@ -129,232 +132,305 @@ def arrow_handles(monkeypatch: pytest.MonkeyPatch) -> tuple[list, list]:
     return writers, readers
 
 
-@pytest.mark.asyncio
-@pytest.mark.parametrize('mode', ['overwrite', 'append'])
-async def test_invalid_records_close_writer_before_removing_temporary(
-    tmp_path: Path,
-    monkeypatch: pytest.MonkeyPatch,
-    arrow_handles: tuple[list, list],
-    mode: str,
-) -> None:
-    """A conversion error keeps the old file and releases every open handle."""
-    output = tmp_path / 'quotes.parquet'
-    writer = ParquetWriterB3()
-    await writer.write_to_parquet([build_b3_typed_record()], output)
-    before = output.read_bytes()
-    writers, readers = arrow_handles
-    original_unlink = Path.unlink
-    unlink_states = []
-
-    def observe_unlink(path, *args, **kwargs):
-        if path.name.endswith('.parquet.tmp'):
-            unlink_states.append(writers[-1][0].state)
-        return original_unlink(path, *args, **kwargs)
-
-    monkeypatch.setattr(Path, 'unlink', observe_unlink)
-    invalid = build_b3_typed_record()
-    del invalid['ticker']
-
-    with pytest.raises(KeyError) as raised:
-        await writer.write_to_parquet([invalid], output, mode=mode)
-
-    assert raised.value.args == ('ticker',)
-    assert len(writers) == 2
-    assert all(session.state == 'CLOSED' for session, _handle in writers)
-    assert all(not handle.is_open for _session, handle in writers)
-    assert readers and all(reader.closed for reader in readers)
-    assert unlink_states == ['CLOSED']
-    assert output.read_bytes() == before
-    assert list(tmp_path.iterdir()) == [output]
-
-
-@pytest.mark.asyncio
-@pytest.mark.parametrize('mode', ['overwrite', 'append'])
-async def test_success_closes_all_handles_before_atomic_publication(
-    tmp_path: Path,
-    monkeypatch: pytest.MonkeyPatch,
-    arrow_handles: tuple[list, list],
-    mode: str,
-) -> None:
-    """Append and overwrite release their readers before replacing output."""
-    output = tmp_path / 'quotes.parquet'
-    writer = ParquetWriterB3()
-    await writer.write_to_parquet(
-        [build_b3_typed_record(ticker='PETR4')], output
+def _one_batch(
+    schema: pa.Schema, *, ticker: str = 'PETR4'
+) -> list[pa.RecordBatch]:
+    """Build one canonical B3 record batch for session lifecycle tests."""
+    row = CotahistParserB3().parse_line_to_csv_row(
+        build_cotahist_record(ticker=ticker),
+        {'010'},
+        context=B3RecordContext('COTAHIST_A2024.TXT', '', 2, 1),
+        source_year=2024,
+        source_sha256='a' * 64,
     )
-    writers, readers = arrow_handles
-    original_replace = Path.replace
-    publication_states = []
-
-    def observe_replace(path, target):
-        publication_states.append(
-            (
-                all(not handle.is_open for _session, handle in writers),
-                all(reader.closed for reader in readers),
-            )
-        )
-        return original_replace(path, target)
-
-    monkeypatch.setattr(Path, 'replace', observe_replace)
-
-    await writer.write_to_parquet(
-        [build_b3_typed_record(ticker='VALE3')], output, mode=mode
-    )
-
-    assert len(writers) == 2
-    assert all(session.state == 'CLOSED' for session, _handle in writers)
-    assert publication_states == [(True, True)]
-    assert len(readers) == (3 if mode == 'append' else 2)
-    assert pq.read_table(output)['ticker'].to_pylist() == (
-        ['PETR4', 'VALE3'] if mode == 'append' else ['VALE3']
-    )
-    assert list(tmp_path.iterdir()) == [output]
+    assert row is not None
+    return B3ParquetWriterSession._csv_rows_to_batches([row], schema)
 
 
-@pytest.mark.asyncio
-async def test_append_schema_failure_closes_existing_reader_and_writer(
+def test_source_output_closes_session_before_propagating_write_failure(
     tmp_path: Path, arrow_handles: tuple[list, list]
 ) -> None:
-    """Schema rejection closes the old input and discards the new artifact."""
-    output = tmp_path / 'quotes.parquet'
-    pq.write_table(pa.table({'wrong': [1]}), output)
-    before = output.read_bytes()
+    """A rejected batch closes the active writer handle immediately."""
+    schema = build_b3_schema()
+    temp_path = tmp_path / 'source.parquet'
+    source_output = extraction_service.zip_processor.writer.SourceOutput(
+        temp_path, schema
+    )
+    source_output.write(_one_batch(schema))
+    invalid = pa.record_batch({'wrong': [1]})
 
-    with pytest.raises(ParquetWriteError, match='schema is incompatible'):
-        await ParquetWriterB3().write_to_parquet(
-            [build_b3_typed_record()], output, mode='append'
-        )
+    with pytest.raises(ExtractionError, match='schema is incompatible'):
+        source_output.write([invalid])
 
     writers, readers = arrow_handles
     assert len(writers) == 1
-    assert writers[0][0].state == 'CLOSED'
+    assert source_output.session is not None
+    assert source_output.session is writers[0][0]
+    assert source_output.digest.rows == 1
+    assert source_output.fingerprint != ''
+    assert source_output.session.state == 'CLOSED'
     assert writers[0][1].is_open is False
     assert readers and all(reader.closed for reader in readers)
-    assert output.read_bytes() == before
-    assert list(tmp_path.iterdir()) == [output]
+    assert temp_path.is_file()
 
 
-@pytest.mark.asyncio
-async def test_primary_conversion_error_survives_cleanup_flush_failure(
+def test_source_output_empty_write_never_opens_a_writer_session(
+    tmp_path: Path, arrow_handles: tuple[list, list]
+) -> None:
+    """Zero selected rows leave no session open and no artifact on disk."""
+    temp_path = tmp_path / 'empty.parquet'
+    source_output = extraction_service.zip_processor.writer.SourceOutput(
+        temp_path, build_b3_schema()
+    )
+
+    source_output.write([])
+
+    writers, readers = arrow_handles
+    assert source_output.session is None
+    assert source_output.fingerprint == ''
+    assert source_output.digest.rows == 0
+    assert writers == []
+    assert readers == []
+    assert not temp_path.exists()
+
+
+def test_source_output_primary_error_survives_cleanup_flush_failure(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
     arrow_handles: tuple[list, list],
-    caplog: pytest.LogCaptureFixture,
 ) -> None:
-    """Cleanup failure is diagnosed without replacing the record exception."""
-    output = tmp_path / 'quotes.parquet'
-    output.write_bytes(b'previous output')
+    """Cleanup flush error during abort cannot mask the primary write error."""
+    schema = build_b3_schema()
+    source_output = extraction_service.zip_processor.writer.SourceOutput(
+        tmp_path / 'source.parquet', schema
+    )
+    source_output.write(_one_batch(schema))
     failure = OSError(errno.EIO, 'injected cleanup flush failure')
 
     def fail_flush(_self):
         raise failure
 
     monkeypatch.setattr(B3ParquetWriterSession, 'flush_row_group', fail_flush)
-    invalid = build_b3_typed_record()
-    del invalid['ticker']
+    invalid = pa.record_batch({'wrong': [1]})
 
-    with pytest.raises(KeyError) as raised:
-        await ParquetWriterB3().write_to_parquet([invalid], output)
+    with pytest.raises(ExtractionError, match='schema is incompatible'):
+        source_output.write([invalid])
 
     writers, _readers = arrow_handles
-    assert raised.value.args == ('ticker',)
+    assert len(writers) == 1
+    assert source_output.session is not None
+    assert source_output.session is writers[0][0]
+    assert source_output.digest.rows == 1
+    assert source_output.session.state == 'CLOSED'
+    assert writers[0][1].is_open is False
+    assert source_output.session._pending_batches == []
+    assert source_output.session._pending_rows == 0
+
+
+def test_facade_success_closes_all_handles_before_atomic_publication(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    arrow_handles: tuple[list, list],
+) -> None:
+    """Atomic replacement runs only after every writer and reader is closed."""
+    source = write_cotahist_txt(
+        tmp_path, year=2024, records=[build_cotahist_record(ticker='PETR4')]
+    )
+    output = tmp_path / 'quotes.parquet'
+    writers, readers = arrow_handles
+    original_replace = os.replace
+    publication_states: list[tuple[bool, bool]] = []
+
+    def observe_replace(src, dst):
+        if Path(dst) == output:
+            publication_states.append(
+                (
+                    all(not handle.is_open for _session, handle in writers),
+                    all(reader.closed for reader in readers),
+                )
+            )
+        return original_replace(src, dst)
+
+    monkeypatch.setattr(os, 'replace', observe_replace)
+
+    result = HistoricalQuotesB3().extract(
+        path_of_docs=str(tmp_path),
+        initial_year=2024,
+        last_year=2024,
+        output_filename=output.name,
+        processing_mode='slow',
+        verbose=False,
+    )
+
+    assert result['success'] is True
+    assert writers and all(session.state == 'CLOSED' for session, _ in writers)
+    assert readers and all(reader.closed for reader in readers)
+    assert publication_states == [(True, True)]
+    assert pq.read_table(output)['ticker'].to_pylist() == ['PETR4']
+    expected = {source, output}
+    if os.name == 'nt':
+        expected.add(tmp_path / WINDOWS_GUARD_NAME)
+    assert set(tmp_path.iterdir()) == expected
+
+
+def test_merge_schema_failure_closes_existing_reader_and_writer(
+    tmp_path: Path, arrow_handles: tuple[list, list]
+) -> None:
+    """Merge schema rejection closes input readers and discards the output."""
+    invalid = tmp_path / 'invalid.parquet'
+    output = tmp_path / 'merged.parquet'
+    pq.write_table(pa.table({'wrong': [1]}), invalid)
+    before = invalid.read_bytes()
+
+    with pytest.raises(ExtractionError, match='schema is incompatible'):
+        extraction_service.merge_temp_files_streaming(
+            [invalid], output, build_b3_schema()
+        )
+
+    writers, readers = arrow_handles
+    assert len(writers) == 1
     assert writers[0][0].state == 'CLOSED'
     assert writers[0][1].is_open is False
-    assert any(
-        record.exc_info and record.exc_info[1] is failure
-        for record in caplog.records
+    assert readers and all(reader.closed for reader in readers)
+    assert invalid.read_bytes() == before
+    assert not output.exists()
+    assert list(tmp_path.iterdir()) == [invalid]
+
+
+def test_merge_success_closes_every_source_reader_and_output_writer(
+    tmp_path: Path, arrow_handles: tuple[list, list]
+) -> None:
+    """Streaming merge releases all input readers and its output writer."""
+    schema = build_b3_schema()
+    first = tmp_path / 'first.parquet'
+    second = tmp_path / 'second.parquet'
+    output = tmp_path / 'merged.parquet'
+    for path, ticker in ((first, 'PETR4'), (second, 'VALE3')):
+        session = B3ParquetWriterSession().open(path, schema)
+        session.write_batches(_one_batch(schema, ticker=ticker))
+        session.close()
+
+    rows = extraction_service.merge_temp_files_streaming(
+        [first, second], output, schema, expected_rows=[1, 1]
     )
-    assert output.read_bytes() == b'previous output'
-    assert list(tmp_path.iterdir()) == [output]
+
+    writers, readers = arrow_handles
+    assert rows == 2
+    assert len(writers) == 3
+    assert all(session.state == 'CLOSED' for session, _ in writers)
+    assert all(not handle.is_open for _, handle in writers)
+    assert len(readers) >= 5
+    assert all(reader.closed for reader in readers)
+    assert pq.read_table(output)['ticker'].to_pylist() == ['PETR4', 'VALE3']
 
 
-@pytest.mark.asyncio
+def test_source_output_footer_enospc_closes_stream_and_preserves_cause(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    armed_streams: _ArmedFileSystem,
+) -> None:
+    """Disk full during final close frees the underlying file handle."""
+    schema = build_b3_schema()
+    temp_path = tmp_path / 'source.parquet'
+    _fill_disk_after_row_groups(monkeypatch, armed_streams)
+    source_output = extraction_service.zip_processor.writer.SourceOutput(
+        temp_path, schema
+    )
+    source_output.write(_one_batch(schema))
+    assert source_output.session is not None
+
+    with pytest.raises(OSError) as raised:
+        source_output.session.close()
+
+    assert raised.value.errno == errno.ENOSPC
+    assert source_output.session.state == 'CLOSED'
+    assert source_output.session._writer is None
+    assert source_output.session._pending_batches == []
+    assert [stream.closed for stream in armed_streams.files] == [True]
+
+
 @pytest.mark.parametrize(
-    ('error_number', 'message', 'expected_error'),
+    ('error_number', 'message'),
     [
-        (errno.EACCES, 'injected replace failure', ParquetWriteError),
-        (errno.ENOSPC, 'injected disk full failure', DiskFullError),
-        (errno.EIO, 'No space left on device', DiskFullError),
+        (errno.EACCES, 'injected replace failure'),
+        (errno.ENOSPC, 'injected disk full failure'),
+        (errno.EIO, 'No space left on device'),
     ],
     ids=['io', 'disk-full-errno', 'disk-full-message'],
 )
-async def test_publication_failure_closes_all_handles_and_keeps_original_cause(
+def test_facade_publication_failure_closes_all_handles_and_keeps_old_output(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
     arrow_handles: tuple[list, list],
     error_number: int,
     message: str,
-    expected_error: type[Exception],
 ) -> None:
-    """A failed atomic replace preserves the old bytes and the I/O cause."""
+    """A failed atomic replace preserves previous bytes and closes handles."""
+    source = write_cotahist_txt(
+        tmp_path, year=2024, records=[build_cotahist_record()]
+    )
     output = tmp_path / 'quotes.parquet'
     output.write_bytes(b'previous output')
+    original_replace = os.replace
     failure = OSError(error_number, message)
 
-    def fail_replace(_path, _target):
-        raise failure
+    def fail_replace(src, dst):
+        if Path(dst) == output:
+            raise failure
+        return original_replace(src, dst)
 
-    monkeypatch.setattr(Path, 'replace', fail_replace)
+    monkeypatch.setattr(os, 'replace', fail_replace)
 
-    with pytest.raises(expected_error) as raised:
-        await ParquetWriterB3().write_to_parquet(
-            [build_b3_typed_record()], output
-        )
+    result = HistoricalQuotesB3().extract(
+        path_of_docs=str(tmp_path),
+        initial_year=2024,
+        last_year=2024,
+        output_filename=output.name,
+        processing_mode='slow',
+        verbose=False,
+    )
 
     writers, readers = arrow_handles
-    assert raised.value.__cause__ is failure
-    assert writers[0][0].state == 'CLOSED'
-    assert writers[0][1].is_open is False
+    assert result['success'] is False
+    assert any(message in error for error in result['errors'].values())
+    assert writers and all(session.state == 'CLOSED' for session, _ in writers)
+    assert all(not handle.is_open for _, handle in writers)
     assert readers and all(reader.closed for reader in readers)
     assert output.read_bytes() == b'previous output'
-    assert list(tmp_path.iterdir()) == [output]
+    assert source.is_file()
 
 
-@pytest.mark.asyncio
-async def test_unlink_failure_logs_cause_without_replacing_primary_error(
+def test_facade_invalid_source_closes_handles_and_preserves_old_output(
     tmp_path: Path,
-    monkeypatch: pytest.MonkeyPatch,
     arrow_handles: tuple[list, list],
-    caplog: pytest.LogCaptureFixture,
 ) -> None:
-    """An unlink failure is logged while the primary error remains intact."""
+    """A source error after an existing output never leaves open handles."""
+    malformed = build_cotahist_record()[:244]
+    source = write_cotahist_txt(tmp_path, year=2024, records=[malformed])
     output = tmp_path / 'quotes.parquet'
     output.write_bytes(b'previous output')
-    failure = PermissionError(errno.EACCES, 'injected unlink failure')
-    original_unlink = Path.unlink
-    blocked_paths = []
 
-    def fail_temporary_unlink(path, *args, **kwargs):
-        if path.name.endswith('.parquet.tmp'):
-            blocked_paths.append(path)
-            raise failure
-        return original_unlink(path, *args, **kwargs)
-
-    monkeypatch.setattr(Path, 'unlink', fail_temporary_unlink)
-    invalid = build_b3_typed_record()
-    del invalid['ticker']
-
-    with pytest.raises(KeyError) as raised:
-        await ParquetWriterB3().write_to_parquet([invalid], output)
+    result = HistoricalQuotesB3().extract(
+        path_of_docs=str(tmp_path),
+        initial_year=2024,
+        last_year=2024,
+        output_filename=output.name,
+        processing_mode='slow',
+        verbose=False,
+    )
 
     writers, readers = arrow_handles
-    assert raised.value.args == ('ticker',)
-    assert len(writers) == 1
-    assert writers[0][0].state == 'CLOSED'
-    assert writers[0][1].is_open is False
-    assert readers and all(reader.closed for reader in readers)
-    assert any(
-        record.getMessage() == 'B3 Parquet temporary cleanup failed'
-        and record.exc_info
-        and record.exc_info[1] is failure
-        for record in caplog.records
-    )
+    assert result['success'] is False
+    assert result['output_file'] == ''
+    assert all(session.state == 'CLOSED' for session, _ in writers)
+    assert all(not handle.is_open for _, handle in writers)
+    assert all(reader.closed for reader in readers)
     assert output.read_bytes() == b'previous output'
-    assert len(blocked_paths) == 1
-    assert blocked_paths[0].is_file()
-    assert set(tmp_path.iterdir()) == {output, blocked_paths[0]}
-    original_unlink(blocked_paths[0])
-    assert list(tmp_path.iterdir()) == [output]
+    assert source.is_file()
+    expected = {source, output}
+    if os.name == 'nt':
+        expected.add(tmp_path / WINDOWS_GUARD_NAME)
+    assert set(tmp_path.iterdir()) == expected
 
 
 @pytest.mark.parametrize('failure', ['none', 'rows', 'schema'])
@@ -381,15 +457,50 @@ def test_session_validation_always_closes_its_parquet_reader(
     assert all(reader.closed for reader in readers)
 
 
+@pytest.mark.parametrize(
+    'blocked', [False, True], ids=['removable', 'blocked']
+)
+def test_session_open_failure_discards_its_file_or_logs_the_cleanup_cause(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+    blocked: bool,
+) -> None:
+    """A failed open removes its new file or logs why removal failed."""
+    path = tmp_path / 'quotes.parquet'
+    removal = BlockedUnlink(monkeypatch, *([path] if blocked else []))
+    unsupported = pa.schema([('interval', pa.month_day_nano_interval())])
+    session = B3ParquetWriterSession()
+
+    with (
+        caplog.at_level(logging.WARNING, logger='globaldatafinance'),
+        pytest.raises(pa.ArrowNotImplementedError, match='month_day_nano'),
+    ):
+        session.open(path, unsupported)
+
+    failures = int(blocked)
+    assert session.state == 'NEW'
+    assert session.path is None
+    assert removal.attempts == [path] * failures
+    assert (
+        removal.cleanup_warnings(caplog.records, path)
+        == [(logging.WARNING, removal.failure)] * failures
+    )
+    assert [entry.name for entry in tmp_path.iterdir()] == [
+        path.name
+    ] * failures
+
+
 @pytest.mark.parametrize('failure', ['footer', 'row-group'])
 def test_session_full_disk_on_close_keeps_cause_and_releases_stream(
     tmp_path: Path, armed_streams: _ArmedFileSystem, failure: str
 ) -> None:
     """A failed footer or final row group still frees the output file."""
+    schema = build_b3_schema()
     session = B3ParquetWriterSession().open(
-        tmp_path / 'quotes.parquet', build_b3_schema()
+        tmp_path / 'quotes.parquet', schema
     )
-    session.write_records([build_b3_typed_record()])
+    session.write_batches(_one_batch(schema))
     if failure == 'footer':
         session.flush_row_group()
     armed_streams.files[0].armed = True
@@ -402,47 +513,6 @@ def test_session_full_disk_on_close_keeps_cause_and_releases_stream(
     assert [stream.closed for stream in armed_streams.files] == [True]
     session.close()
     assert session.state == 'CLOSED'
-
-
-@pytest.mark.asyncio
-@pytest.mark.parametrize('valid', [True, False], ids=['valid', 'invalid'])
-async def test_writer_footer_failure_releases_stream_and_keeps_output(
-    tmp_path: Path,
-    monkeypatch: pytest.MonkeyPatch,
-    armed_streams: _ArmedFileSystem,
-    caplog: pytest.LogCaptureFixture,
-    valid: bool,
-) -> None:
-    """The public error survives while the temporary file can be removed."""
-    output = tmp_path / 'quotes.parquet'
-    output.write_bytes(b'previous output')
-    _fill_disk_after_row_groups(monkeypatch, armed_streams)
-    record = build_b3_typed_record()
-    if not valid:
-        del record['ticker']
-
-    with pytest.raises(DiskFullError if valid else KeyError) as raised:
-        await ParquetWriterB3().write_to_parquet([record], output)
-
-    if valid:
-        cause = raised.value.__cause__
-        assert isinstance(cause, OSError)
-        assert cause.errno == errno.ENOSPC
-    else:
-        assert raised.value.args == ('ticker',)
-        cleanup_errors = [
-            entry.exc_info[1]
-            for entry in caplog.records
-            if entry.getMessage() == 'B3 Parquet session cleanup failed'
-            and entry.exc_info
-        ]
-        assert [
-            isinstance(error, OSError) and error.errno == errno.ENOSPC
-            for error in cleanup_errors
-        ] == [True]
-    assert [stream.closed for stream in armed_streams.files] == [True]
-    assert output.read_bytes() == b'previous output'
-    assert list(tmp_path.iterdir()) == [output]
 
 
 @pytest.mark.parametrize('processing_mode', ['fast', 'slow'])

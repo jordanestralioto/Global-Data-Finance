@@ -6,16 +6,17 @@ import csv
 import io
 from collections.abc import Callable, Iterable, Sequence
 from contextlib import suppress
-from datetime import date
-from decimal import Decimal
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
+from .....core import get_logger
 from .....macro_exceptions import ExtractionError
 from .schema import B3_STRING_COLUMNS
 
 if TYPE_CHECKING:
     from pyarrow import Schema
+
+logger = get_logger(__name__)
 
 ROW_GROUP_LIMIT = 200_000
 RECORD_BATCH_LIMIT = 25_000
@@ -63,7 +64,6 @@ class B3ParquetWriterSession:
         if self.row_group_limit <= 0:
             raise ValueError('row_group_limit must be positive')
         _, _, pq = _get_arrow()
-        writer = None
         path_existed = path.exists()
         try:
             path.parent.mkdir(parents=True, exist_ok=True)
@@ -77,16 +77,12 @@ class B3ParquetWriterSession:
                 use_dictionary=list(B3_STRING_COLUMNS),
             )
         except Exception:
-            if writer is not None:
-                with suppress(Exception):
-                    writer.close()
             self.path = None
             self.schema = None
             self._writer = None
             self._state = 'NEW'
             if not path_existed:
-                with suppress(OSError):
-                    path.unlink(missing_ok=True)
+                discard_unpublished_artifact(path)
             raise
         self.path = path
         self.schema = schema
@@ -94,75 +90,10 @@ class B3ParquetWriterSession:
         self._state = 'OPEN'
         return self
 
-    def write_records(self, records: list[dict[str, object]]) -> None:
-        """Convert bounded Python records and clear their buffer."""
-        if self._writer is None or self.schema is None:
-            raise RuntimeError('B3 Parquet writer session is not open')
-
-        try:
-            while records:
-                size = min(len(records), RECORD_BATCH_LIMIT)
-                chunk = records[:size]
-                del records[:size]
-                for batch in self._records_to_batches(chunk, self.schema):
-                    self._pending_batches.append(batch)
-                    self._pending_rows += batch.num_rows
-                    if self._pending_rows >= self.row_group_limit:
-                        self.flush_row_group()
-        except Exception:
-            records.clear()
-            raise
-
-    def write_csv_rows(
-        self,
-        rows: list[tuple[str | bytes | None, ...]],
-        *,
-        batch_observer: Callable[[Any], None] | None = None,
-    ) -> None:
-        """Convert canonical parser rows without rebuilding typed objects."""
-        if self._writer is None or self.schema is None:
-            raise RuntimeError('B3 Parquet writer session is not open')
-
-        try:
-            while rows:
-                size = min(len(rows), RECORD_BATCH_LIMIT)
-                chunk = rows[:size]
-                del rows[:size]
-                for batch in self._csv_rows_to_batches(chunk, self.schema):
-                    if batch_observer is not None:
-                        batch_observer(batch)
-                    self._pending_batches.append(batch)
-                    self._pending_rows += batch.num_rows
-                    if self._pending_rows >= self.row_group_limit:
-                        self.flush_row_group()
-        except Exception:
-            rows.clear()
-            raise
-
-    @staticmethod
-    def _records_to_batches(
-        records: list[dict[str, object]], schema: Schema
-    ) -> list[Any]:
-        """Convert typed records through Arrow CSV without importing pandas.
-
-        PyArrow's Python-list constructors import ``pandas_compat`` in the
-        supported runtime, which violates the package's lazy pandas boundary.
-        A bounded CSV bridge keeps conversion inside PyArrow, applies the
-        explicit schema, and still raises on incompatible values instead of
-        silently coercing them.
-        """
-        return B3ParquetWriterSession._csv_rows_to_batches(
-            [_serialize_record(record, schema.names) for record in records],
-            schema,
-            allow_internal_sentinel=True,
-        )
-
     @staticmethod
     def _csv_rows_to_batches(
         rows: Iterable[Iterable[str | bytes | None]],
         schema: Schema,
-        *,
-        allow_internal_sentinel: bool = False,
     ) -> list[Any]:
         """Feed canonical string rows to Arrow CSV with explicit types."""
         pa, pacsv, _ = _get_arrow()
@@ -214,8 +145,7 @@ class B3ParquetWriterSession:
                     f'observed={len(original_record)}',
                 )
             original_records.append(original_record)
-            if not allow_internal_sentinel:
-                _reject_reserved_sentinel(row_values, column_names, row_number)
+            _reject_reserved_sentinel(row_values, column_names, row_number)
             writer.writerow(
                 _NULL_SENTINEL if value is None else value
                 for value in row_values
@@ -260,8 +190,13 @@ class B3ParquetWriterSession:
             canonical_table.to_batches(max_chunksize=RECORD_BATCH_LIMIT)
         )
 
-    def write_batches(self, batches: Iterable[Any]) -> None:
-        """Copy already-typed Arrow batches into this bounded session."""
+    def write_batches(
+        self,
+        batches: Iterable[Any],
+        *,
+        batch_observer: Callable[[Any], None] | None = None,
+    ) -> None:
+        """Copy typed Arrow batches, observing each before it is buffered."""
         if self._writer is None or self.schema is None:
             raise RuntimeError('B3 Parquet writer session is not open')
         for batch in batches:
@@ -269,6 +204,8 @@ class B3ParquetWriterSession:
                 raise ExtractionError(
                     str(self.path), 'B3 source Parquet schema is incompatible'
                 )
+            if batch_observer is not None:
+                batch_observer(batch)
             self._pending_batches.append(batch)
             self._pending_rows += batch.num_rows
             if self._pending_rows >= self.row_group_limit:
@@ -344,31 +281,18 @@ class B3ParquetWriterSession:
                 )
 
 
-def _serialize_record(
-    record: dict[str, object], column_names: Iterable[str]
-) -> list[str | bytes]:
-    """Serialize one typed record for the private Arrow CSV bridge."""
-    values: list[str | bytes] = []
-    for name in column_names:
-        value = record[name]
-        if value is None:
-            values.append(_NULL_SENTINEL)
-        elif isinstance(value, date):
-            values.append(value.isoformat())
-        elif isinstance(value, Decimal):
-            values.append(format(value, 'f'))
-        elif isinstance(value, bytes):
-            values.append(value)
-        else:
-            serialized = str(value)
-            if serialized == _NULL_SENTINEL:
-                raise ExtractionError(
-                    'B3 Parquet',
-                    'Reserved null sentinel is not valid input data: '
-                    f'column={name!r}',
-                )
-            values.append(serialized)
-    return values
+def discard_unpublished_artifact(path: Path) -> None:
+    """Remove a failed private artifact without replacing the caller's error.
+
+    A removal failure is logged with its cause instead of raised, so the
+    error that made the artifact unpublishable stays the reported one.
+    """
+    try:
+        path.unlink(missing_ok=True)
+    except OSError:
+        logger.warning(
+            'B3 Parquet temporary cleanup failed: %s', path, exc_info=True
+        )
 
 
 def _reject_reserved_sentinel(

@@ -57,19 +57,6 @@ def _validate_input_path(path: str | Path) -> Path:
     return candidate
 
 
-def validate_and_resolve_cotahist_input(
-    path: str | Path,
-    *,
-    limits: ArchiveSafetyLimits | None = None,
-) -> str | None:
-    """Translate filename/container failures to the public exception tree."""
-    candidate = Path(path)
-    try:
-        return validate_cotahist_input(candidate, limits=limits)
-    except CotahistCatalogError as error:
-        _raise_public_input_error(candidate, error)
-
-
 def _raise_public_input_error(
     path: Path, error: CotahistCatalogError
 ) -> Never:

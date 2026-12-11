@@ -48,11 +48,15 @@ workers preservam os diagnósticos e a limpeza normal. Scripts devem proteger a
 extração com `if __name__ == '__main__':`. As escolhas explícitas
 `GDF_B3_EXECUTOR_BACKEND=thread` e `process` continuam aceitas.
 
-O parser produz uma tupla canônica diretamente e aplica um plano derivado do
-layout, reutilizando os validadores escalares existentes. O digest usa tabelas
-constantes de tags e comprimentos. A leitura final monta o mesmo framing v2
-com Arrow em segmentos limitados pelas fontes. Essas tabelas não armazenam
-valores financeiros. Veja o [contrato do digest](../reference/b3-schema-v2.md).
+Cotações consecutivas de 245 bytes em Latin-1 imprimível (inclusive registros
+UTF-8 que convertem sem perda para esse layout) são validadas e convertidas em
+lotes com kernels Arrow, no preflight e no worker. Linhas com caracteres de
+controle, codificação mista, lotes curtos interrompidos ou qualquer registro
+rejeitado usam o parser escalar, que monta a tupla canônica com um plano
+derivado do layout e preserva o primeiro diagnóstico. O digest usa tabelas
+constantes de tags e comprimentos e enquadra colunas Arrow em segmentos de até
+5.000 linhas no preflight, no worker e na leitura final. Essas tabelas não
+armazenam valores financeiros. Veja o [contrato do digest](../reference/b3-schema-v2.md).
 
 ## Ajustes após revisão: 20/10/2026
 
@@ -318,9 +322,92 @@ uv run --locked --no-sync python scripts/benchmark_ingestion.py \
   --output .benchmarks/b3-process-500k.json
 ```
 
+## Parse colunar e digest segmentado: 09/12/2026
+
+Esta revisão preserva as assinaturas públicas, o schema v2, o framing do
+digest, os nomes de saída e as semânticas `fast` e `slow`, inclusive
+`python_record_limit` de 25.000 e 10.000 linhas.
+
+Preflight e worker agrupam cotações consecutivas de 245 bytes em ASCII
+imprimível em lotes de até 5.000 linhas. Kernels Arrow aplicam ao lote as
+regras do parser escalar: dígitos ASCII sem espaços, texto obrigatório,
+datas de oito dígitos válidas no calendário do Python e ano igual ao da
+fonte. A conversão Arrow de texto para `date32` foi comparada com esse
+calendário em todas as datas de 0000 a 9999; a única divergência, o ano
+0000, é rejeitada explicitamente. Linhas Latin-1 ou UTF-8 expandidas e
+qualquer lote com um registro rejeitado voltam ao parser escalar antes de
+alterar contagens, com a mesma mensagem, linha e campo do primeiro erro.
+Subclasses do parser sempre usam o caminho escalar.
+
+Preflight e worker compartilham essa validação, mas derivam os valores de
+forma independente: o preflight gera as strings canônicas com kernels de
+texto, e o worker monta as colunas tipadas diretamente, sem a ponte CSV. Uma
+divergência entre as derivações falha na comparação de digests antes da
+publicação; a validação compartilhada é conferida nos testes contra o parser
+escalar e contra o oracle independente. O worker entrega ao writer blocos de
+exatamente `python_record_limit` linhas selecionadas, então row groups e
+páginas Parquet não mudam. O digest enquadra colunas em segmentos de até
+5.000 linhas.
+
+Valores Python passados a `pa.array` ou `pa.scalar` fazem o PyArrow 26
+importar o pandas quando ele está instalado, com cerca de 46 MiB por
+processo. As extrações B3 e CVM montam esses valores a partir de buffers, e
+um teste impede o retorno a esse caminho.
+
+Em 09/12/2026, a extração pública completa comparou a versão `aeb2a26`
+com o candidato em 12 configurações de 200.000 cotações reais de 2026: TXT
+CRLF e LF, ZIP, nomes em UTF-8 expandido e em Latin-1 em 11 posições, com
+bordas de lote, modos `fast` e `slow` e seleções de todos os mercados, ações
+e opções. Todos os Parquets foram idênticos byte a byte, com o mesmo
+relatório de integridade. Nas 11 configurações com linhas selecionadas, o
+tempo caiu de 14,4–19,9 s para 5,5–7,4 s, entre 59% e 63% em cada uma; a CPU
+total, de 14,7–20,2 s para 5,7–7,7 s; e o RSS máximo, de 420–473 MiB para
+330–390 MiB. Na seleção de opções, sem linhas selecionadas, o tempo caiu de
+8,1 para 2,9 s, 64,7% menos, e o RSS máximo subiu de 91 para 116 MiB, pelo
+motivo descrito abaixo. Cada configuração teve um par sequencial em processos
+novos; o
+[relatório de equivalência](benchmark-results/cotahist-columnar-20261209/equivalence-200k.json)
+registra as amostras.
+
+No ano oficial de 2026 completo, com 3.681.195 cotações e uma linha
+Latin-1 tratada pelo parser escalar, dois pares em ordem ABBA produziram o
+mesmo Parquet nas quatro execuções. A mediana caiu de 267,8 para 95,2 s, ou
+64,5% menos; a CPU, de 270,6 para 98,8 s; e o RSS máximo, de 654,5 para
+563,1 MiB. Nas fases medidas diretamente, o preflight passou de 119,5 para
+36,7 s, o worker de 143,1 para 42,0 s, e a leitura final ficou em 15,6 s.
+Veja o [relatório do ano completo](benchmark-results/cotahist-columnar-20261209/fullyear-2026.json).
+
+O lote de conversão é limitado separadamente do bloco de escrita. Sem
+linhas selecionadas, lotes de 5.000 linhas reduziram a mediana do RSS de
+172,1 para 117,8 MiB em relação a lotes do tamanho do bloco, sem alterar o
+tempo. A diferença restante para a versão anterior, de cerca de 25 MiB, vem
+principalmente do import de `pyarrow.compute`, com cerca de 10 MiB, e dos
+buffers do lote. Com linhas selecionadas, o piso de memória vem do writer,
+que acumula row groups de 200.000 linhas, e da leitura final, que percorre
+esses row groups em lotes de 25.000 linhas. Com uma fonte, blocos de escrita
+de 5.000 linhas reduziram a mediana do RSS em cerca de 29 MiB, menos que a
+variação de 333 a 396 MiB observada com blocos de 25.000, e mudaram os bytes
+do Parquet publicado, sem mudar suas linhas. Converter cada bloco em colunas
+canônicas por fatias de 5.000 linhas antes do digest não trouxe ganho
+mensurável e foi descartado; o digest continua enquadrando segmentos de
+5.000 linhas. O
+[estudo de limites](benchmark-results/cotahist-columnar-20261209/run-bounds-200k.json) registra as amostras.
+
+Com quatro fontes reais de 200.000 cotações, todos os mercados e `fast` com
+quatro workers em processos, a versão `aeb2a26` levou 44,4 s, com 150,7 s de
+CPU e pico de 1.558 MiB somando todos os processos; o candidato levou 21,7 s,
+com 62,1 s de CPU e 1.211 MiB. Blocos de escrita de 5.000 linhas baixaram
+esse pico para 1.154 MiB, cerca de 57 MiB ou 4,7%, sem mudar o tempo, e o
+Parquet mesclado foi idêntico nas três variantes. O ganho aparece só com
+vários workers, e um bloco de `fast` menor que os 10.000 registros de `slow`
+mudaria a semântica documentada dos modos; por isso os limites atuais foram
+mantidos. O
+[estudo com quatro fontes](benchmark-results/cotahist-columnar-20261209/multi-source-4x200k.json) registra as amostras.
+
 ## Como aceitar uma nova alteração
 
-A implementação passou no pre-push local em Python 3.12.3, 3.13.9 e 3.14.0.
+Em outubro de 2026, a implementação então vigente passou no pre-push local
+em Python 3.12.3, 3.13.9 e 3.14.0.
 Cada ambiente executou 2.330 testes determinísticos e 200 testes do executor
 de validação. A cobertura de produto, incluindo branches, foi de 91,22%,
 91,22% e 91,12%, respectivamente; a cobertura do executor foi de 91,12% nos
@@ -336,7 +423,11 @@ são locais; a execução da CI remota e a publicação são etapas separadas.
 4. Reconcilie o corpus oficial fornecido nos dois modos sobre a versão final;
    passe os testes, hooks e documentação antes de aceitar a alteração.
 
-Rust pode ser avaliado como um núcleo em lotes se um gargalo relevante
-persistir após essas mudanças. Essa decisão exige ganho adicional na operação
-completa, equivalência exata e distribuição compatível com os Python suportados.
-Um microbenchmark isolado não justifica trocar a linguagem da biblioteca.
+Rust só pode entrar por um ADR. Depois do parse colunar, o maior custo
+restante é a iteração por linha em Python, com leitura, contexto e admissão
+feitos no preflight e no worker, seguida dos kernels Arrow e do SHA-256. Um
+leitor em blocos é a próxima alternativa em Python. O ADR precisa fixar uma
+meta absoluta para a operação completa no hardware de referência, mostrar por
+profiling que essas alternativas não a atingem e manter equivalência byte a
+byte, fallback escalar e distribuição para os Python suportados. Um
+microbenchmark isolado não justifica trocar a linguagem da biblioteca.

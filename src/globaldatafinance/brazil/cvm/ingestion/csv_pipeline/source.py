@@ -4,12 +4,11 @@ from __future__ import annotations
 
 import codecs
 import hashlib
-import io
 import zipfile
 from collections.abc import Iterator
 from contextlib import contextmanager, nullcontext
 from pathlib import Path
-from typing import BinaryIO, TextIO
+from typing import BinaryIO
 
 from .....core.archive_safety import (
     ArchiveSafetyLimits,
@@ -136,23 +135,6 @@ def prepare_utf8_source(
             f'Could not create UTF-8 staging spool: {error}',
         ) from error
     return spool
-
-
-@contextmanager
-def text_source(
-    source: ReopenableCsvSource,
-    utf8_source: Path | None,
-    plan: EncodingPlan,
-) -> Iterator[TextIO]:
-    """Yield a strict text reader with the selected decoding plan."""
-    if utf8_source is not None:
-        with utf8_source.open(encoding='utf-8', newline='') as opened:
-            yield opened
-        return
-    with source.open_binary() as raw:
-        _consume_utf8_bom(source, raw, plan)
-        with io.TextIOWrapper(raw, encoding='utf-8', newline='') as text:
-            yield text
 
 
 @contextmanager

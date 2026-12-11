@@ -5,6 +5,7 @@ import importlib
 import pytest
 
 import globaldatafinance.macro_infra as macro_infra
+from globaldatafinance.macro_infra import RequestsAdapter, http_safety
 
 pytestmark = pytest.mark.unit
 
@@ -29,3 +30,6 @@ def test_macro_infra_exports_only_the_active_http_adapter() -> None:
     assert macro_infra.__all__ == ['RequestsAdapter']
     assert not hasattr(macro_infra, 'ExtractorAdapter')
     assert not hasattr(macro_infra, 'ReadFilesAdapter')
+    assert not hasattr(RequestsAdapter, 'async_head')
+    assert not hasattr(RequestsAdapter, 'async_download_file')
+    assert not hasattr(http_safety, 'discard_head_body')

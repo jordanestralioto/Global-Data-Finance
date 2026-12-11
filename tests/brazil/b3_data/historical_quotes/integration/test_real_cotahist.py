@@ -77,9 +77,8 @@ async def test_real_cotahist_catalog_resolves_one_line_per_available_input(
     for year, paths in sorted(local_cotahist_catalog.items()):
         for path in paths:
             assert path.name.casefold().startswith(f'cotahist_a{year}')
-            iterator = reader.iter_lines(str(path))
-            _line, context = next(iterator)
-            assert context.source_basename == path.name
+            raw = next(reader.iter_raw_lines(str(path)))
+            assert raw.context.source_basename == path.name
             inspected += 1
     assert inspected >= 1
 
@@ -169,9 +168,9 @@ async def test_real_cotahist_full_year_fast_slow_have_same_digest(
 def collect_quote_sample(input_file: Path) -> list[str]:
     """Read a bounded collection of real type-01 lines for parity."""
     records: list[str] = []
-    for line, _context in ZipFileReaderB3().iter_lines(str(input_file)):
-        if line.startswith('01'):
-            records.append(line)
+    for raw in ZipFileReaderB3().iter_raw_lines(str(input_file)):
+        if raw.layout_bytes.startswith(b'01'):
+            records.append(raw.layout_bytes.decode('latin-1'))
             if len(records) == _SAMPLE_RECORD_COUNT:
                 break
     if not records:

@@ -8,6 +8,7 @@ import hashlib
 import pyarrow as pa
 import pytest
 
+from globaldatafinance.brazil.b3_data.historical_quotes import row_digest
 from globaldatafinance.brazil.b3_data.historical_quotes.layout import (
     B3_FIELD_NAMES,
     B3_LAYOUT_VERSION,
@@ -208,3 +209,26 @@ def test_invalid_arrow_segment_is_rejected_before_touching_the_stream(
 
     assert digest.rows == 1
     assert digest.hexdigest() == before
+
+
+@pytest.mark.parametrize('segment_rows', [1, 2, 3, 1000])
+def test_bounded_digest_segments_preserve_the_row_stream(
+    monkeypatch: pytest.MonkeyPatch, segment_rows: int
+) -> None:
+    """Internal segment size never changes the hashed row stream."""
+    monkeypatch.setattr(row_digest, 'DIGEST_SEGMENT_ROWS', segment_rows)
+    rows: list[list[str | bytes | None]] = [
+        [f'ação{index}'] * 31 + [bytes([index]) * 245] for index in range(7)
+    ]
+    rows[3][16] = None
+    columns = [
+        pa.array([row[index] for row in rows], type=pa.large_string())
+        for index in range(31)
+    ]
+    columns.append(pa.array([row[31] for row in rows], type=pa.binary(245)))
+    digest = B3OrderedRowDigest()
+
+    digest.update_columns(columns)
+
+    assert digest.rows == len(rows)
+    assert digest.hexdigest() == _reference_digest(rows)

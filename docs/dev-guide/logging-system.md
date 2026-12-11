@@ -31,10 +31,10 @@ hierarquia de loggers.
 
 As variáveis de ambiente suportadas são `DATAFIN_LOG_LEVEL`,
 `DATAFIN_LOG_FORMAT`, `DATAFIN_LOG_FILE` e `DATAFIN_LOG_DETAILED_FORMAT`.
-`DATAFIN_LOG_LOG_FILE` também é aceito como compatibilidade com o nome
-derivado do campo. Qualquer outra variável `DATAFIN_LOG_*`, incluindo
+Qualquer outra variável `DATAFIN_LOG_*`, incluindo `DATAFIN_LOG_LOG_FILE` e
 `DATAFIN_LOG_STRUCTURED`, falha com `ValidationError` quando
-`LoggingSettings()` é criado.
+`LoggingSettings()` é criado. Variáveis sem o prefixo, como `LOG_FILE`, não
+são lidas.
 
 O formatter faz uma redação de melhor esforço para parâmetros comuns de URL e
 campos de contexto sensíveis, como `token`, `password`, `authorization` e

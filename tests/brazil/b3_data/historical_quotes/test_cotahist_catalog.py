@@ -9,6 +9,7 @@ import pytest
 
 from globaldatafinance.brazil.b3_data.historical_quotes.catalog import (
     index_cotahist_catalog,
+    resolve_cotahist_sources,
     select_cotahist_file,
     validate_cotahist_catalog,
 )
@@ -26,6 +27,27 @@ from tests.support.builders import (
 )
 
 pytestmark = pytest.mark.integration
+
+
+def _write_source(path: Path) -> None:
+    """Create a fully valid annual source under the requested test basename."""
+    year = int(path.stem[-4:])
+    writer = (
+        write_cotahist_zip
+        if path.suffix.casefold() == '.zip'
+        else write_cotahist_txt
+    )
+    source = writer(
+        path.parent, year=year, records=[build_cotahist_record(year=year)]
+    )
+    if source != path:
+        source.rename(path)
+
+
+def _resolved_files(directory: Path, years: range) -> set[str]:
+    """Return validated annual source paths selected by the active catalog."""
+    resolution = resolve_cotahist_sources(directory, expected_years=years)
+    return {str(source.path) for source in resolution.sources}
 
 
 def test_manifest_index_defers_quote_validation_to_full_preflight(
@@ -245,3 +267,260 @@ def test_catalog_rejects_multiple_internal_candidates(tmp_path: Path) -> None:
 
     with pytest.raises(CotahistCatalogError, match='Ambiguous'):
         validate_cotahist_catalog(tmp_path)
+
+
+def test_resolve_sources_selects_only_the_requested_year(
+    tmp_path: Path,
+) -> None:
+    test_dir = tmp_path / 'data'
+    test_dir.mkdir()
+
+    _write_source(test_dir / 'COTAHIST_A2023.ZIP')
+    _write_source(test_dir / 'COTAHIST_A2022.ZIP')
+
+    years = range(2023, 2024)
+    result = _resolved_files(test_dir, years)
+
+    assert len(result) == 1
+    assert any('COTAHIST_A2023.ZIP' in f for f in result)
+    assert not any('2022' in f for f in result)
+
+
+def test_resolve_sources_selects_every_year_in_the_requested_range(
+    tmp_path: Path,
+) -> None:
+    test_dir = tmp_path / 'data'
+    test_dir.mkdir()
+
+    _write_source(test_dir / 'COTAHIST_A2020.ZIP')
+    _write_source(test_dir / 'COTAHIST_A2021.ZIP')
+    _write_source(test_dir / 'COTAHIST_A2022.ZIP')
+    _write_source(test_dir / 'COTAHIST_A2023.ZIP')
+    _write_source(test_dir / 'COTAHIST_A2024.ZIP')
+
+    years = range(2021, 2024)
+    result = _resolved_files(test_dir, years)
+
+    assert len(result) == 3
+    assert any('COTAHIST_A2021.ZIP' in f for f in result)
+    assert any('COTAHIST_A2022.ZIP' in f for f in result)
+    assert any('COTAHIST_A2023.ZIP' in f for f in result)
+    assert not any('A2020' in f for f in result)
+    assert not any('A2024' in f for f in result)
+
+
+def test_resolve_sources_returns_no_source_for_unavailable_years(
+    tmp_path: Path,
+) -> None:
+    test_dir = tmp_path / 'data'
+    test_dir.mkdir()
+
+    _write_source(test_dir / 'COTAHIST_A2020.ZIP')
+    _write_source(test_dir / 'COTAHIST_A2021.ZIP')
+
+    years = range(2025, 2027)
+    result = _resolved_files(test_dir, years)
+
+    assert len(result) == 0
+
+
+def test_resolve_sources_returns_no_source_for_an_empty_directory(
+    tmp_path: Path,
+) -> None:
+    test_dir = tmp_path / 'empty'
+    test_dir.mkdir()
+
+    years = range(2020, 2024)
+    result = _resolved_files(test_dir, years)
+
+    assert len(result) == 0
+
+
+def test_resolve_sources_ignores_directories_named_like_sources(
+    tmp_path: Path,
+) -> None:
+    test_dir = tmp_path / 'data'
+    test_dir.mkdir()
+
+    _write_source(test_dir / 'COTAHIST_A2023.ZIP')
+    subdir = test_dir / 'COTAHIST_A2023'
+    subdir.mkdir()
+
+    years = range(2023, 2024)
+    result = _resolved_files(test_dir, years)
+
+    assert len(result) == 1
+    assert 'COTAHIST_A2023.ZIP' in str(next(iter(result)))
+
+
+def test_resolve_sources_prefers_zip_and_ignores_unofficial_extensions(
+    tmp_path: Path,
+) -> None:
+    test_dir = tmp_path / 'data'
+    test_dir.mkdir()
+
+    _write_source(test_dir / 'COTAHIST_A2023.ZIP')
+    _write_source(test_dir / 'COTAHIST_A2023.TXT')
+    # Non-official extension must be ignored.
+    (test_dir / 'COTAHIST_A2023.CSV').write_text('data')
+
+    years = range(2023, 2024)
+    result = _resolved_files(test_dir, years)
+
+    assert result == {str(test_dir / 'COTAHIST_A2023.ZIP')}
+
+
+def test_resolve_sources_uses_txt_when_zip_is_absent(tmp_path: Path) -> None:
+    test_dir = tmp_path / 'data'
+    test_dir.mkdir()
+    txt_path = test_dir / 'COTAHIST_A2023.TXT'
+    _write_source(txt_path)
+
+    result = _resolved_files(test_dir, range(2023, 2024))
+
+    assert result == {str(txt_path)}
+
+
+def test_resolve_sources_reports_txt_ignored_in_favor_of_zip(
+    tmp_path: Path,
+) -> None:
+    test_dir = tmp_path / 'data'
+    test_dir.mkdir()
+    zip_path = test_dir / 'COTAHIST_A2023.ZIP'
+    txt_path = test_dir / 'COTAHIST_A2023.TXT'
+    _write_source(zip_path)
+    _write_source(txt_path)
+
+    resolution = resolve_cotahist_sources(
+        test_dir, expected_years=range(2023, 2024)
+    )
+
+    assert {str(source.path) for source in resolution.sources} == {
+        str(zip_path)
+    }
+    assert resolution.missing_years == ()
+    assert resolution.ignored_duplicate_sources == (str(txt_path),)
+    assert resolution.sources[0].path == zip_path
+
+
+def test_resolve_sources_matches_official_names_case_insensitively(
+    tmp_path: Path,
+) -> None:
+    test_dir = tmp_path / 'data'
+    test_dir.mkdir()
+
+    lower_case_path = test_dir / 'cotahist_a2023.zip'
+    upper_case_path = test_dir / 'CotaHist_A2024.Zip'
+    _write_source(lower_case_path)
+    _write_source(upper_case_path)
+
+    years = range(2023, 2025)
+    result = _resolved_files(test_dir, years)
+
+    assert result == {str(lower_case_path), str(upper_case_path)}
+
+
+def test_resolve_sources_rejects_conflicting_zip_and_txt_contents(
+    tmp_path: Path,
+) -> None:
+    """The catalog entrypoint cannot bypass duplicate conflict checks."""
+    _write_source(tmp_path / 'COTAHIST_A2023.ZIP')
+    write_cotahist_txt(
+        tmp_path,
+        year=2023,
+        records=[build_cotahist_record(year=2023, ticker='VALE3')],
+    )
+
+    with pytest.raises(CotahistCatalogError, match='Conflicting ZIP and TXT'):
+        _resolved_files(tmp_path, range(2023, 2024))
+
+
+def test_resolve_sources_validates_duplicate_txt_before_ignoring_it(
+    tmp_path: Path,
+) -> None:
+    """A valid ZIP never hides a corrupt annual TXT representation."""
+    _write_source(tmp_path / 'COTAHIST_A2023.ZIP')
+    (tmp_path / 'COTAHIST_A2023.TXT').write_bytes(b'invalid')
+
+    with pytest.raises(CotahistCatalogError, match=r'COTAHIST_A2023\.TXT'):
+        _resolved_files(tmp_path, range(2023, 2024))
+
+
+def test_resolve_sources_ignores_non_cotahist_files(tmp_path: Path) -> None:
+    """Non-COTAHIST files in the directory must never match."""
+    test_dir = tmp_path / 'data'
+    test_dir.mkdir()
+
+    (test_dir / 'OTHER_2023.ZIP').write_text('data')
+    (test_dir / 'DATA_2023.TXT').write_text('data')
+    (test_dir / '2023_DATA.ZIP').write_text('data')
+    (test_dir / 'COTAHIST_A2023_FINAL.ZIP').write_text('data')
+    (test_dir / 'README.md').write_text('data')
+
+    years = range(2023, 2024)
+    result = _resolved_files(test_dir, years)
+
+    assert len(result) == 0
+
+
+def test_resolve_sources_rejects_partial_year_name_matches(
+    tmp_path: Path,
+) -> None:
+    """``data_12020.zip`` must not match the year ``2020`` (E3)."""
+    test_dir = tmp_path / 'data'
+    test_dir.mkdir()
+
+    (test_dir / 'data_12020.zip').write_text('data')
+    (test_dir / 'COTAHIST_A20201.ZIP').write_text('data')
+    (test_dir / 'COTAHIST_A202.ZIP').write_text('data')
+    (test_dir / 'VERSION_20231.ZIP').write_text('data')
+
+    years = range(2020, 2024)
+    result = _resolved_files(test_dir, years)
+
+    assert len(result) == 0
+
+
+def test_resolve_sources_returns_no_source_for_an_empty_range(
+    tmp_path: Path,
+) -> None:
+    test_dir = tmp_path / 'data'
+    test_dir.mkdir()
+
+    _write_source(test_dir / 'COTAHIST_A2023.ZIP')
+
+    years = range(2023, 2023)
+    result = _resolved_files(test_dir, years)
+
+    assert len(result) == 0
+
+
+def test_resolve_sources_ignores_numeric_only_names(tmp_path: Path) -> None:
+    """Numeric-only names are not official COTAHIST files (E3)."""
+    data_dir = tmp_path / 'data'
+    data_dir.mkdir()
+
+    (data_dir / '2023').write_text('data')
+    (data_dir / '20231231').write_text('data')
+
+    years = range(2023, 2024)
+    files = _resolved_files(data_dir, years)
+
+    assert len(files) == 0
+
+
+def test_resolve_sources_matches_only_official_annual_names(
+    tmp_path: Path,
+) -> None:
+    data_dir = tmp_path / 'data'
+    data_dir.mkdir()
+
+    _write_source(data_dir / 'COTAHIST_A2023.zip')
+    (data_dir / 'file_2023.zip').write_text('data')
+    (data_dir / 'COTAHIST_AXXXX.zip').write_text('data')
+
+    years = range(2023, 2024)
+    files = _resolved_files(data_dir, years)
+
+    assert len(files) == 1
+    assert 'COTAHIST_A2023' in next(iter(files))

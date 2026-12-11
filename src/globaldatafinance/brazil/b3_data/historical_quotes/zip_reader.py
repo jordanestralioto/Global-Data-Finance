@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import zipfile
-from collections.abc import AsyncIterator, Iterator
+from collections.abc import Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import Path
@@ -78,18 +78,6 @@ class ZipFileReaderB3:
         ):
             _check_expected_member(path, member, expected_member)
             yield _OpenedCotahistSource(path, member, self._limits, archive)
-
-    def iter_lines(
-        self, source_path: str
-    ) -> Iterator[tuple[str, B3RecordContext]]:
-        """Decode byte-preserved records for string-based callers."""
-        for raw_line in self.iter_raw_lines(source_path):
-            yield raw_line.layout_bytes.decode('latin-1'), raw_line.context
-
-    async def read_lines_from_zip(self, zip_path: str) -> AsyncIterator[str]:
-        """Retain the asynchronous reader contract without per-line pauses."""
-        for line, _context in self.iter_lines(zip_path):
-            yield line
 
 
 @dataclass

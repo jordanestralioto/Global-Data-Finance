@@ -1,6 +1,6 @@
 """Ordered, non-destructive merge tests for B3 transaction artifacts."""
 
-from decimal import Decimal
+import logging
 from pathlib import Path
 
 import pyarrow as pa
@@ -8,30 +8,36 @@ import pyarrow.parquet as pq
 import pytest
 
 from globaldatafinance.brazil.b3_data.historical_quotes import (
+    CotahistParserB3,
     extraction_service,
     parquet_writer,
 )
+from globaldatafinance.brazil.b3_data.historical_quotes.integrity import (
+    B3RecordContext,
+)
 from globaldatafinance.macro_exceptions import ExtractionError
-from tests.support.builders import build_b3_typed_record
+from tests.support.builders import build_cotahist_record
+from tests.support.cleanup_faults import BlockedUnlink
 
 pytestmark = pytest.mark.integration
 
 
-def _record(ticker: str) -> dict[str, object]:
-    """Build a complete typed record accepted by the canonical B3 schema."""
-    return build_b3_typed_record(
-        ticker=ticker,
-        price=Decimal('1.23'),
-    )
-
-
 def _write(path: Path, ticker: str) -> None:
     """Create one source temporary artifact through its persistent session."""
-    session = parquet_writer.B3ParquetWriterSession().open(
-        path, parquet_writer.build_b3_schema()
+    schema = parquet_writer.build_b3_schema()
+    row = CotahistParserB3().parse_line_to_csv_row(
+        build_cotahist_record(ticker=ticker),
+        {'010'},
+        context=B3RecordContext('COTAHIST_A2024.TXT', '', 2, 1),
+        source_year=2024,
+        source_sha256='a' * 64,
     )
-    records = [_record(ticker)]
-    session.write_records(records)
+    assert row is not None
+    batches = parquet_writer.B3ParquetWriterSession._csv_rows_to_batches(
+        [row], schema
+    )
+    session = parquet_writer.B3ParquetWriterSession().open(path, schema)
+    session.write_batches(batches)
     session.close()
 
 
@@ -166,3 +172,35 @@ def test_merge_rejects_consumed_rows_that_disagree_with_the_footer(
 
     assert source.is_file()
     assert not output.exists()
+
+
+def test_merge_cleanup_failure_is_logged_without_replacing_the_error(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """A blocked removal of a failed merge keeps the schema diagnostic."""
+    valid = tmp_path / 'valid.parquet'
+    invalid = tmp_path / 'invalid.parquet'
+    output = tmp_path / 'merged.parquet'
+    _write(valid, 'PETR4')
+    pq.write_table(pa.table({'wrong': [1]}), invalid)
+    blocked = BlockedUnlink(monkeypatch, output)
+
+    with (
+        caplog.at_level(logging.WARNING, logger='globaldatafinance'),
+        pytest.raises(ExtractionError, match='schema is incompatible'),
+    ):
+        extraction_service.merge_temp_files_streaming(
+            [valid, invalid], output, parquet_writer.build_b3_schema()
+        )
+
+    assert blocked.attempts == [output]
+    assert blocked.cleanup_warnings(caplog.records, output) == [
+        (logging.WARNING, blocked.failure)
+    ]
+    assert sorted(path.name for path in tmp_path.iterdir()) == [
+        'invalid.parquet',
+        'merged.parquet',
+        'valid.parquet',
+    ]

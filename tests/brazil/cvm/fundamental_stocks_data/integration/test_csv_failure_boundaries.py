@@ -142,9 +142,9 @@ def test_missing_bom_invalidates_a_previously_observed_encoding_plan(
     _csv_source(tmp_path, b'value\n1\n')
     with (
         pytest.raises(ExtractionError, match='BOM disappeared'),
-        source.text_source(csv_source, None, plan) as text,
+        source.binary_source(csv_source, None, plan) as raw,
     ):
-        text.read()
+        raw.read()
 
 
 @pytest.mark.parametrize(
@@ -194,6 +194,31 @@ def test_staged_parquet_metadata_cannot_disagree_with_its_plan(
             2 if mismatch == 'rows' else 1,
             [2] if mismatch == 'groups' else [1],
         )
+
+
+@pytest.mark.parametrize(
+    ('replacement', 'line'),
+    [
+        (b'a;b\nhello;world\xfe\n', 2),
+        (b'a;b\n1;2;\xfe\n', 2),
+        (b'\xfe;b\n1;2\n', 1),
+    ],
+    ids=['data-row', 'extra-field-row', 'header'],
+)
+def test_member_replaced_after_detection_is_not_fingerprinted(
+    tmp_path: Path, replacement: bytes, line: int
+) -> None:
+    """Invalid UTF-8 behind a UTF-8 plan fails typed, never as a digest."""
+    csv_source = _csv_source(tmp_path, b'a;b\nhello;world\n')
+    plan = source.detect_encoding(csv_source)
+    _csv_source(tmp_path, replacement)
+
+    with pytest.raises(
+        ExtractionError, match=rf'not valid UTF-8; line={line}$'
+    ):
+        inference.analyse_csv(csv_source, None, plan)
+
+    assert plan.encoding == 'utf-8'
 
 
 @pytest.mark.parametrize('error_number', [errno.ENOSPC, errno.EIO])

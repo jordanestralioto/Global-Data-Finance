@@ -71,12 +71,21 @@ This distinguishes null from empty text and preserves order and repeated
 occurrences. The oracle implements this contract independently and compares
 the digests and other manifest facts with reconciled raw source data.
 
-Preflight, replay, and verification readback use the same digest
-implementation. Preflight and replay group framing by row. Verification
-readback uses Arrow operations to group canonical columns into bounded
-segments, preserving the exact version 2 byte stream. Each segment ends
-at its source boundary; sources with no selected quotations also have
-their digest checked.
+Preflight, replay, and verification readback produce the same version 2
+byte stream. Consecutive 245-byte printable Latin-1 quotations (including
+lossless UTF-8 quotations narrowed to that layout) are processed in bounded
+runs: preflight and replay share field validation; preflight derives canonical
+strings with Arrow kernels, and replay builds the typed columns directly.
+These derivations are independent, so any disagreement fails the digest
+comparison before publication. Lines with control characters, mixed encodings,
+short interrupted runs, and any run with an invalid record go through the
+scalar parser, which keeps the same message, line, and field for the first
+error.
+
+Framing groups canonical columns with Arrow operations in segments of up to
+5,000 rows. In verification readback, each segment ends at its source
+boundary; sources with no selected quotations also have their digest
+checked.
 
 Common length headers use bounded constant tables. These tables contain
 only tags and lengths, without retaining financial values or source content.
@@ -84,9 +93,9 @@ only tags and lengths, without retaining financial values or source content.
 Before merging, each temporary Parquet is checked for schema, complete
 footer, manifest, and row count. The merge repeats schema and metadata
 validation when opening each temporary and compares consumed batches with
-the footer row count independently of row-group flushes. CSV-to-Arrow
-conversion also requires one row per original record before building the
-provenance buffer. The final artifact undergoes one
+the footer row count independently of row-group flushes. On the scalar
+path, CSV-to-Arrow conversion also requires one row per original record
+before building the provenance buffer. The final artifact undergoes one
 complete readback in bounded batches to verify values, provenance, order,
 and per-source digests before transactional publication. Replay and source
 identity checks remain mandatory.

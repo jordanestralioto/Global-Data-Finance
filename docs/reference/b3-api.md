@@ -157,6 +157,11 @@ imediatamente antes da decisão de commit. Depois que essa decisão inicia a
 publicação atômica, novos pedidos de cancelamento aguardam o término e a API
 retorna o resultado da publicação. O commit também executa fora do event loop.
 
+Se a remoção imediata de um temporário falhar, o erro original da fonte, do
+merge ou do cancelamento continua sendo o reportado. A causa da falha de
+remoção vai para o log como warning (`B3 Parquet temporary cleanup failed`), e
+o rollback da transação ainda remove o staging, reportando as próprias falhas.
+
 A reconferência final dos arquivos de entrada e a decisão de publicação
 executam no mesmo trabalhador, sem retornar ao event loop entre elas. A leitura
 dos hashes continua cancelável; o trabalhador verifica o cancelamento uma

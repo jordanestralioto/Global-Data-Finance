@@ -3,19 +3,29 @@
 from datetime import date
 from decimal import Decimal
 
+import pyarrow as pa
 import pytest
 
 from globaldatafinance.brazil.b3_data.historical_quotes import (
     CotahistParserB3,
     cotahist_parser,
+    parquet_writer,
 )
 from globaldatafinance.brazil.b3_data.historical_quotes.integrity import (
     B3RecordContext,
+)
+from globaldatafinance.brazil.b3_data.historical_quotes.layout import (
+    B3_FIELD_NAMES,
 )
 from globaldatafinance.macro_exceptions import ExtractionError
 from tests.support.builders import build_cotahist_record
 
 pytestmark = pytest.mark.unit
+
+
+def _by_name(row: cotahist_parser.CsvRow) -> dict[str, object]:
+    """Map one canonical scalar row to its field names for assertions."""
+    return dict(zip(B3_FIELD_NAMES, row, strict=True))
 
 
 def _replace(record: str, start: int, end: int, value: str) -> str:
@@ -25,25 +35,23 @@ def _replace(record: str, start: int, end: int, value: str) -> str:
 
 
 def test_parser_emits_all_typed_fields_and_precise_decimals() -> None:
-    """A selected financial line becomes exactly one typed B3 record."""
+    """A selected financial line becomes exactly one canonical B3 row."""
     parser = CotahistParserB3()
 
-    record = parser.parse_line(build_cotahist_record(), {'010'})
+    row = parser.parse_line_to_csv_row(build_cotahist_record(), {'010'})
 
-    assert record is not None
-    assert record['data_pregao'] == date(2024, 1, 15)
+    assert row is not None
+    record = _by_name(row)
+    assert record['data_pregao'] == '2024-01-15'
     assert record['ticker'] == 'PETR4'
     assert record['tipo_mercado'] == '010'
-    assert record['preco_fechamento'] == Decimal('123.45')
-    assert record['preco_fechamento'].as_tuple() == (
-        Decimal('123.45').as_tuple()
-    )
-    assert record['numero_negocios'] == 1
+    assert record['preco_fechamento'] == '123.45'
+    assert record['numero_negocios'] == '1'
     assert record['prazo_termo'] == ''
     assert record['moeda_referencia'] == ''
-    assert record['preco_exercicio'] == Decimal('0.00')
+    assert record['preco_exercicio'] == '0.00'
     assert record['indicador_correcao'] == '0'
-    assert record['preco_exercicio_pontos'] == Decimal('0.000000')
+    assert record['preco_exercicio_pontos'] == '0.000000'
     assert record['registro_original'] == build_cotahist_record().encode(
         'latin-1'
     )
@@ -55,7 +63,7 @@ def test_parser_emits_all_typed_fields_and_precise_decimals() -> None:
 def test_full_width_numeric_extremes_preserve_exact_values(digit: str) -> None:
     """Every numeric quotation field accepts its full official width."""
     source = build_cotahist_record()
-    expected: dict[str, object] = {}
+    expected: dict[str, str] = {}
     for name, start, stop, scale in [
         ('preco_abertura', 56, 69, 2),
         ('preco_maximo', 69, 82, 2),
@@ -75,15 +83,18 @@ def test_full_width_numeric_extremes_preserve_exact_values(digit: str) -> None:
         digits = digit * (stop - start)
         source = _replace(source, start, stop, digits)
         expected[name] = (
-            Decimal(f'{digits[:-scale]}.{digits[-scale:]}')
+            format(Decimal(f'{digits[:-scale]}.{digits[-scale:]}'), 'f')
             if scale
-            else int(digits)
+            else str(int(digits))
         )
     source = _replace(source, 201, 202, digit)
 
-    record = CotahistParserB3().parse_line(source, set(), all_markets=True)
+    row = CotahistParserB3().parse_line_to_csv_row(
+        source, set(), all_markets=True
+    )
 
-    assert record is not None
+    assert row is not None
+    record = _by_name(row)
     assert {name: record[name] for name in expected} == expected
     assert record['indicador_correcao'] == digit
     assert record['registro_original'] == source.encode('latin-1')
@@ -95,18 +106,18 @@ def test_expiry_sentinels_and_far_future_date_are_explicit(
 ) -> None:
     """Only documented absent dates become null; valid future dates persist."""
     source = _replace(build_cotahist_record(), 202, 210, sentinel)
-    record = CotahistParserB3().parse_line(source, {'010'})
+    row = CotahistParserB3().parse_line_to_csv_row(source, {'010'})
 
-    assert record is not None
+    assert row is not None
+    record = _by_name(row)
     assert record['data_vencimento'] == (
-        date(9999, 12, 31) if sentinel == '99991231' else None
+        '9999-12-31' if sentinel == '99991231' else None
     )
 
 
 def test_arrow_csv_row_preserves_the_same_strict_typed_values() -> None:
-    """The production fast path must remain equivalent to ``parse_line``."""
+    """The canonical row converts to the exact typed Arrow schema values."""
     source = build_cotahist_record()
-    typed = CotahistParserB3().parse_line(source, {'010'})
     parser = CotahistParserB3()
 
     row = parser.parse_line_to_csv_row(source, {'010'})
@@ -115,7 +126,16 @@ def test_arrow_csv_row_preserves_the_same_strict_typed_values() -> None:
     assert row[0] == '2024-01-15'
     assert row[10] == '123.45'
     assert row[16] == '2024-12-31'
-    assert cotahist_parser.field_conversion.typed_record(row) == typed
+    schema = parquet_writer.build_b3_schema()
+    batches = parquet_writer.B3ParquetWriterSession._csv_rows_to_batches(
+        [row], schema
+    )
+    typed = pa.Table.from_batches(batches, schema=schema).to_pylist()[0]
+    assert typed['data_pregao'] == date(2024, 1, 15)
+    assert typed['preco_fechamento'] == Decimal('123.45')
+    assert typed['preco_exercicio_pontos'] == Decimal('0.000000')
+    assert typed['numero_negocios'] == 1
+    assert typed['registro_original'] == source.encode('latin-1')
     assert (
         parser.metrics.selected_records == parser.metrics.parsed_records == 1
     )
@@ -125,9 +145,9 @@ def test_controls_and_blank_lines_are_counted_without_persisting() -> None:
     """Official controls and blanks are not financial records."""
     parser = CotahistParserB3()
 
-    assert parser.parse_line('', {'010'}) is None
-    assert parser.parse_line('00HEADER', {'010'}) is None
-    assert parser.parse_line('99TRAILER', {'010'}) is None
+    assert parser.parse_line_to_csv_row('', {'010'}) is None
+    assert parser.parse_line_to_csv_row('00HEADER', {'010'}) is None
+    assert parser.parse_line_to_csv_row('99TRAILER', {'010'}) is None
 
     assert parser.metrics.blank_lines == 1
     assert parser.metrics.header_records == 1
@@ -141,7 +161,7 @@ def test_filtering_happens_after_strict_field_conversion() -> None:
     parser = CotahistParserB3()
 
     with pytest.raises(ExtractionError, match='preco_abertura'):
-        parser.parse_line(malformed, {'010'})
+        parser.parse_line_to_csv_row(malformed, {'010'})
     assert parser.metrics.filtered_records == 0
     assert parser.metrics.selected_records == 0
 
@@ -154,7 +174,7 @@ def test_invalid_market_code_is_rejected_even_for_filtered_records(
     malformed = _replace(build_cotahist_record(), 24, 27, market)
 
     with pytest.raises(ExtractionError, match='tipo_mercado'):
-        CotahistParserB3().parse_line(malformed, {'010'})
+        CotahistParserB3().parse_line_to_csv_row(malformed, {'010'})
 
 
 def test_complete_selection_preserves_unknown_codes_and_coordinates() -> None:
@@ -168,7 +188,7 @@ def test_complete_selection_preserves_unknown_codes_and_coordinates() -> None:
     )
     parser = CotahistParserB3()
 
-    result = parser.parse_line(
+    row = parser.parse_line_to_csv_row(
         source,
         set(),
         context=context,
@@ -177,13 +197,14 @@ def test_complete_selection_preserves_unknown_codes_and_coordinates() -> None:
         source_sha256='a' * 64,
     )
 
-    assert result is not None
+    assert row is not None
+    result = _by_name(row)
     assert result['tipo_mercado'] == '999'
     assert result['id_fonte'] == 'a' * 64
     assert result['arquivo_origem'] == 'COTAHIST_A2024.TXT'
     assert result['membro_origem'] == ''
-    assert result['ano_origem'] == 2024
-    assert result['linha_origem'] == 9
+    assert result['ano_origem'] == '2024'
+    assert result['linha_origem'] == '9'
     assert result['registro_original'] == source.encode('latin-1')
     assert parser.metrics.unknown_market_counts == {'999': 1}
 
@@ -191,7 +212,7 @@ def test_complete_selection_preserves_unknown_codes_and_coordinates() -> None:
 def test_complete_selection_requires_source_trading_year() -> None:
     """A quote cannot be attributed to an annual source from another year."""
     with pytest.raises(ExtractionError, match='source year 2025'):
-        CotahistParserB3().parse_line(
+        CotahistParserB3().parse_line_to_csv_row(
             build_cotahist_record(year=2024),
             set(),
             all_markets=True,
@@ -202,19 +223,20 @@ def test_complete_selection_requires_source_trading_year() -> None:
 @pytest.mark.parametrize(
     ('start', 'end', 'value', 'expected'),
     [
-        (188, 201, '0000000012345', Decimal('123.45')),
-        (217, 230, '0000012345678', Decimal('12.345678')),
+        (188, 201, '0000000012345', '123.45'),
+        (217, 230, '0000012345678', '12.345678'),
     ],
 )
 def test_new_implied_decimal_fields_keep_their_declared_scale(
-    start: int, end: int, value: str, expected: Decimal
+    start: int, end: int, value: str, expected: str
 ) -> None:
     """Scale two and scale six source values are represented exactly."""
     source = _replace(build_cotahist_record(), start, end, value)
 
-    result = CotahistParserB3().parse_line(source, {'010'})
+    row = CotahistParserB3().parse_line_to_csv_row(source, {'010'})
 
-    assert result is not None
+    assert row is not None
+    result = _by_name(row)
     field_name = (
         'preco_exercicio' if start == 188 else 'preco_exercicio_pontos'
     )
@@ -231,7 +253,7 @@ def test_selected_record_requires_exact_245_character_width(
     candidate = record[:length] if length < 245 else record + 'X'
 
     with pytest.raises(ExtractionError, match='Expected exactly 245'):
-        parser.parse_line(candidate, {'010'})
+        parser.parse_line_to_csv_row(candidate, {'010'})
 
 
 @pytest.mark.parametrize(
@@ -257,7 +279,7 @@ def test_invalid_selected_field_has_contextual_extraction_error(
     )
 
     with pytest.raises(ExtractionError, match=f'field={field_name}'):
-        parser.parse_line(record, {'010'}, context=context)
+        parser.parse_line_to_csv_row(record, {'010'}, context=context)
 
 
 def test_unknown_nonempty_record_type_fails_atomically() -> None:
@@ -265,7 +287,7 @@ def test_unknown_nonempty_record_type_fails_atomically() -> None:
     parser = CotahistParserB3()
 
     with pytest.raises(ExtractionError, match='record_type'):
-        parser.parse_line('05UNKNOWN', {'010'})
+        parser.parse_line_to_csv_row('05UNKNOWN', {'010'})
 
 
 def test_optional_expiry_date_accepts_only_blank_or_zero_sentinel() -> None:
@@ -273,13 +295,13 @@ def test_optional_expiry_date_accepts_only_blank_or_zero_sentinel() -> None:
     parser = CotahistParserB3()
     blank_expiry = _replace(build_cotahist_record(), 202, 210, '')
 
-    result = parser.parse_line(blank_expiry, {'010'})
-    assert result is not None
-    assert result['data_vencimento'] is None
+    row = parser.parse_line_to_csv_row(blank_expiry, {'010'})
+    assert row is not None
+    assert _by_name(row)['data_vencimento'] is None
 
     invalid_expiry = _replace(build_cotahist_record(), 202, 210, '20240230')
     with pytest.raises(ExtractionError, match='data_vencimento'):
-        parser.parse_line(invalid_expiry, {'010'})
+        parser.parse_line_to_csv_row(invalid_expiry, {'010'})
 
 
 def test_numeric_normalizers_do_not_round_or_default() -> None:

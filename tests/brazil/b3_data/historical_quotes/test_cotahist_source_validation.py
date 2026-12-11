@@ -8,14 +8,22 @@ from pathlib import Path
 
 import pytest
 
+from globaldatafinance.brazil.b3_data.historical_quotes import (
+    source_validation,
+)
 from globaldatafinance.brazil.b3_data.historical_quotes.catalog import (
     resolve_cotahist_sources,
 )
 from globaldatafinance.brazil.b3_data.historical_quotes.errors import (
     CotahistCatalogError,
 )
+from globaldatafinance.brazil.b3_data.historical_quotes.models import (
+    ValidatedCotahistSource,
+)
 from tests.support.builders import (
+    build_cotahist_header,
     build_cotahist_record,
+    build_cotahist_trailer,
     write_cotahist_txt,
     write_cotahist_zip,
 )
@@ -260,3 +268,105 @@ def test_preflight_rejects_wrong_control_origin_and_record_order(
             target_tpmerc_codes={'010'},
             all_markets=False,
         )
+
+
+def _resolve_cash_2024(
+    directory: Path, *, all_markets: bool
+) -> ValidatedCotahistSource:
+    """Resolve the single 2024 source with the cash-market selection."""
+    return resolve_cotahist_sources(
+        directory,
+        expected_years={2024},
+        target_tpmerc_codes={'010'},
+        all_markets=all_markets,
+    ).sources[0]
+
+
+@pytest.mark.parametrize('all_markets', [False, True])
+@pytest.mark.parametrize('run_limit', [1, 2, 3, 1_000])
+def test_quote_runs_report_the_same_facts_as_scalar_replay(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    run_limit: int,
+    all_markets: bool,
+) -> None:
+    """Run bounds, blank lines, and Latin-1 quotes never change preflight."""
+    records = [
+        _replace(build_cotahist_record(ticker='LATE3'), 2, 10, '20241230'),
+        build_cotahist_record(ticker='PETR4F', market='020'),
+        _replace(build_cotahist_record(ticker='LAT1N'), 27, 39, 'CONSTRUÇÃO'),
+        build_cotahist_record(ticker='PETRA10', market='070'),
+        build_cotahist_record(ticker='ODD3', market='999'),
+        _replace(build_cotahist_record(ticker='EARLY3'), 2, 10, '20240102'),
+        build_cotahist_record(ticker='VALE3'),
+    ]
+    source = write_cotahist_txt(tmp_path, year=2024, records=records)
+    lines = source.read_bytes().split(b'\n')
+    lines.insert(5, b'')
+    source.write_bytes(b'\n'.join(lines))
+    monkeypatch.setattr(
+        source_validation.scanner,
+        'canonical_quote_columns',
+        lambda *_args, **_kwargs: None,
+    )
+    expected = _resolve_cash_2024(tmp_path, all_markets=all_markets)
+    monkeypatch.undo()
+    monkeypatch.setattr(
+        source_validation.scanner, 'QUOTE_RUN_LIMIT', run_limit
+    )
+
+    result = _resolve_cash_2024(tmp_path, all_markets=all_markets)
+
+    assert result == expected
+    assert (result.raw_quotes, result.blank_lines) == (7, 1)
+    assert result.selected_quotes == (7 if all_markets else 4)
+    assert dict(result.unknown_market_counts) == {'999': 1}
+    assert (result.first_trading_date, result.last_trading_date) == (
+        date(2024, 1, 2),
+        date(2024, 12, 30),
+    )
+
+
+def test_preflight_tracks_utf8_and_rejects_mixed_encoding_across_runs(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Columnar runs still emit UTF8_QUOTATIONS and reject mixed encodings."""
+    monkeypatch.setattr(source_validation.scanner, 'QUOTE_RUN_LIMIT', 2)
+    monkeypatch.setattr(source_validation.scanner, '_MIN_INTERRUPTED_RUN', 1)
+    accented = _replace(build_cotahist_record(year=2024), 27, 39, 'CONSTRUÇÃO')
+    header = build_cotahist_header(2024).encode('latin-1')
+    trailer = build_cotahist_trailer(2024, 2).encode('latin-1')
+    utf8_dir = tmp_path / 'utf8_only'
+    utf8_dir.mkdir()
+    (utf8_dir / 'COTAHIST_A2024.TXT').write_bytes(
+        b'\r\n'.join(
+            [
+                header,
+                accented.encode('utf-8'),
+                build_cotahist_record(year=2024).encode('ascii'),
+                trailer,
+            ]
+        )
+        + b'\r\n'
+    )
+
+    utf8_source = _resolve_cash_2024(utf8_dir, all_markets=True)
+    assert [warning.code for warning in utf8_source.warnings] == [
+        'UTF8_QUOTATIONS'
+    ]
+
+    for order, first_bytes, second_bytes in (
+        ('latin1_then_utf8', accented.encode('latin-1'), accented.encode()),
+        ('utf8_then_latin1', accented.encode(), accented.encode('latin-1')),
+    ):
+        mixed_dir = tmp_path / order
+        mixed_dir.mkdir()
+        (mixed_dir / 'COTAHIST_A2024.TXT').write_bytes(
+            b'\r\n'.join([header, first_bytes, b'', second_bytes, trailer])
+            + b'\r\n'
+        )
+        with pytest.raises(
+            CotahistCatalogError,
+            match=r'line=4; field=record_encoding;.*Mixed Latin-1 and UTF-8',
+        ):
+            _resolve_cash_2024(mixed_dir, all_markets=True)

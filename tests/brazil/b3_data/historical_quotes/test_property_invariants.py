@@ -9,6 +9,9 @@ from hypothesis import given, settings
 from hypothesis import strategies as st
 
 from globaldatafinance.brazil.b3_data.historical_quotes import CotahistParserB3
+from globaldatafinance.brazil.b3_data.historical_quotes.layout import (
+    B3_FIELD_NAMES,
+)
 from tests.support.builders import build_cotahist_record
 
 pytestmark = pytest.mark.unit
@@ -36,12 +39,13 @@ def test_valid_serialized_records_round_trip_through_the_strict_parser(
 ) -> None:
     """A valid serialized record preserves its selected identifier and date."""
     record = build_cotahist_record(ticker=ticker, year=year)
-    parsed = CotahistParserB3().parse_line(record, {'010'})
+    row = CotahistParserB3().parse_line_to_csv_row(record, {'010'})
 
-    assert parsed is not None
+    assert row is not None
+    parsed = dict(zip(B3_FIELD_NAMES, row, strict=True))
     assert parsed['ticker'] == ticker
     assert parsed['tipo_mercado'] == '010'
-    assert parsed['data_pregao'].year == year
+    assert parsed['data_pregao'] == f'{year:04d}-01-15'
 
 
 @settings(max_examples=80, deadline=None)
@@ -52,9 +56,11 @@ def test_v99_decimal_preserves_exact_decimal_scale_and_digits(
     """V99 parsing never rounds cents while converting fixed-width digits."""
     raw_value = str(value).zfill(13)
     record = _replace(build_cotahist_record(), 56, 69, raw_value)
-    parsed = CotahistParserB3().parse_line(record, {'010'})
+    row = CotahistParserB3().parse_line_to_csv_row(record, {'010'})
     expected = Decimal((0, Decimal(str(value)).as_tuple().digits, -2))
 
-    assert parsed is not None
-    assert parsed['preco_abertura'] == expected
-    assert parsed['preco_abertura'].as_tuple() == expected.as_tuple()
+    assert row is not None
+    parsed = dict(zip(B3_FIELD_NAMES, row, strict=True))
+    price = Decimal(str(parsed['preco_abertura']))
+    assert price == expected
+    assert price.as_tuple() == expected.as_tuple()

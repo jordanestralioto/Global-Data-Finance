@@ -4,12 +4,9 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, TypedDict
 
 from ..cotahist_parser import B3ParserMetrics
 from ..models import ValidatedCotahistSource
-
-ParsedRecord = dict[str, Any]
 
 
 @dataclass(frozen=True)
@@ -37,14 +34,3 @@ class SourceExtractionResult:
     schema_fingerprint: str
     expected_rows_sha256: str
     parsed_rows_sha256: str
-
-
-class ExtractionSummary(TypedDict):
-    """Aggregate result fields reported by the stable B3 use case."""
-
-    total_files: int
-    success_count: int
-    error_count: int
-    total_records: int
-    errors: dict[str, str]
-    output_file: str

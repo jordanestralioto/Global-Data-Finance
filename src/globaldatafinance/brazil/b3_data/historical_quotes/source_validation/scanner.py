@@ -8,6 +8,11 @@ from datetime import date
 from typing import Any
 
 from ..cotahist_parser import CotahistParserB3
+from ..cotahist_parser.columnar import (
+    QUOTE_RUN_LIMIT,
+    QuoteRun,
+    canonical_quote_columns,
+)
 from ..integrity import COTAHIST_RECORD_WIDTH, B3RawLine
 from ..row_digest import B3OrderedRowDigest
 from ..zip_reader import _OpenedCotahistSource
@@ -16,6 +21,8 @@ from .control_records import (
     validate_header,
     validate_trailer,
 )
+
+_MIN_INTERRUPTED_RUN = 64
 
 
 @dataclass
@@ -48,10 +55,22 @@ def scan_document(
 ) -> ScannedDocument:
     """Scan one document and accumulate parser and digest results."""
     scanned = ScannedDocument()
+    run = QuoteRun(QUOTE_RUN_LIMIT)
+    selection = (year, target_tpmerc_codes, all_markets, content_sha256)
     for raw_line in source.iter_raw_lines():
         physical = raw_line.complete_bytes
         scanned.content_hash.update(physical)
         scanned.content_bytes += len(physical)
+        if scanned.state == 'quotes' and run.add(raw_line):
+            if run.full:
+                _scan_run(run, *selection, scanned)
+            continue
+        _scan_run(
+            run,
+            *selection,
+            scanned,
+            interrupted=not raw_line.content.startswith(b'99'),
+        )
         if not raw_line.content:
             scanned.blank_lines += 1
             continue
@@ -73,7 +92,83 @@ def scan_document(
             content_sha256,
             scanned,
         )
+    _scan_run(run, *selection, scanned)
     return scanned
+
+
+def _scan_run(
+    run: QuoteRun,
+    year: int,
+    target_tpmerc_codes: set[str],
+    all_markets: bool,
+    content_sha256: str,
+    scanned: ScannedDocument,
+    *,
+    interrupted: bool = False,
+) -> None:
+    """Digest a validated quotation run or replay it record by record."""
+    if not run.lines:
+        return
+    try:
+        if _should_replay_run(run, scanned, interrupted=interrupted):
+            result = None
+        else:
+            result = canonical_quote_columns(
+                scanned.parser,
+                run,
+                target_tpmerc_codes=target_tpmerc_codes,
+                all_markets=all_markets,
+                source_year=year,
+                source_sha256=content_sha256,
+            )
+        if result is None:
+            for raw_line in run.lines:
+                _scan_quote(
+                    raw_line,
+                    raw_line.layout_bytes,
+                    year,
+                    target_tpmerc_codes,
+                    all_markets,
+                    content_sha256,
+                    scanned,
+                )
+            return
+        columns, first_date, last_date = result
+        scanned.rows_digest.update_columns(columns)
+        scanned.quote_count += len(run.lines)
+        scanned.utf8_quotes += run.utf8_quotes
+        if run.has_latin1:
+            scanned.has_latin1_quotes = True
+        _extend_date_range(scanned, first_date, last_date)
+    finally:
+        run.clear()
+
+
+def _should_replay_run(
+    run: QuoteRun, scanned: ScannedDocument, *, interrupted: bool
+) -> bool:
+    """Replay mixed-encoding or tiny interrupted runs through scalar rules."""
+    if (run.has_latin1 and scanned.utf8_quotes > 0) or (
+        run.utf8_quotes > 0 and scanned.has_latin1_quotes
+    ):
+        return True
+    return interrupted and len(run.lines) < _MIN_INTERRUPTED_RUN
+
+
+def _extend_date_range(
+    scanned: ScannedDocument, first_date: str, last_date: str
+) -> None:
+    """Widen the observed trading-date range with lexical YYYYMMDD order."""
+    scanned.first_date = (
+        first_date
+        if scanned.first_date is None
+        else min(scanned.first_date, first_date)
+    )
+    scanned.last_date = (
+        last_date
+        if scanned.last_date is None
+        else max(scanned.last_date, last_date)
+    )
 
 
 def _scan_record(
@@ -166,16 +261,7 @@ def _scan_quote(
         scanned.rows_digest.update(parsed)
     scanned.quote_count += 1
     trading_date = raw_line.content[2:10].decode('ascii')
-    scanned.first_date = (
-        trading_date
-        if scanned.first_date is None
-        else min(scanned.first_date, trading_date)
-    )
-    scanned.last_date = (
-        trading_date
-        if scanned.last_date is None
-        else max(scanned.last_date, trading_date)
-    )
+    _extend_date_range(scanned, trading_date, trading_date)
 
 
 def _scan_trailer(

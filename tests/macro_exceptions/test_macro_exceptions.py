@@ -3,11 +3,11 @@ import pickle
 
 import pytest
 
+from globaldatafinance import macro_exceptions
 from globaldatafinance.macro_exceptions import (
     CorruptedZipError,
     DiskFullError,
     DownloadTimeoutError,
-    EmptyDirectoryError,
     ExtractionError,
     FileWriteError,
     InvalidDestinationPathError,
@@ -22,50 +22,12 @@ from globaldatafinance.macro_exceptions import (
 pytestmark = pytest.mark.unit
 
 
-class TestEmptyDirectoryError:
-    def test_initialization_with_path(self):
-        path = '/home/user/empty_dir'
-        error = EmptyDirectoryError(path)
-
-        assert isinstance(error, Exception)
-        assert path in str(error)
-        assert 'Directory is empty' in str(error)
-
-    def test_message_format(self):
-        path = '/var/data/empty'
-        error = EmptyDirectoryError(path)
-        error_msg = str(error)
-
-        assert f'Directory is empty: {path!r}' == error_msg
-
-    def test_with_relative_path(self):
-        path = './data/empty'
-        error = EmptyDirectoryError(path)
-        assert path in str(error)
-
-    def test_with_special_characters_in_path(self):
-        path = '/home/user/Programação/dados_ação'
-        error = EmptyDirectoryError(path)
-        assert path in str(error)
-
-    def test_can_be_raised_and_caught(self):
-        with pytest.raises(EmptyDirectoryError) as exc_info:
-            raise EmptyDirectoryError('/empty/path')
-
-        assert 'empty/path' in str(exc_info.value)
-
-    def test_inheritance(self):
-        error = EmptyDirectoryError('/path')
-        assert isinstance(error, Exception)
-
-    def test_with_empty_string_path(self):
-        error = EmptyDirectoryError('')
-        assert isinstance(error, EmptyDirectoryError)
-
-    def test_with_windows_path(self):
-        path = 'C:\\Users\\Documents\\empty'
-        error = EmptyDirectoryError(path)
-        assert 'Users' in str(error) and 'Documents' in str(error)
+def test_empty_directory_error_is_removed() -> None:
+    """Unused EmptyDirectoryError is not exported by macro_exceptions."""
+    assert not hasattr(macro_exceptions, 'EmptyDirectoryError')
+    assert not hasattr(macro_exceptions, 'TimeoutError')
+    assert 'EmptyDirectoryError' not in macro_exceptions.__all__
+    assert 'TimeoutError' not in macro_exceptions.__all__
 
 
 class TestInvalidDestinationPathError:
@@ -539,7 +501,6 @@ class TestSecurityError:
 class TestExceptionIntegration:
     def test_all_exceptions_inherit_from_exception(self):
         exceptions = [
-            EmptyDirectoryError('/path'),
             InvalidDestinationPathError('reason'),
             PathIsNotDirectoryError('/file'),
             PathPermissionError('/protected'),
@@ -638,7 +599,6 @@ class TestExceptionIntegration:
 
     def test_exception_string_representations(self):
         exceptions = {
-            'EmptyDirectoryError': EmptyDirectoryError('/empty'),
             'InvalidDestinationPathError': InvalidDestinationPathError(
                 'invalid'
             ),
@@ -681,13 +641,25 @@ class TestNewOSErrorSubclasses:
         assert isinstance(err, OSError)
         assert 'Failed to create directory' in str(err)
         assert '/path' in str(err)
+        assert 'Permission denied' in str(err)
+        bare = PathCreationError('/path')
+        assert str(bare) == "Failed to create directory '/path'"
 
     def test_file_write_error(self):
         err = FileWriteError('/file.csv', 'Disk error')
         assert isinstance(err, OSError)
         assert 'Failed to write chunk' in str(err)
+        assert 'Disk error' in str(err)
+        bare = FileWriteError('/file.csv')
+        assert str(bare) == "Failed to write chunk to '/file.csv'"
 
     def test_parquet_write_error(self):
         err = ParquetWriteError('/out.parquet', 'Corrupt schema')
         assert isinstance(err, OSError)
         assert 'Failed to write Parquet file' in str(err)
+        assert 'Corrupt schema' in str(err)
+        bare = ParquetWriteError('/out.parquet')
+        assert str(bare) == "Failed to write Parquet file '/out.parquet'"
+        assert issubclass(PathCreationError, OSError)
+        assert issubclass(FileWriteError, OSError)
+        assert issubclass(ParquetWriteError, OSError)

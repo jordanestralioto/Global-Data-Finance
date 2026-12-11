@@ -23,7 +23,6 @@ from globaldatafinance.brazil.b3_data.historical_quotes import (
 )
 from globaldatafinance.brazil.b3_data.historical_quotes.integrity import (
     B3RawLine,
-    B3RecordContext,
 )
 from globaldatafinance.brazil.b3_data.historical_quotes.processing import (
     ProcessingModeEnumB3,
@@ -392,19 +391,6 @@ class _InstrumentedZipReader(ZipFileReaderB3):
             advanced_beyond_checkpoint_event
         )
         self._cancel_event = cancel_event
-
-    def iter_lines(
-        self, source_path: str
-    ) -> Iterator[tuple[str, B3RecordContext]]:
-        for line_number, (line, context) in enumerate(
-            super().iter_lines(source_path), start=1
-        ):
-            if line_number == self._checkpoint_line:
-                self._checkpoint_reached_event.set()
-                self._cancel_event.wait(timeout=5.0)
-            elif line_number > self._checkpoint_line:
-                self._advanced_beyond_checkpoint_event.set()
-            yield line, context
 
     def iter_raw_lines(
         self,

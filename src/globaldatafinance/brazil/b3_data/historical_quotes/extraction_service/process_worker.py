@@ -55,7 +55,8 @@ def process_source_worker(
         source_path: Absolute or relative path to the input COTAHIST file.
         target_tpmerc_codes: Filter set of B3 market type codes.
         temp_output_path: Staging path for the private temporary Parquet file.
-        python_record_limit: Maximum buffered records before flushing to Arrow.
+        python_record_limit: Selected rows per Arrow write chunk; also bounds
+            buffered source lines.
         archive_safety_limits: Safety bounds for decompression.
         source_descriptor: Immutable facts established by catalog preflight.
         all_markets: Whether every valid numeric TPMERC is selected.

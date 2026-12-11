@@ -37,11 +37,11 @@ Importe estes tipos de `globaldatafinance.macro_exceptions`.
 | `SecurityError` | `Exception` | Violação da política de caminhos, arquivos ou extração |
 | `NetworkError` | `Exception` | Falha de transporte traduzida pelo adaptador CVM |
 | `DownloadTimeoutError` | `Exception` | Timeout de download CVM |
-| `EmptyDirectoryError` | `Exception` | Tipo compartilhado que representa ausência de arquivos |
 
 Um destino sensível é rejeitado com `SecurityError`. Erros de tipo podem
 levantar o `TypeError` nativo. A fachada B3 sinaliza a pasta vazia pelo resultado
-descrito acima; capturar `EmptyDirectoryError` não substitui essa conferência.
+descrito acima (`success=False` e `integrity.missing_years`), sem levantar
+exceção dedicada de diretório vazio.
 
 Na escrita temporária de Parquet CVM, falhas de filesystem diferentes de
 `ENOSPC` viram `ParquetWriteError` com a causa preservada; `ENOSPC` vira

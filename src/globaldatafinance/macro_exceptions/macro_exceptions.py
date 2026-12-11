@@ -3,14 +3,6 @@
 from typing import Any
 
 
-class EmptyDirectoryError(Exception):
-    """Indicate that a required directory contains no usable files."""
-
-    def __init__(self, path: str):
-        """Create an error for the empty directory path."""
-        super().__init__(f'Directory is empty: {path!r}')
-
-
 class InvalidDestinationPathError(ValueError):
     """Indicate that a destination path failed validation."""
 

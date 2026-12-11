@@ -14,9 +14,6 @@ import pyarrow.parquet as pq
 import pytest
 
 from globaldatafinance import FundamentalStocksDataCVM
-from globaldatafinance.brazil.cvm.fundamental_stocks_data.core import (
-    AvailableYearsCVM,
-)
 from globaldatafinance.brazil.cvm.ingestion import (
     download_finalization,
     download_paths,
@@ -54,7 +51,12 @@ def test_year_summary_exposes_the_complete_ipe_history() -> None:
     """IPE history is discoverable with the established namedtuple fields."""
     years = FundamentalStocksDataCVM().get_available_years()
     assert years.ipe_min_year == 2003
-    assert AvailableYearsCVM().get_minimal_ipe_year() == 2003
+    assert years._fields == (
+        'general_min_year',
+        'itr_min_year',
+        'cgvn_vlmo_min_year',
+        'current_year',
+    )
     assert len(years) == 4
     assert years._asdict()['general_min_year'] == 2010
 

@@ -39,6 +39,11 @@ from tests.support.builders import (
 )
 
 
+def _scalar_route(record: str) -> str:
+    """Keep the width while a control byte routes the quote to scalar rules."""
+    return record[:27] + 'A\tB'.ljust(12) + record[39:]
+
+
 def _extract_all_markets(
     source_directory: Path, output_directory: Path
 ) -> dict:
@@ -111,14 +116,16 @@ def test_oracle_reconciles_every_source_field_and_public_report(
 
 
 @pytest.mark.integration
+@pytest.mark.parametrize('scalar', [False, True], ids=['columnar', 'scalar'])
 def test_oracle_detects_a_production_parser_offset_regression(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, scalar: bool
 ) -> None:
     """The independent offsets expose a self-consistent parser mistake."""
+    record = build_cotahist_record(year=2024, ticker='PETR4')
     source = write_cotahist_zip(
         tmp_path,
         year=2024,
-        records=[build_cotahist_record(year=2024, ticker='PETR4')],
+        records=[_scalar_route(record) if scalar else record],
     )
     output_directory = tmp_path / 'output'
     output_directory.mkdir()
@@ -132,13 +139,22 @@ def test_oracle_detects_a_production_parser_offset_regression(
     price_start = definition.start
     price_stop = definition.stop
     assert price_start is not None and price_stop is not None
+    shifted = replace(definition, start=price_start + 1, stop=price_stop + 1)
     plan[price_index] = (
-        replace(definition, start=price_start + 1, stop=price_stop + 1),
+        shifted,
         slice(price_start + 1, price_stop + 1),
         normalizer,
     )
     monkeypatch.setattr(
         cotahist_parser.field_conversion, 'FIELD_PLAN', tuple(plan)
+    )
+    monkeypatch.setattr(
+        cotahist_parser.columnar_fields,
+        '_SOURCE_FIELDS',
+        tuple(
+            shifted if field.name == shifted.name else field
+            for field in cotahist_parser.columnar_fields._SOURCE_FIELDS
+        ),
     )
 
     result = _extract_all_markets(tmp_path, output_directory)
@@ -154,11 +170,11 @@ def test_oracle_detects_a_production_parser_offset_regression(
 def test_oracle_detects_a_self_consistent_production_scale_regression(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """Independent decimals expose a wrong scale despite matching digests."""
+    """Independent decimals expose a wrong scalar scale with equal digests."""
     source = write_cotahist_zip(
         tmp_path,
         year=2024,
-        records=[build_cotahist_record(year=2024)],
+        records=[_scalar_route(build_cotahist_record(year=2024))],
     )
     output = tmp_path / 'output'
     normalize = cotahist_parser.field_conversion.normalize_decimal

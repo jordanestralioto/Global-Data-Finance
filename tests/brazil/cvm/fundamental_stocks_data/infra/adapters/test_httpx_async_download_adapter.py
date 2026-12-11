@@ -85,7 +85,9 @@ class TestHttpxAsyncDownloadAdapterInitialization:
         adapter = CvmDownloadAdapter(file_extractor_repository=mock_extractor)
 
         assert adapter.requests_adapter is not None
-        assert hasattr(adapter.requests_adapter, 'async_download_file')
+        assert hasattr(
+            adapter.requests_adapter, 'async_download_to_staging_file'
+        )
 
     def test_init_can_disable_redirect_following(self):
         adapter = CvmDownloadAdapter(

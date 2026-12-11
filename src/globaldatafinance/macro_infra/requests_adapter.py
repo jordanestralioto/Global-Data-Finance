@@ -3,7 +3,6 @@
 import contextlib
 from collections.abc import Awaitable, Callable, Mapping
 from pathlib import Path
-from typing import Any
 
 import httpx
 
@@ -15,9 +14,7 @@ from ..macro_exceptions import (
 )
 from .http_safety import (
     bounded_download_headers,
-    discard_head_body,
     download_response_hook,
-    identity_headers,
     redirect_header_hook,
     redirect_target_hook,
     validate_download_response_headers,
@@ -27,10 +24,7 @@ from .temporary_files import reserve_temporary_path
 
 
 class RequestsAdapter:
-    """Adapt httpx for asynchronous HTTP requests and streamed downloads.
-
-    Provides asynchronous HTTP HEAD requests and streamed file downloads.
-    """
+    """Adapt httpx for asynchronous streamed downloads to staging files."""
 
     def __init__(
         self,
@@ -101,80 +95,6 @@ class RequestsAdapter:
             ),
             redirect_header_hook(url),
         ]
-
-    async def async_head(
-        self,
-        url: str,
-        headers: dict[str, str] | None = None,
-        timeout: float | None = None,
-        **kwargs: Any,
-    ) -> httpx.Response:
-        """Send a HEAD request to inspect headers without downloading a body.
-
-        Useful for checking Content-Length, Content-Type, etc. before download.
-
-        Args:
-            url: Request URL
-            headers: Custom headers
-            timeout: Specific timeout for this request
-            **kwargs: Additional httpx arguments
-
-        Returns:
-            httpx.Response: Request response (no body, only headers)
-        """
-        request_headers = identity_headers(self._merge_headers(headers))
-        async with httpx.AsyncClient(
-            timeout=timeout or self.timeout,
-            follow_redirects=self.follow_redirects,
-            max_redirects=self.max_redirects,
-            verify=self.verify,
-            http2=self.http2,
-            event_hooks={
-                'request': self._request_hooks(url),
-                'response': [discard_head_body],
-            },
-        ) as client:
-            return await client.head(url, headers=request_headers, **kwargs)
-
-    async def async_download_file(
-        self,
-        url: str,
-        output_path: str,
-        chunk_size: int = 8192,
-        headers: dict[str, str] | None = None,
-        timeout: float | None = None,
-        max_bytes: int | None = None,
-    ) -> None:
-        """Download a file asynchronously with streaming.
-
-        Args:
-            url: File URL
-            output_path: Path to save the file
-            chunk_size: Chunk size for streaming
-            headers: Custom headers
-            timeout: Specific timeout for this request
-            max_bytes: Optional maximum number of response bytes to persist.
-
-        Raises:
-            httpx.HTTPStatusError: If HTTP status indicates error
-            httpx.RequestError: If network error occurs
-            OSError: If disk write fails
-        """
-        staging_path = await self.async_download_to_staging_file(
-            url=url,
-            output_path=output_path,
-            chunk_size=chunk_size,
-            headers=headers,
-            timeout=timeout,
-            max_bytes=max_bytes,
-        )
-        target_path = Path(output_path)
-
-        try:
-            staging_path.replace(target_path)
-        except BaseException:
-            _remove_staging_file(staging_path)
-            raise
 
     async def async_download_to_staging_file(
         self,
