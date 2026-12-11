@@ -9,6 +9,7 @@ import os
 from collections.abc import Buffer
 from pathlib import Path
 
+import psutil
 import pyarrow as pa
 import pyarrow.fs as pafs
 import pyarrow.parquet as pq
@@ -404,7 +405,7 @@ def test_facade_invalid_source_closes_handles_and_preserves_old_output(
     tmp_path: Path,
     arrow_handles: tuple[list, list],
 ) -> None:
-    """A source error after an existing output never leaves open handles."""
+    """A preflight rejection leaves no open handle or transaction file."""
     malformed = build_cotahist_record()[:244]
     source = write_cotahist_txt(tmp_path, year=2024, records=[malformed])
     output = tmp_path / 'quotes.parquet'
@@ -427,10 +428,7 @@ def test_facade_invalid_source_closes_handles_and_preserves_old_output(
     assert all(reader.closed for reader in readers)
     assert output.read_bytes() == b'previous output'
     assert source.is_file()
-    expected = {source, output}
-    if os.name == 'nt':
-        expected.add(tmp_path / WINDOWS_GUARD_NAME)
-    assert set(tmp_path.iterdir()) == expected
+    assert set(tmp_path.iterdir()) == {source, output}
 
 
 @pytest.mark.parametrize('failure', ['none', 'rows', 'schema'])
@@ -457,6 +455,28 @@ def test_session_validation_always_closes_its_parquet_reader(
     assert all(reader.closed for reader in readers)
 
 
+def _record_held_at_unlink(
+    monkeypatch: pytest.MonkeyPatch, path: Path
+) -> list[bool]:
+    """Record whether this process still holds ``path`` when unlinking it."""
+    held: list[bool] = []
+    unlink = Path.unlink
+
+    def observe(candidate: Path, missing_ok: bool = False) -> None:
+        if candidate == path:
+            target = os.path.normcase(os.path.realpath(path))
+            held.append(
+                any(
+                    os.path.normcase(os.path.realpath(entry.path)) == target
+                    for entry in psutil.Process().open_files()
+                )
+            )
+        unlink(candidate, missing_ok=missing_ok)
+
+    monkeypatch.setattr(Path, 'unlink', observe)
+    return held
+
+
 @pytest.mark.parametrize(
     'blocked', [False, True], ids=['removable', 'blocked']
 )
@@ -466,9 +486,10 @@ def test_session_open_failure_discards_its_file_or_logs_the_cleanup_cause(
     caplog: pytest.LogCaptureFixture,
     blocked: bool,
 ) -> None:
-    """A failed open removes its new file or logs why removal failed."""
+    """A failed open closes its new file, then removes it or logs why not."""
     path = tmp_path / 'quotes.parquet'
     removal = BlockedUnlink(monkeypatch, *([path] if blocked else []))
+    held_at_unlink = _record_held_at_unlink(monkeypatch, path)
     unsupported = pa.schema([('interval', pa.month_day_nano_interval())])
     session = B3ParquetWriterSession()
 
@@ -481,6 +502,7 @@ def test_session_open_failure_discards_its_file_or_logs_the_cleanup_cause(
     failures = int(blocked)
     assert session.state == 'NEW'
     assert session.path is None
+    assert held_at_unlink == [False]
     assert removal.attempts == [path] * failures
     assert (
         removal.cleanup_warnings(caplog.records, path)

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import csv
 import io
+import traceback
 from collections.abc import Callable, Iterable, Sequence
 from contextlib import suppress
 from pathlib import Path
@@ -76,11 +77,14 @@ class B3ParquetWriterSession:
                 version='1.0',
                 use_dictionary=list(B3_STRING_COLUMNS),
             )
-        except Exception:
+        except Exception as error:
             self.path = None
             self.schema = None
             self._writer = None
             self._state = 'NEW'
+            # The failed constructor's frame still owns the opened output
+            # stream; Windows cannot unlink a file while that handle lives.
+            traceback.clear_frames(error.__traceback__)
             if not path_existed:
                 discard_unpublished_artifact(path)
             raise
