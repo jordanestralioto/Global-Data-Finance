@@ -114,6 +114,7 @@ plugins:
             Cotações Históricas B3: B3 Historical Quotes
             Exemplos Práticos: Practical Examples
             Boas práticas B3: B3 Operational Practices
+            Migração 0.3.0: Migration 0.3.0
             Migração 0.2.0: Migration 0.2.0
             Migração de infraestrutura: Infrastructure Clean Cut Migration
             Migração CVM exata: CVM Exact Text Migration
@@ -134,6 +135,7 @@ plugins:
             Commit CVM Tolerante a Falhas: Failure-Atomic CVM Batch Commit
             Ingestão compartilhada CVM: Shared CVM Ingestion
             Cutover PyArrow e Integridade: PyArrow and Integrity Cutover
+            Classificação de falhas CVM: CVM Failure Classification
             ? >-
               Corte limpo da infraestrutura compartilhada
             : Shared Infrastructure Clean Cut
@@ -203,6 +205,7 @@ nav:
           - Ingestão compartilhada CVM: decisions/cvm-ingestion-ownership.md
           - Cutover PyArrow e Integridade: decisions/pyarrow-ingestion-integrity-cutover.md
           - Corte limpo da infraestrutura compartilhada: decisions/shared-infrastructure-clean-cut.md
+          - Classificação de falhas CVM: decisions/cvm-download-failure-classification.md
   - Referência Técnica:
       - Referência da API: dev-guide/api-reference.md
       - API CVM: reference/cvm-api.md
@@ -217,6 +220,7 @@ nav:
           - Monitoramento de Recursos: dev-guide/resource-monitoring.md
           - Estratégia de Retry: dev-guide/retry-strategy.md
       - Migrações:
+          - Migração 0.3.0: user-guide/migration-cvm-failure-kinds.md
           - Migração 0.2.0: user-guide/migration-pyarrow-integrity.md
           - Migração de infraestrutura: user-guide/migration-infrastructure-clean-cut.md
           - Migração CVM exata: user-guide/migration-cvm-exact-text.md

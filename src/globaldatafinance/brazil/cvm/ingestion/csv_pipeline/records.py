@@ -7,6 +7,7 @@ from collections.abc import Iterator
 from typing import BinaryIO
 
 from .....macro_exceptions import ExtractionError
+from ..content_defects import CvmContentError
 from .constants import MAX_COLUMNS, MAX_RECORD_BYTES
 
 READ_BYTES = 16 * 1024
@@ -42,7 +43,7 @@ class _PendingRecord:
         """Fail early when an unterminated record already exceeds the limit."""
         if self.total_bytes > MAX_RECORD_BYTES:
             self.clear()
-            raise ExtractionError(
+            raise CvmContentError(
                 source,
                 f'CSV record exceeds {MAX_RECORD_BYTES} UTF-8 bytes; '
                 f'line={line_number}',
@@ -53,7 +54,7 @@ class _PendingRecord:
         self.check_byte_limit(source, line_number)
         if self.semicolons >= MAX_COLUMNS:
             self.clear()
-            raise ExtractionError(
+            raise CvmContentError(
                 source,
                 f'CSV record exceeds {MAX_COLUMNS} columns; '
                 f'line={line_number}',
@@ -194,12 +195,10 @@ def _iter_region_blocks(
     index, message, cause = failure
     if index:
         yield records[:index]
-    error = ExtractionError(
-        source, f'{message}; line={line_number + index + 1}'
-    )
-    if cause is not None:
-        raise error from cause
-    raise error
+    detail = f'{message}; line={line_number + index + 1}'
+    if cause is None:
+        raise CvmContentError(source, detail)
+    raise ExtractionError(source, detail) from cause
 
 
 def _first_failure(

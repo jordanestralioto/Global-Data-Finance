@@ -102,6 +102,62 @@ def test_oracle_rejects_modified_missing_extra_and_null_values(
     assert source.exists()
 
 
+@pytest.mark.parametrize(
+    ('payload', 'rows', 'record'),
+    [
+        (
+            b'id;value\n0001\n',
+            [{'id': '0001', 'value': ''}],
+            1,
+        ),
+        (
+            b'id;value\n0001;a\n\n0002;b\n',
+            [
+                {'id': '0001', 'value': 'a'},
+                {'id': '', 'value': ''},
+                {'id': '0002', 'value': 'b'},
+            ],
+            2,
+        ),
+        (
+            b'id;value\n0001;a;b\n',
+            [{'id': '0001', 'value': 'a;b'}],
+            1,
+        ),
+    ],
+    ids=['short', 'blank-line', 'over-wide'],
+)
+def test_oracle_rejects_records_whose_width_differs_from_the_header(
+    tmp_path: Path,
+    payload: bytes,
+    rows: list[dict[str, object]],
+    record: int,
+) -> None:
+    """A padded or merged output cannot reconcile a malformed record."""
+    source = _inputs(tmp_path, payload, rows)
+
+    with pytest.raises(ValueError, match=f'field count.*record={record}$'):
+        reconcile_archive(source, tmp_path)
+
+
+def test_oracle_reads_a_one_column_blank_line_as_an_empty_value(
+    tmp_path: Path,
+) -> None:
+    """A blank line has exactly one empty field, the width of one column."""
+    source = tmp_path / 'source.zip'
+    with zipfile.ZipFile(source, 'w') as archive:
+        archive.writestr('data.csv', b'id\n0001\n\n0002\n')
+    pq.write_table(
+        pa.table({'id': pa.array(['0001', '', '0002'], pa.string())}),
+        tmp_path / 'data.parquet',
+    )
+
+    evidence = reconcile_archive(source, tmp_path)
+
+    assert evidence['recordCount'] == 3
+    assert evidence['members'][0]['rows'] == 3
+
+
 def test_oracle_rejects_reordered_rows(tmp_path: Path) -> None:
     """A correct count cannot conceal an output ordering change."""
     source = _inputs(

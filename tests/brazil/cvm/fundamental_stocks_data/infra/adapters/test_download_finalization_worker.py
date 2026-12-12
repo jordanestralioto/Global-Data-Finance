@@ -10,7 +10,11 @@ import pytest
 from globaldatafinance.brazil.cvm.ingestion import destination_io
 from globaldatafinance.brazil.cvm.ingestion.extract import CvmParquetExtractor
 from globaldatafinance.brazil.cvm.ingestion.http import CvmDownloadAdapter
-from globaldatafinance.brazil.cvm.ingestion.models import DownloadResultCVM
+from globaldatafinance.brazil.cvm.ingestion.models import (
+    DownloadResultCVM,
+    FailureKind,
+    StagedDownloadCVM,
+)
 
 pytestmark = pytest.mark.integration
 
@@ -23,11 +27,11 @@ async def test_invalid_staged_zip_is_removed_without_publishing(
     output_dir = tmp_path / 'output'
     output_dir.mkdir()
     staging_path = output_dir / 'DFP_2023.zip.part'
-    staging_path.write_bytes(b'invalid zip')
+    staging_path.write_bytes(b'PK\x03\x04 invalid zip')
     adapter = CvmDownloadAdapter(file_extractor_repository=MagicMock())
 
     async def staged_download(_url, _filepath, _doc_name, _year):
-        return True, str(staging_path)
+        return StagedDownloadCVM(path=staging_path, transfer_complete=False)
 
     monkeypatch.setattr(adapter, '_download_with_retry', staged_download)
     result = DownloadResultCVM()
@@ -42,9 +46,55 @@ async def test_invalid_staged_zip_is_removed_without_publishing(
     )
 
     assert result.error_count_downloads == 1
-    assert 'invalid ZIP' in result.failed_downloads['DFP_2023']
+    assert result.failures['DFP_2023'].kind is FailureKind.NETWORK
+    assert (
+        'ZIP archive cannot be opened' in result.failed_downloads['DFP_2023']
+    )
     assert not staging_path.exists()
     assert not (output_dir / 'DFP_2023.zip').exists()
+
+
+@pytest.mark.asyncio
+async def test_invalid_complete_zip_is_published_as_content_evidence(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A complete but invalid archive keeps its final name, unextracted."""
+    output_dir = tmp_path / 'output'
+    output_dir.mkdir()
+    staging_path = output_dir / 'DFP_2023.zip.part'
+    staged_bytes = b'PK\x03\x04 invalid zip'
+    staging_path.write_bytes(staged_bytes)
+    extractor = MagicMock()
+    adapter = CvmDownloadAdapter(
+        file_extractor_repository=extractor, automatic_extractor=True
+    )
+
+    async def staged_download(_url, _filepath, _doc_name, _year):
+        return StagedDownloadCVM(path=staging_path, transfer_complete=True)
+
+    monkeypatch.setattr(adapter, '_download_with_retry', staged_download)
+    result = DownloadResultCVM()
+
+    await adapter._download_and_extract(
+        'https://example.com/DFP_2023.zip',
+        str(output_dir),
+        'DFP',
+        '2023',
+        result,
+        MagicMock(),
+        automatic_extractor=True,
+    )
+
+    failure = result.failures['DFP_2023']
+    assert failure.kind is FailureKind.CONTENT
+    assert failure.member is None
+    assert failure.message.startswith('CorruptedZIP: ZIP archive cannot be')
+    assert failure.message.endswith('; source=DFP_2023.zip')
+    assert (output_dir / 'DFP_2023.zip').read_bytes() == staged_bytes
+    assert not staging_path.exists()
+    assert not list(output_dir.glob('*.parquet'))
+    extractor.extract.assert_not_called()
 
 
 @pytest.mark.asyncio
@@ -59,12 +109,12 @@ async def test_failed_zip_promotion_removes_staging_file(
     adapter = CvmDownloadAdapter(file_extractor_repository=MagicMock())
     monkeypatch.setattr(
         adapter,
-        '_validate_downloaded_file',
-        MagicMock(return_value=True),
+        '_inspect_downloaded_file',
+        MagicMock(return_value=None),
     )
 
     async def staged_download(_url, _filepath, _doc_name, _year):
-        return True, str(staging_path)
+        return StagedDownloadCVM(path=staging_path, transfer_complete=True)
 
     def fail_replace(_self, _source, _target):
         raise OSError('promotion failed')
@@ -85,6 +135,7 @@ async def test_failed_zip_promotion_removes_staging_file(
     )
 
     assert result.error_count_downloads == 1
+    assert result.failures['DFP_2023'].kind is FailureKind.LOCAL
     assert 'promotion failed' in result.failed_downloads['DFP_2023']
     assert not staging_path.exists()
     assert not (output_dir / 'DFP_2023.zip').exists()
@@ -121,7 +172,7 @@ async def test_worker_keeps_loop_live_and_drains_on_cancel(
     )
 
     async def staged_download(_url, _filepath, _doc_name, _year):
-        return True, str(staging_path)
+        return StagedDownloadCVM(path=staging_path, transfer_complete=True)
 
     monkeypatch.setattr(adapter, '_download_with_retry', staged_download)
     result = DownloadResultCVM()

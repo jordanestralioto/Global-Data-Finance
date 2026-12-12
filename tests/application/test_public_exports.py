@@ -14,7 +14,10 @@ from scripts.process_runner import run_process
 REPOSITORY_ROOT = Path(__file__).resolve().parents[2]
 SOURCE_ROOT = REPOSITORY_ROOT / 'src'
 EXPECTED_ROOT_EXPORTS = [
+    'DownloadFailureCVM',
+    'DownloadResultCVM',
     'ExtractionResultB3',
+    'FailureKind',
     'FundamentalStocksDataCVM',
     'HistoricalQuotesB3',
 ]
@@ -101,6 +104,20 @@ def test_root_all_and_facade_identities() -> None:
     )
     assert package.HistoricalQuotesB3 is application.HistoricalQuotesB3
     assert package.HistoricalQuotesB3 is b3_docs.HistoricalQuotesB3
+
+
+def test_root_exports_the_canonical_cvm_result_and_failure_types() -> None:
+    package = importlib.import_module('globaldatafinance')
+    cvm_docs = importlib.import_module(
+        'globaldatafinance.application.cvm_docs'
+    )
+    models = importlib.import_module(
+        'globaldatafinance.brazil.cvm.ingestion.models'
+    )
+
+    for name in ('DownloadFailureCVM', 'DownloadResultCVM', 'FailureKind'):
+        assert getattr(package, name) is getattr(models, name)
+        assert getattr(cvm_docs, name) is getattr(models, name)
 
 
 def test_historical_quotes_exports_only_its_facade() -> None:

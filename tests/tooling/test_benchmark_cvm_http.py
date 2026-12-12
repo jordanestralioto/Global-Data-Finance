@@ -5,6 +5,7 @@ import zipfile
 
 import pytest
 
+from globaldatafinance.brazil.cvm.ingestion.http import CvmDownloadAdapter
 from scripts import benchmark_cvm_http_support
 
 pytestmark = pytest.mark.unit
@@ -46,3 +47,17 @@ def test_stage_metrics_keep_transferred_and_processed_bytes_separate() -> None:
     assert phases['head']['seconds'] == 0.0
     assert phases['validation']['processed_bytes'] == 120
     assert phases['extraction']['processed_bytes'] == 40
+
+
+def test_measured_adapter_wraps_only_existing_production_methods() -> None:
+    """A renamed production hook cannot silently drop a measured phase."""
+    measured = benchmark_cvm_http_support.MeasuredDownloadAdapter
+    wrapped = {
+        name
+        for name, value in vars(measured).items()
+        if callable(value) and name != '__init__'
+    }
+
+    assert wrapped == {'_stream_download', '_inspect_downloaded_file'}
+    for name in wrapped:
+        assert callable(getattr(CvmDownloadAdapter, name, None))

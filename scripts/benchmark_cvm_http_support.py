@@ -15,8 +15,12 @@ from unittest.mock import patch
 
 import httpx
 
+from globaldatafinance.brazil.cvm.ingestion.content_defects import (
+    ArchiveDefectCVM,
+)
 from globaldatafinance.brazil.cvm.ingestion.extract import CvmParquetExtractor
 from globaldatafinance.brazil.cvm.ingestion.http import CvmDownloadAdapter
+from globaldatafinance.brazil.cvm.ingestion.models import StagedDownloadCVM
 
 MEBIBYTE = 1024**2
 DEFAULT_CHUNKS = (8 * 1024, 64 * 1024, 256 * 1024)
@@ -144,13 +148,16 @@ class MeasuredDownloadAdapter(CvmDownloadAdapter):
             automatic_extractor=True,
         )
 
-    async def _stream_download(self, url: str, filepath: str) -> Path:
+    async def _stream_download(
+        self, url: str, filepath: str
+    ) -> StagedDownloadCVM:
         started = time.perf_counter()
-        staging_path: Path | None = None
+        staged: StagedDownloadCVM | None = None
         try:
-            staging_path = await super()._stream_download(url, filepath)
-            return staging_path
+            staged = await super()._stream_download(url, filepath)
+            return staged
         finally:
+            staging_path = None if staged is None else staged.path
             transferred_bytes = (
                 staging_path.stat().st_size
                 if staging_path is not None and staging_path.exists()
@@ -162,13 +169,15 @@ class MeasuredDownloadAdapter(CvmDownloadAdapter):
                 transferred_bytes=transferred_bytes,
             )
 
-    def _validate_downloaded_file(self, filepath: str) -> bool:
+    def _inspect_downloaded_file(
+        self, filepath: str
+    ) -> ArchiveDefectCVM | None:
         started = time.perf_counter()
         archive_bytes = (
             Path(filepath).stat().st_size if Path(filepath).is_file() else 0
         )
         try:
-            return super()._validate_downloaded_file(filepath)
+            return super()._inspect_downloaded_file(filepath)
         finally:
             self._measurements.add_phase(
                 'validation',

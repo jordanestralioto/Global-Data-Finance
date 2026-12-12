@@ -264,6 +264,7 @@ class _LimitedZipMemberStream(io.RawIOBase):
                 self._archive_path,
                 'actual decompressed bytes exceed configured member limit '
                 f'while reading {self._member_name!r}',
+                member=self._member_name,
             )
         requested_size = min(target_buffer.nbytes, remaining_with_probe)
         data = self._raw_member.read(requested_size)
@@ -279,6 +280,7 @@ class _LimitedZipMemberStream(io.RawIOBase):
                 'actual decompressed bytes exceed configured member limit '
                 f'while reading {self._member_name!r} '
                 f'({self._consumed_bytes} > {self._max_member_bytes})',
+                member=self._member_name,
             )
 
         target_buffer[:size] = data
@@ -319,6 +321,7 @@ def _validate_member_metadata(
         _raise_rejected_archive(
             archive_path,
             f'encrypted member is not supported: {info.filename!r}',
+            member=info.filename,
         )
     _validate_member_type(archive_path, info)
 
@@ -330,6 +333,7 @@ def _validate_member_metadata(
             'member uncompressed size exceeds configured limit '
             f'for {info.filename!r} ({info.file_size} > '
             f'{limits.max_member_uncompressed_bytes})',
+            member=info.filename,
         )
     ratio = info.file_size / max(info.compress_size, 1)
     if ratio > limits.max_compression_ratio:
@@ -338,6 +342,7 @@ def _validate_member_metadata(
             'member compression ratio exceeds configured limit '
             f'for {info.filename!r} ({ratio:.2f} > '
             f'{limits.max_compression_ratio:.2f})',
+            member=info.filename,
         )
     return normalized_name
 
@@ -374,14 +379,22 @@ def _validate_member_type(archive_path: Path, info: zipfile.ZipInfo) -> None:
         _raise_rejected_archive(
             archive_path,
             f'symlink ZIP member is not supported: {info.filename!r}',
+            member=info.filename,
         )
     if file_type and not stat.S_ISREG(mode) and not stat.S_ISDIR(mode):
         _raise_rejected_archive(
             archive_path,
             f'special ZIP member type is not supported: {info.filename!r}',
+            member=info.filename,
         )
 
 
-def _raise_rejected_archive(archive_path: Path, reason: str) -> None:
-    """Raise the public archive-rejection exception from one source."""
-    raise CorruptedZipError(str(archive_path), reason)
+def _raise_rejected_archive(
+    archive_path: Path, reason: str, *, member: str | None = None
+) -> None:
+    """Raise the public archive-rejection exception from one source.
+
+    ``member`` names only a member whose name already passed the safety
+    policy; archive-wide and unsafe-name rejections leave it empty.
+    """
+    raise CorruptedZipError(str(archive_path), reason, member=member)

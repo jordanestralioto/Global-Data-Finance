@@ -19,6 +19,9 @@ KNOWN_IMPORTS: dict[str, set[str]] = {
         'FundamentalStocksDataCVM',
         'HistoricalQuotesB3',
         'ExtractionResultB3',
+        'DownloadResultCVM',
+        'DownloadFailureCVM',
+        'FailureKind',
     },
     'globaldatafinance.core': {
         'ResourceLimits',

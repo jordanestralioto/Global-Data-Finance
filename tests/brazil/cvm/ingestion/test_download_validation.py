@@ -7,6 +7,7 @@ import pyarrow.parquet as pq
 import pytest
 
 from globaldatafinance.brazil.cvm.ingestion import download_validation
+from globaldatafinance.core.archive_safety import ArchiveSafetyLimits
 from tests.support.builders import write_zip
 
 pytestmark = pytest.mark.integration
@@ -117,39 +118,57 @@ def test_validate_parquet_files_unexpected_outer_exception(
     )
 
 
-def test_has_valid_zip_contents_corrupt_zip(
+def test_inspect_downloaded_archive_reports_an_unopenable_zip(
     tmp_path: Path, caplog: pytest.LogCaptureFixture
 ) -> None:
     corrupt_zip = tmp_path / 'bad.zip'
     corrupt_zip.write_text('not a zip')
 
     with caplog.at_level('ERROR'):
-        result = download_validation.has_valid_zip_contents(str(corrupt_zip))
+        defect = download_validation.inspect_downloaded_archive(
+            str(corrupt_zip)
+        )
 
-    assert result is False
+    assert defect is not None
+    assert defect.reason == (
+        'ZIP archive cannot be opened: File is not a zip file'
+    )
+    assert defect.integrity_proven is False
     assert any(
-        'Invalid or unsafe ZIP file' in record.message
+        'Downloaded ZIP cannot be opened' in record.message
         for record in caplog.records
     )
 
 
-def test_has_valid_zip_contents_empty_zip(tmp_path: Path) -> None:
+def test_inspect_downloaded_archive_reports_an_empty_zip(
+    tmp_path: Path,
+) -> None:
     empty_zip = tmp_path / 'empty.zip'
     with zipfile.ZipFile(empty_zip, 'w'):
         pass
 
-    assert download_validation.has_valid_zip_contents(str(empty_zip)) is False
+    defect = download_validation.inspect_downloaded_archive(str(empty_zip))
+
+    assert defect is not None
+    assert defect.reason == 'ZIP archive has no members'
+    assert defect.integrity_proven is False
 
 
-def test_has_valid_zip_contents_no_csv(tmp_path: Path) -> None:
+def test_inspect_downloaded_archive_reports_a_zip_without_csv(
+    tmp_path: Path,
+) -> None:
     no_csv_zip = tmp_path / 'no_csv.zip'
     with zipfile.ZipFile(no_csv_zip, 'w') as zf:
         zf.writestr('doc.txt', 'hello')
 
-    assert download_validation.has_valid_zip_contents(str(no_csv_zip)) is False
+    defect = download_validation.inspect_downloaded_archive(str(no_csv_zip))
+
+    assert defect is not None
+    assert defect.reason == 'ZIP archive has no CSV member'
+    assert defect.integrity_proven is True
 
 
-def test_has_valid_zip_contents_rejects_unsafe_member_before_crc(
+def test_inspect_downloaded_archive_rejects_unsafe_member_before_crc(
     tmp_path: Path,
 ) -> None:
     """Download validation shares ZIP policy rather than accepting Zip Slip."""
@@ -157,7 +176,11 @@ def test_has_valid_zip_contents_rejects_unsafe_member_before_crc(
         tmp_path / 'unsafe.zip', {'../outside.csv': 'a;b\n1;2\n'}
     )
 
-    assert download_validation.has_valid_zip_contents(str(unsafe_zip)) is False
+    defect = download_validation.inspect_downloaded_archive(str(unsafe_zip))
+
+    assert defect is not None
+    assert defect.reason == "unsafe ZIP member path: '../outside.csv'"
+    assert defect.member is None
 
 
 def test_validate_parquet_files_empty_list_returns_false() -> None:
@@ -187,29 +210,153 @@ def test_validate_parquet_files_uses_footer_metadata_not_full_table_read(
     )
 
 
-def test_validate_downloaded_file_nonexistent() -> None:
-    assert (
-        download_validation.validate_downloaded_file(
+def test_inspect_downloaded_archive_raises_for_a_missing_file() -> None:
+    """A missing staged file is a local failure, never an archive defect."""
+    with pytest.raises(FileNotFoundError):
+        download_validation.inspect_downloaded_archive(
             '/path/that/does/not/exist.zip'
         )
-        is False
-    )
 
 
-def test_validate_downloaded_file_propagates_unexpected_validation_error(
+def test_inspect_downloaded_archive_propagates_unexpected_validation_error(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """Unexpected validation defects must remain visible to the caller."""
-    archive = tmp_path / 'unexpected.zip'
-    archive.write_bytes(b'not empty')
+    archive = write_zip(tmp_path / 'unexpected.zip', {'data.csv': 'a\n1\n'})
 
-    def fail_zip_validation(*_args: object, **_kwargs: object) -> bool:
+    def fail_zip_validation(*_args: object, **_kwargs: object) -> list[str]:
         raise RuntimeError('unexpected validator failure')
 
     monkeypatch.setattr(
-        download_validation, 'has_valid_zip_contents', fail_zip_validation
+        download_validation, 'validate_zip_archive', fail_zip_validation
     )
 
     with pytest.raises(RuntimeError, match='unexpected validator failure'):
-        download_validation.validate_downloaded_file(str(archive))
+        download_validation.inspect_downloaded_archive(str(archive))
+
+
+def _flip_member_bytes(path: Path, member: str) -> None:
+    """Invert compressed bytes of one member, keeping its directory intact."""
+    raw = bytearray(path.read_bytes())
+    with zipfile.ZipFile(path) as archive:
+        info = archive.getinfo(member)
+    start = (
+        info.header_offset
+        + 30
+        + len(info.filename.encode())
+        + len(info.extra)
+        + 2
+    )
+    for index in range(start, start + 8):
+        raw[index] ^= 0xFF
+    path.write_bytes(bytes(raw))
+
+
+def test_inspect_downloaded_archive_attributes_damaged_deflate_data(
+    tmp_path: Path,
+) -> None:
+    """A decompression failure is a member defect instead of an escape."""
+    archive_path = tmp_path / 'damaged.zip'
+    payload = 'id;value\n' + ''.join(
+        f'{index};text{index}\n' for index in range(5_000)
+    )
+    with zipfile.ZipFile(archive_path, 'w', zipfile.ZIP_DEFLATED) as archive:
+        archive.writestr('first.csv', 'id\n1\n')
+        archive.writestr('second.csv', payload)
+    _flip_member_bytes(archive_path, 'second.csv')
+
+    defect = download_validation.inspect_downloaded_archive(str(archive_path))
+
+    assert defect is not None
+    assert defect.member == 'second.csv'
+    assert defect.reason.startswith('CRC validation failed: ')
+    assert defect.integrity_proven is False
+
+
+def test_inspect_downloaded_archive_attributes_damaged_lzma_data(
+    tmp_path: Path,
+) -> None:
+    """Corrupt LZMA data is a member defect, not an unexpected error."""
+    archive_path = tmp_path / 'damaged-lzma.zip'
+    payload = 'id;value\n' + ''.join(
+        f'{index};text{index}\n' for index in range(5_000)
+    )
+    with zipfile.ZipFile(archive_path, 'w', zipfile.ZIP_LZMA) as archive:
+        archive.writestr('data.csv', payload)
+    raw = bytearray(archive_path.read_bytes())
+    with zipfile.ZipFile(archive_path) as archive:
+        info = archive.getinfo('data.csv')
+    start = (
+        info.header_offset
+        + 30
+        + len(info.filename.encode())
+        + len(info.extra)
+        + info.compress_size // 2
+    )
+    for index in range(start, start + 8):
+        raw[index] ^= 0xFF
+    archive_path.write_bytes(bytes(raw))
+
+    defect = download_validation.inspect_downloaded_archive(str(archive_path))
+
+    assert defect is not None
+    assert defect.member == 'data.csv'
+    assert defect.reason == 'CRC validation failed: Corrupt input data'
+    assert defect.integrity_proven is False
+
+
+def test_inspect_downloaded_archive_attributes_a_crc_mismatch(
+    tmp_path: Path,
+) -> None:
+    """A stored member whose bytes changed fails its own CRC."""
+    archive_path = tmp_path / 'crc.zip'
+    with zipfile.ZipFile(archive_path, 'w', zipfile.ZIP_STORED) as archive:
+        archive.writestr('data.csv', 'id;value\n1;original\n')
+    raw = archive_path.read_bytes()
+    archive_path.write_bytes(raw.replace(b'original', b'replaced'))
+
+    defect = download_validation.inspect_downloaded_archive(str(archive_path))
+
+    assert defect is not None
+    assert defect.reason == (
+        "CRC validation failed: Bad CRC-32 for file 'data.csv'"
+    )
+    assert defect.member == 'data.csv'
+
+
+def test_inspect_downloaded_archive_attributes_member_limits(
+    tmp_path: Path,
+) -> None:
+    """A member above the compression ratio limit names that member."""
+    archive_path = tmp_path / 'ratio.zip'
+    with zipfile.ZipFile(archive_path, 'w', zipfile.ZIP_DEFLATED) as archive:
+        archive.writestr('dense.csv', 'a;b\n' + '0;0\n' * 50_000)
+    limits = ArchiveSafetyLimits(
+        max_archive_bytes=1024 * 1024,
+        max_members=10,
+        max_member_uncompressed_bytes=1024 * 1024,
+        max_total_uncompressed_bytes=1024 * 1024,
+        max_compression_ratio=5.0,
+    )
+
+    defect = download_validation.inspect_downloaded_archive(
+        str(archive_path), limits=limits
+    )
+
+    assert defect is not None
+    assert defect.member == 'dense.csv'
+    assert 'compression ratio exceeds configured limit' in defect.reason
+
+
+def test_inspect_downloaded_archive_accepts_a_complete_cvm_zip(
+    tmp_path: Path,
+) -> None:
+    archive_path = write_zip(
+        tmp_path / 'valid.zip', {'data.csv': 'id;value\n1;10\n'}
+    )
+
+    assert (
+        download_validation.inspect_downloaded_archive(str(archive_path))
+        is None
+    )

@@ -40,10 +40,40 @@ class PathPermissionError(OSError):
 class NetworkError(Exception):
     """Indicate a network failure while downloading a document."""
 
-    def __init__(self, doc_name: str, message: str | None = None):
-        """Create an error with the document and optional detail."""
+    def __init__(
+        self,
+        doc_name: str,
+        message: str | None = None,
+        *,
+        status_code: int | None = None,
+        retry_after_seconds: float | None = None,
+    ):
+        """Create an error with the document and optional HTTP evidence.
+
+        Args:
+            doc_name: Identifier of the document being downloaded.
+            message: Optional failure detail.
+            status_code: HTTP status of the rejected response, when known.
+            retry_after_seconds: Wait requested by the server through a
+                valid ``Retry-After`` header, when present.
+        """
+        self.doc_name = doc_name
+        self.detail = message
+        self.status_code = status_code
+        self.retry_after_seconds = retry_after_seconds
         super().__init__(
             f"Network error while downloading '{doc_name}'. {message or ''}"
+        )
+
+    def __reduce__(self) -> tuple[Any, ...]:
+        """Support pickle round-trip with the HTTP evidence attributes."""
+        return (
+            self.__class__,
+            (self.doc_name, self.detail),
+            {
+                'status_code': self.status_code,
+                'retry_after_seconds': self.retry_after_seconds,
+            },
         )
 
 
@@ -75,14 +105,28 @@ class ExtractionError(Exception):
 class CorruptedZipError(ExtractionError):
     """Indicate that a ZIP input is malformed or corrupted."""
 
-    def __init__(self, zip_path: str, message: str):
-        """Create an error with the ZIP path and corruption detail."""
+    def __init__(
+        self, zip_path: str, message: str, *, member: str | None = None
+    ):
+        """Create an error with the ZIP path and corruption detail.
+
+        Args:
+            zip_path: Filesystem path of the rejected archive.
+            message: Corruption or policy detail without the path.
+            member: Validated name of the defective member, when the defect
+                belongs to one member whose name passed the safety policy.
+        """
         self.raw_message = message
+        self.member = member
         super().__init__(zip_path, f'Corrupted ZIP: {message}')
 
     def __reduce__(self) -> tuple[Any, ...]:
         """Support pickle round-trip across multiprocessing spawn pools."""
-        return (self.__class__, (self.path, self.raw_message))
+        return (
+            self.__class__,
+            (self.path, self.raw_message),
+            {'member': self.member},
+        )
 
 
 class DiskFullError(OSError):

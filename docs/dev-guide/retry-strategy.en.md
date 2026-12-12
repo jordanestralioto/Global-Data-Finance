@@ -63,12 +63,37 @@ A `SecurityError`, such as a rejected redirect or a download above the byte
 limit, also ends the attempt without retry. Message-fallback keywords in the
 host or path do not change that decision.
 
+An HTTP 200 response whose body does not start with the ZIP signature, such as
+a maintenance page, is a network failure: the temporary file is removed and
+the retry policy decides whether to try again.
+
+### Retry-After in CVM Downloads
+
+Every HTTP error response, at least `429` and `503`, has its `Retry-After`
+header read in both forms: seconds and HTTP-date (IMF-fixdate, RFC 850, or
+asctime). A date in the past means `0`; an invalid, negative, signed, or
+fractional value is ignored. The status and wait are kept in
+`NetworkError.status_code` and `NetworkError.retry_after_seconds` and reach the
+result as `DownloadFailureCVM.http_status` and
+`DownloadFailureCVM.retry_after_seconds`.
+
+- With `max_retries=0` (`DATAFINANCE_NETWORK_MAX_RETRIES=0`), the library never
+  waits: the failure returns with the value requested by the server, without a
+  cap, so the caller reschedules through its own queue.
+- With `max_retries > 0`, the next attempt waits the larger of `Retry-After`
+  and the exponential backoff.
+- When the server asks for more than the internal 300-second limit
+  (`CvmDownloadAdapter(max_retry_after=...)`), the library never retries early:
+  it ends the attempts and returns the failure with the requested value.
+
 ### HTTP Limits and Redirects
 
 The download byte limit requires `Accept-Encoding: identity`. Responses with
 other HTTP content encodings are rejected before reading, including redirect
 responses; internal ZIP compression remains supported and is checked against
-extraction limits. The byte counter also limits intermediate redirect bodies
+extraction limits. An HTTP error response (4xx or 5xx) with a compressed or
+oversized body keeps its status and `Retry-After` for classification: its body
+is never read, and any read of it is refused. The byte counter also limits intermediate redirect bodies
 without `Content-Length`. Calls to the shared adapter without a byte limit
 retain existing HTTP content decoding.
 

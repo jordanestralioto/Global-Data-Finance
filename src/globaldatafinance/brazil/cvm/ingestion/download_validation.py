@@ -1,40 +1,117 @@
 """Validation helpers for CVM downloaded files."""
 
+import lzma
 import zipfile
+import zlib
 from pathlib import Path
 
 from ....core import get_logger
 from ....core.archive_safety import (
+    ArchiveByteBudget,
     ArchiveSafetyLimits,
+    open_limited_zip_member,
     validate_zip_archive,
-    validate_zip_crc_with_limits,
 )
 from ....macro_exceptions import CorruptedZipError
+from .content_defects import ArchiveDefectCVM, describe_error
 from .parquet_validation import validate_parquet_data
 
 logger = get_logger(__name__)
 
+_CRC_READ_BYTES = 64 * 1024
+_DECOMPRESSION_ERRORS = (
+    zipfile.BadZipFile,
+    zlib.error,
+    lzma.LZMAError,
+    EOFError,
+    NotImplementedError,
+)
 
-def validate_downloaded_file(
+
+def inspect_downloaded_archive(
     filepath: str,
     *,
     limits: ArchiveSafetyLimits | None = None,
-) -> bool:
-    """Validate that a downloaded ZIP is present, complete, and readable."""
+) -> ArchiveDefectCVM | None:
+    """Return the archive defect of one downloaded ZIP, or ``None``.
+
+    Every member CRC is verified through bounded streams before CSV presence
+    is checked, so only that last defect proves that the bytes arrived
+    whole. Filesystem failures propagate as ``OSError`` because they are
+    local rather than defects of the downloaded bytes.
+    """
+    resolved = limits or ArchiveSafetyLimits.from_environment()
     try:
-        path = Path(filepath)
-
-        if not path.exists():
-            logger.error('Downloaded file does not exist: %s', filepath)
-            return False
-
-        return has_valid_zip_contents(filepath, limits=limits)
-
-    except OSError as error:
-        logger.error(
-            'Error validating file %s: %s', filepath, error, exc_info=True
+        archive = zipfile.ZipFile(filepath, 'r')
+    except (zipfile.BadZipFile, UnicodeDecodeError) as error:
+        logger.exception('Downloaded ZIP cannot be opened: %s', filepath)
+        return ArchiveDefectCVM(
+            reason=f'ZIP archive cannot be opened: {describe_error(error)}'
         )
-        return False
+    with archive:
+        try:
+            infos = validate_zip_archive(filepath, archive, limits=resolved)
+        except CorruptedZipError as error:
+            if isinstance(error.__cause__, OSError):
+                raise
+            logger.exception('Downloaded ZIP violates the archive policy')
+            return ArchiveDefectCVM(
+                reason=error.raw_message, member=error.member
+            )
+        if not infos:
+            return ArchiveDefectCVM(reason='ZIP archive has no members')
+        defect = _verify_member_crcs(filepath, archive, infos, resolved)
+        if defect is not None:
+            return defect
+        if not any(
+            not info.is_dir() and info.filename.lower().endswith('.csv')
+            for info in infos
+        ):
+            return ArchiveDefectCVM(
+                reason='ZIP archive has no CSV member', integrity_proven=True
+            )
+    logger.debug('File validation passed: %s', filepath)
+    return None
+
+
+def _verify_member_crcs(
+    filepath: str,
+    archive: zipfile.ZipFile,
+    infos: list[zipfile.ZipInfo],
+    limits: ArchiveSafetyLimits,
+) -> ArchiveDefectCVM | None:
+    """Verify every member CRC under one shared decompressed-byte budget."""
+    budget = ArchiveByteBudget(
+        max_total_bytes=limits.max_total_uncompressed_bytes
+    )
+    for info in infos:
+        if info.is_dir():
+            continue
+        try:
+            with open_limited_zip_member(
+                archive,
+                info.filename,
+                archive_path=filepath,
+                limits=limits,
+                byte_budget=budget,
+            ) as member:
+                while member.read1(_CRC_READ_BYTES):
+                    pass
+        except CorruptedZipError as error:
+            logger.exception('Downloaded ZIP member exceeds a limit')
+            return ArchiveDefectCVM(
+                reason=error.raw_message, member=error.member
+            )
+        except _DECOMPRESSION_ERRORS as error:
+            logger.exception(
+                'Downloaded ZIP member %r failed CRC validation',
+                info.filename,
+            )
+            return ArchiveDefectCVM(
+                reason=f'CRC validation failed: {describe_error(error)}',
+                member=info.filename,
+            )
+    return None
 
 
 def validate_parquet_files(
@@ -138,45 +215,11 @@ def validate_parquet_files(
     return True
 
 
-def has_valid_zip_contents(
-    filepath: str, *, limits: ArchiveSafetyLimits | None = None
-) -> bool:
-    """Check archive safety, member integrity, and CSV presence."""
-    try:
-        with zipfile.ZipFile(filepath, 'r') as zip_file:
-            infos = validate_zip_archive(filepath, zip_file, limits=limits)
-            if not infos:
-                logger.error('Empty ZIP file: %s', filepath)
-                return False
-
-            validate_zip_crc_with_limits(
-                filepath, zip_file, limits=limits, infos=infos
-            )
-
-            csv_files = [
-                info.filename
-                for info in infos
-                if not info.is_dir() and info.filename.lower().endswith('.csv')
-            ]
-            if not csv_files:
-                logger.error(
-                    'No CSV files in ZIP: %s. Files found: %s%s',
-                    filepath,
-                    ', '.join(info.filename for info in infos[:5]),
-                    '...' if len(infos) > 5 else '',
-                )
-                return False
-
-    except (CorruptedZipError, OSError, zipfile.BadZipFile):
-        logger.exception('Invalid or unsafe ZIP file %s', filepath)
-        return False
-
-    logger.debug('File validation passed: %s', filepath)
-    return True
-
-
 def validate_download_options(
-    max_concurrent: int, chunk_size: int, max_retries: int
+    max_concurrent: int,
+    chunk_size: int,
+    max_retries: int,
+    max_retry_after: float = 300.0,
 ) -> None:
     """Reject configurations that cannot execute bounded download attempts."""
     for name, value, minimum in (
@@ -190,3 +233,9 @@ def validate_download_options(
             or value < minimum
         ):
             raise ValueError(f'{name} must be an integer >= {minimum}')
+    if (
+        isinstance(max_retry_after, bool)
+        or not isinstance(max_retry_after, (int, float))
+        or not 0 < max_retry_after < float('inf')
+    ):
+        raise ValueError('max_retry_after must be a finite number > 0')

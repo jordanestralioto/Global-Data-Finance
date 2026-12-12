@@ -169,14 +169,25 @@ class FundamentalStocksDataCVM:
                                    format, not filesystem paths
             - failed_downloads: Dictionary mapping ``{DOC}_{YEAR}`` identifiers
                                 to error messages
-            - Methods: add_success_downloads(), add_error_downloads()
+            - failures: The same keys mapped to ``DownloadFailureCVM`` with
+                        a ``FailureKind`` of network, content, or local
+            - Methods: add_success_downloads(), add_failure(),
+                       add_error_downloads()
+
+            Every failure of one item, including a security rejection after
+            the call starts, is recorded in the result; the other items
+            continue. After a content failure the defective ZIP stays in
+            the destination under its final name, without Parquet outputs.
 
         Raises:
             InvalidDocumentName: If an invalid document type is specified.
             InvalidFirstYear: If initial_year is outside valid range.
             InvalidLastYear: If last_year is outside valid range.
+            TypeError: If an argument has an invalid type.
             ValueError: If destination_path is invalid.
             OSError: If directory cannot be created due to permissions.
+            SecurityError: If destination_path is a protected location,
+                before any directory is created.
 
         Example:
             >>> cvm = FundamentalStocksDataCVM()

@@ -10,6 +10,7 @@ from ....core import RetryStrategy, SimpleProgressBar, get_logger
 from ....core.archive_safety import ArchiveSafetyLimits
 from ....core.config import PathSafetySettings
 from ....macro_infra import RequestsAdapter
+from .content_defects import ArchiveDefectCVM
 from .destination_io import (
     capture_download_destination,
     remove_owned_staging_file,
@@ -20,12 +21,17 @@ from .download_finalization import (
     run_download_finalizer,
 )
 from .download_paths import build_download_target_path
+from .download_transfer import stage_zip_download, transfer_with_retry
 from .download_validation import (
+    inspect_downloaded_archive,
     validate_download_options,
-    validate_downloaded_file,
 )
-from .http_retry import classify_download_error
-from .models import DownloadResultCVM
+from .models import (
+    DownloadFailureCVM,
+    DownloadResultCVM,
+    FailureKind,
+    StagedDownloadCVM,
+)
 
 logger = get_logger(__name__)
 
@@ -51,13 +57,23 @@ class CvmDownloadAdapter:
         follow_redirects: bool = True,
         archive_limits: ArchiveSafetyLimits | None = None,
         allowed_unc_roots: Sequence[str] | None = None,
+        max_retry_after: float = 300.0,
     ):
-        """Initialize the adapter and preserve httpx defaults."""
-        validate_download_options(max_concurrent, chunk_size, max_retries)
+        """Initialize the adapter and preserve httpx defaults.
+
+        ``max_retry_after`` bounds the wait the adapter accepts from a
+        ``Retry-After`` header before another attempt. A longer request ends
+        the attempts and returns the network failure with the server value,
+        so the caller can reschedule without retrying early.
+        """
+        validate_download_options(
+            max_concurrent, chunk_size, max_retries, max_retry_after
+        )
         self.file_extractor_repository = file_extractor_repository
         self.max_concurrent = max_concurrent
         self.chunk_size = chunk_size
         self.max_retries = max_retries
+        self.max_retry_after = float(max_retry_after)
         self.automatic_extractor = automatic_extractor
         if archive_limits is None:
             archive_limits = ArchiveSafetyLimits.from_environment()
@@ -191,16 +207,21 @@ class CvmDownloadAdapter:
         executor: Executor | None = None,
         finalization_lock: asyncio.Lock | None = None,
     ) -> None:
-        """Download a file and extract its contents."""
-        filepath = str(
-            build_download_target_path(
-                url,
-                dest_path,
-                allowed_unc_roots=self.allowed_unc_roots,
-            )
-        )
+        """Download one archive and record its outcome in the result.
 
+        Every failure of this item, including a security rejection, becomes
+        a classified entry so that one item never hides the others.
+        Cancellation still propagates.
+        """
+        document_key = f'{doc_name}_{year}'
         try:
+            filepath = str(
+                build_download_target_path(
+                    url,
+                    dest_path,
+                    allowed_unc_roots=self.allowed_unc_roots,
+                )
+            )
             await self._process_downloaded_file(
                 url,
                 filepath,
@@ -211,6 +232,15 @@ class CvmDownloadAdapter:
                 automatic_extractor=automatic_extractor,
                 executor=executor,
                 finalization_lock=finalization_lock,
+            )
+        except Exception as error:
+            logger.exception('Download of %s failed locally', document_key)
+            result.add_failure(
+                document_key,
+                DownloadFailureCVM(
+                    kind=FailureKind.LOCAL,
+                    message=f'{type(error).__name__}: {error}',
+                ),
             )
         finally:
             progress_bar.update(1)
@@ -231,16 +261,13 @@ class CvmDownloadAdapter:
         destination_snapshot = capture_download_destination(
             Path(filepath).parent
         )
-        success, staged_path_or_error = await self._download_with_retry(
+        outcome = await self._download_with_retry(
             url, filepath, doc_name, year
         )
         document_key = f'{doc_name}_{year}'
 
-        if not success:
-            result.add_error_downloads(
-                document_key,
-                staged_path_or_error or 'Unknown download error',
-            )
+        if isinstance(outcome, DownloadFailureCVM):
+            result.add_failure(document_key, outcome)
             return
         if destination_snapshot.identity is None:
             destination_snapshot = capture_download_destination(
@@ -249,9 +276,9 @@ class CvmDownloadAdapter:
         cleanup_staging = partial(
             remove_owned_staging_file, destination=destination_snapshot
         )
-        staging_path = Path(staged_path_or_error or filepath)
-        owns_staging = (
-            staged_path_or_error is not None and staging_path != Path(filepath)
+        staging_path = outcome.path or Path(filepath)
+        owns_staging = outcome.path is not None and staging_path != Path(
+            filepath
         )
         worker_executor = executor
         owns_executor = worker_executor is None
@@ -285,11 +312,12 @@ class CvmDownloadAdapter:
                     year,
                     automatic_extractor=automatic_extractor,
                     file_extractor_repository=file_extractor_repository,
-                    validate_file=self._validate_downloaded_file,
+                    inspect_file=self._inspect_downloaded_file,
                     cleanup_file=cleanup_staging,
                     allowed_unc_roots=self.allowed_unc_roots,
                     archive_limits=self.archive_limits,
                     expected_destination=destination_snapshot,
+                    transfer_complete=outcome.transfer_complete,
                 ),
             )
         except BaseException:
@@ -300,13 +328,10 @@ class CvmDownloadAdapter:
             if owns_executor and worker_executor is not None:
                 worker_executor.shutdown(wait=True, cancel_futures=True)
 
-        if finalization_result.succeeded:
+        if finalization_result.failure is None:
             result.add_success_downloads(document_key)
             return
-        result.add_error_downloads(
-            document_key,
-            finalization_result.error_message or 'Unknown finalization error',
-        )
+        result.add_failure(document_key, finalization_result.failure)
 
     async def _download_with_retry(
         self,
@@ -314,67 +339,36 @@ class CvmDownloadAdapter:
         filepath: str,
         doc_name: str,
         year: str,
-    ) -> tuple[bool, str | None]:
-        last_exception: Exception | None = None
+    ) -> StagedDownloadCVM | DownloadFailureCVM:
+        """Transfer one archive, honoring ``Retry-After`` between attempts.
 
-        for attempt in range(self.max_retries + 1):
-            try:
-                if attempt > 0:
-                    backoff = self.retry_strategy.calculate_backoff(
-                        attempt - 1
-                    )
-                    logger.info(
-                        'Retry %d/%d for %s_%s after %.1fs',
-                        attempt,
-                        self.max_retries,
-                        doc_name,
-                        year,
-                        backoff,
-                    )
-                    await asyncio.sleep(backoff)
-
-                staging_path = await self._stream_download(url, filepath)
-                return True, (
-                    str(staging_path) if staging_path is not None else None
-                )
-            except Exception as e:
-                key = f'{doc_name}_{year}'
-                e, retryable = classify_download_error(
-                    e, key, self.requests_adapter.timeout, self.retry_strategy
-                )
-                last_exception = e
-                if not retryable or attempt >= self.max_retries:
-                    logger.error(
-                        'Download failed for %s: %s: %s',
-                        key,
-                        type(e).__name__,
-                        e,
-                        exc_info=True,
-                    )
-                    break
-
-                logger.warning(
-                    'Download error for %s (attempt %d/%d): %s',
-                    key,
-                    attempt + 1,
-                    self.max_retries + 1,
-                    e,
-                )
-
-        error_msg = (
-            f'{type(last_exception).__name__}: {last_exception}'
-            if last_exception
-            else 'Unknown error'
+        With ``max_retries=0`` the first failure returns immediately, without
+        any wait, and carries the server-requested wait for the caller.
+        """
+        return await transfer_with_retry(
+            self._stream_download,
+            url,
+            filepath,
+            f'{doc_name}_{year}',
+            max_retries=self.max_retries,
+            max_retry_after=self.max_retry_after,
+            strategy=self.retry_strategy,
+            timeout=self.requests_adapter.timeout,
         )
-        return False, error_msg
 
-    async def _stream_download(self, url: str, filepath: str) -> Path:
-        return await self.requests_adapter.async_download_to_staging_file(
-            url=url,
-            output_path=filepath,
+    async def _stream_download(
+        self, url: str, filepath: str
+    ) -> StagedDownloadCVM:
+        """Stage one response and reject a body without a ZIP signature."""
+        return await stage_zip_download(
+            self.requests_adapter,
+            url,
+            filepath,
             chunk_size=self.chunk_size,
             max_bytes=self.archive_limits.max_archive_bytes,
         )
 
-    def _validate_downloaded_file(self, filepath: str) -> bool:
-        return validate_downloaded_file(filepath, limits=self.archive_limits)
+    def _inspect_downloaded_file(
+        self, filepath: str
+    ) -> ArchiveDefectCVM | None:
+        return inspect_downloaded_archive(filepath, limits=self.archive_limits)

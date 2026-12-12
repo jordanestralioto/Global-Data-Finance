@@ -104,12 +104,18 @@ class RequestsAdapter:
         headers: dict[str, str] | None = None,
         timeout: float | None = None,
         max_bytes: int | None = None,
+        response_observer: Callable[[httpx.Response], None] | None = None,
     ) -> Path:
         """Stream a response into a unique file beside the final target.
 
         The returned path is owned by the caller after a successful transfer.
         Before that handoff, every failure, including cancellation, removes
         only the staging file created by this call.
+
+        ``response_observer`` receives the final accepted response after its
+        status and headers pass validation and before its body is read. It
+        lets a caller record transfer evidence such as the status code and
+        declared length; an exception it raises aborts the transfer.
         """
         _validate_download_limit(max_bytes)
         target_path = Path(output_path)
@@ -141,6 +147,8 @@ class RequestsAdapter:
                 validate_download_response_headers(
                     response.headers, max_bytes, output_path
                 )
+                if response_observer is not None:
+                    response_observer(response)
 
                 with staging_path.open('wb') as file_handle:
                     written_bytes = 0

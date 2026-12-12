@@ -33,7 +33,9 @@ from globaldatafinance import (
 
 O contrato CVM atual é `exact-text-v1`: colunas `string`, campos vazios como
 `""`, valores originais preservados e ZIP retido após extração. `QUOTE_NONE`
-mantém aspas literais e linhas curtas recebem somente campos vazios finais.
+mantém aspas literais. Na 0.2.0, linhas curtas recebiam campos vazios finais;
+a partir da 0.3.0 elas são recusadas como defeito de conteúdo, conforme a
+[migração 0.3.0](migration-cvm-failure-kinds.md).
 A publicação de vários Parquets permanece recuperável por lote, com confirmação
 de todos os registros antes da promoção. Consulte a
 [migração CVM exata](migration-cvm-exact-text.md) para regeneração dos arquivos,

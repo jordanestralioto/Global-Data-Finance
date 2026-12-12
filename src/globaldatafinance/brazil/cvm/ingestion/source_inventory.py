@@ -11,6 +11,7 @@ from pathlib import Path
 from ....core import get_logger
 from ....core.archive_safety import ArchiveSafetyLimits, validate_zip_archive
 from ....macro_exceptions import CorruptedZipError, ExtractionError
+from .content_defects import CvmContentError
 from .download_paths import parquet_basename
 
 logger = get_logger(__name__)
@@ -48,7 +49,11 @@ def inspect_source(
                     continue
                 name = parquet_basename(info.filename)
                 if name.casefold() in names:
-                    raise ExtractionError(str(source), 'CSV basenames collide')
+                    raise CvmContentError(
+                        str(source),
+                        f'CSV basenames collide for {name!r}; '
+                        f'source={source.name}',
+                    )
                 names.add(name.casefold())
                 artifacts[destination / name] = info.filename
             fingerprint = archive_fingerprint(source, opened)

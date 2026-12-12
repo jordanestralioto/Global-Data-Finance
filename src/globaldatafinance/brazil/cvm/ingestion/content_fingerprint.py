@@ -36,11 +36,6 @@ class RecordDigest:
             self._digest.update(b'\n'.join(records))
             self._digest.update(b'\n')
 
-    def update_record_parts(self, record: bytes, suffix: bytes) -> None:
-        """Add one UTF-8 record followed by its padding and newline suffix."""
-        self._digest.update(record)
-        self._digest.update(suffix)
-
     def update_batch(self, batch: RecordBatch) -> None:
         """Hash a bounded text batch without creating Python field objects."""
         import pyarrow as pa

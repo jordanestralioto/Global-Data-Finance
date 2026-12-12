@@ -10,12 +10,17 @@ import pyarrow.parquet as pq
 import pytest
 
 from globaldatafinance.brazil.cvm.ingestion import download_extraction
+from globaldatafinance.brazil.cvm.ingestion.content_defects import (
+    CvmContentError,
+)
 from globaldatafinance.brazil.cvm.ingestion.extract import CvmParquetExtractor
+from globaldatafinance.brazil.cvm.ingestion.models import FailureKind
 from globaldatafinance.macro_exceptions import (
     CorruptedZipError,
     DiskFullError,
     ExtractionError,
     ParquetWriteError,
+    SecurityError,
 )
 
 pytestmark = pytest.mark.integration
@@ -41,15 +46,38 @@ class _UnexpectedOutputExtractor:
 
 
 @pytest.mark.parametrize(
-    ('failure', 'result_marker'),
+    ('failure', 'result_marker', 'kind'),
     [
-        (DiskFullError('/output'), 'DiskFull:'),
-        (CorruptedZipError('/input.zip', 'invalid'), 'CorruptedZIP:'),
+        (DiskFullError('/output'), 'DiskFull:', FailureKind.LOCAL),
+        (
+            CorruptedZipError('/input.zip', 'invalid'),
+            'CorruptedZIP:',
+            FailureKind.LOCAL,
+        ),
         (
             ParquetWriteError('/output.parquet', 'permission denied'),
             'ParquetWrite:',
+            FailureKind.LOCAL,
         ),
-        (ExtractionError('/input.zip', 'failed'), 'ExtractionFailed:'),
+        (
+            ExtractionError('/input.zip', 'failed'),
+            'ExtractionFailed:',
+            FailureKind.LOCAL,
+        ),
+        (
+            SecurityError('destination changed', '/output'),
+            'SecurityError:',
+            FailureKind.LOCAL,
+        ),
+        (
+            CvmContentError(
+                '/input.zip',
+                'CSV structure error source=input.zip; member=data.csv',
+                member='data.csv',
+            ),
+            'ExtractionFailed: CSV structure error source=input.zip',
+            FailureKind.CONTENT,
+        ),
     ],
 )
 def test_known_extraction_failures_log_traceback_and_preserve_results(
@@ -58,6 +86,7 @@ def test_known_extraction_failures_log_traceback_and_preserve_results(
     monkeypatch: pytest.MonkeyPatch,
     failure: Exception,
     result_marker: str,
+    kind: FailureKind,
 ) -> None:
     with zipfile.ZipFile(tmp_path / 'input.zip', 'w') as archive:
         archive.writestr('data.csv', b'id\n1\n')
@@ -68,7 +97,7 @@ def test_known_extraction_failures_log_traceback_and_preserve_results(
     monkeypatch.setattr(package_logger, 'propagate', True)
 
     with caplog.at_level('ERROR'):
-        error_message = download_extraction.extract_downloaded_file(
+        failure_result = download_extraction.extract_downloaded_file(
             file_extractor_repository=extractor,
             filepath=str(tmp_path / 'input.zip'),
             dest_path=str(tmp_path),
@@ -76,8 +105,9 @@ def test_known_extraction_failures_log_traceback_and_preserve_results(
             year='2024',
         )
 
-    assert error_message is not None
-    assert result_marker in error_message
+    assert failure_result is not None
+    assert failure_result.message.startswith(result_marker)
+    assert failure_result.kind is kind
     assert (tmp_path / 'input.zip').read_bytes() == original_bytes
     extractor.extract.assert_called_once_with(
         str(tmp_path / 'input.zip'), str(tmp_path)
@@ -112,7 +142,8 @@ def test_obsolete_outputs_prevent_supplied_extractor_side_effects(
     )
 
     assert error is not None
-    assert 'Obsolete CVM artifacts' in error
+    assert error.kind is FailureKind.LOCAL
+    assert 'Obsolete CVM artifacts' in error.message
     assert not (tmp_path / 'collaborator-invoked.txt').exists()
     assert source.read_bytes() == original
     assert existing.read_bytes() == b'previous output'
@@ -140,7 +171,7 @@ def test_supplied_extractor_outputs_still_follow_source_inventory(
     )
 
     assert error is not None
-    assert 'Obsolete CVM artifacts' in error
+    assert 'Obsolete CVM artifacts' in error.message
     assert pq.read_table(obsolete).to_pylist() == [{'id': 'unexpected'}]
     assert pq.read_table(tmp_path / 'data.parquet').to_pylist() == [
         {'id': '1'}

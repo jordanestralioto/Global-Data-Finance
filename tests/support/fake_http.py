@@ -32,9 +32,11 @@ class FakeResponse:
         status_code: int = 200,
     ) -> None:
         self.headers = headers or {}
+        self.status_code = status_code
         self._chunks = chunks
         self._status_response = httpx.Response(
             status_code,
+            headers=self.headers,
             request=httpx.Request('GET', url),
         )
         self.iterated = False

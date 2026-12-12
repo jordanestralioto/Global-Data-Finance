@@ -15,6 +15,9 @@ from globaldatafinance import (
     FundamentalStocksDataCVM,
     HistoricalQuotesB3,
     ExtractionResultB3,
+    DownloadResultCVM,
+    DownloadFailureCVM,
+    FailureKind,
 )
 ```
 
@@ -77,6 +80,7 @@ persisted contract and consumer changes.
   - `error_count_downloads` (`int`): Count of failed downloads.
   - `successful_downloads` (`list[str]`): List of completed document identifiers in `{DOC}_{YEAR}` format (e.g., `DFP_2023`). These values are logical identifiers, not full filesystem paths or filenames.
   - `failed_downloads` (`dict[str, str]`): Mapping of failed document identifiers to failure messages.
+  - `failures` (`dict[str, DownloadFailureCVM]`): The same keys as `failed_downloads`, with `kind` (`FailureKind.NETWORK`, `CONTENT`, or `LOCAL`), `message` equal to the `failed_downloads` text, `member`, `retry_after_seconds`, and `http_status`. See the [failure classification](../reference/cvm-api.en.md#failure-classification).
   - `elapsed_time` (`float`): Total wall-clock execution time in seconds.
   - `has_errors()` (`bool`): Helper method returning `True` if any download failed.
 

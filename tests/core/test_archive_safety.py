@@ -182,6 +182,56 @@ def test_portable_basename_validator_rejects_win32_namespace_names(
 
 
 @pytest.mark.unit
+@pytest.mark.parametrize(
+    'name',
+    [
+        'report\x1f.csv',
+        'report\x7f.csv',
+        'report\x9b.csv',
+        'report\u200b.csv',
+        'report\u202e.csv',
+        'report\u2028.csv',
+        'report\ufeff.csv',
+    ],
+    ids=['c0', 'del', 'c1', 'zero-width', 'bidi', 'line-separator', 'bom'],
+)
+def test_portable_basename_validator_rejects_invisible_characters(
+    name: str,
+) -> None:
+    """An accepted name cannot reorder or hide text in logs and messages."""
+    with pytest.raises(ValueError, match='invalid or path-separator'):
+        validate_portable_basename(name)
+
+
+@pytest.mark.unit
+def test_portable_basename_validator_keeps_accented_names() -> None:
+    """Printable non-ASCII letters remain valid basename characters."""
+    assert validate_portable_basename('demonstração_ação.csv') == (
+        'demonstração_ação.csv'
+    )
+
+
+@pytest.mark.integration
+def test_bidi_member_is_rejected_without_exposing_its_name(
+    tmp_path: Path,
+) -> None:
+    """A reordering control is escaped and never becomes a member field."""
+    archive_path = write_zip(
+        tmp_path / 'bidi.zip', {'dir/report\u202ecsv.exe': 'a;b\n1;2\n'}
+    )
+
+    with (
+        zipfile.ZipFile(archive_path) as archive,
+        pytest.raises(CorruptedZipError) as raised,
+    ):
+        validate_zip_archive(archive_path, archive, limits=_limits())
+
+    assert raised.value.member is None
+    assert '\\u202e' in str(raised.value)
+    assert '\u202e' not in str(raised.value)
+
+
+@pytest.mark.unit
 def test_zip_metadata_policy_allows_directory_ancestor(
     tmp_path: Path,
 ) -> None:
@@ -219,12 +269,14 @@ def test_zip_metadata_policy_rejects_nonportable_member_types(
 
     fake_archive = _MetadataOnlyZip(info)
 
-    with pytest.raises(CorruptedZipError):
+    with pytest.raises(CorruptedZipError) as raised:
         validate_zip_archive(
             archive_path,
             cast(zipfile.ZipFile, fake_archive),
             limits=_limits(),
         )
+
+    assert raised.value.member == 'member.csv'
 
 
 @pytest.mark.unit
@@ -249,9 +301,79 @@ def test_real_byte_counter_rejects_a_stream_larger_than_its_metadata(
                 max_total_uncompressed_bytes=3,
             ),
         ) as member,
-        pytest.raises(CorruptedZipError, match='actual decompressed bytes'),
+        pytest.raises(
+            CorruptedZipError, match='actual decompressed bytes'
+        ) as raised,
     ):
         member.read()
+
+    assert raised.value.member is None
+
+
+@pytest.mark.unit
+def test_real_byte_counter_names_the_member_above_its_own_limit(
+    tmp_path: Path,
+) -> None:
+    """The per-member actual-byte cap identifies the member it rejects."""
+    archive_path = tmp_path / 'deceptive.zip'
+    archive_path.write_bytes(b'placeholder')
+    info = zipfile.ZipInfo('member.csv')
+    info.file_size = 1
+    info.compress_size = 1
+    fake_archive = _StreamingZip(info, b'abcdef')
+
+    with (
+        open_limited_zip_member(
+            cast(zipfile.ZipFile, fake_archive),
+            'member.csv',
+            archive_path=archive_path,
+            limits=_limits(
+                max_member_uncompressed_bytes=3,
+                max_total_uncompressed_bytes=100,
+            ),
+        ) as member,
+        pytest.raises(
+            CorruptedZipError, match='exceed configured member limit'
+        ) as raised,
+    ):
+        member.read()
+
+    assert raised.value.member == 'member.csv'
+
+
+@pytest.mark.integration
+@pytest.mark.parametrize(
+    ('members', 'limits', 'member'),
+    [
+        ({'../outside.csv': 'a'}, _limits(), None),
+        ({'a.csv': 'a', 'b.csv': 'b'}, _limits(max_members=1), None),
+        ({'a.csv': 'x' * 300}, _limits(max_compression_ratio=2.0), 'a.csv'),
+        (
+            {'a.csv': 'x' * 50},
+            _limits(
+                max_member_uncompressed_bytes=10,
+                max_total_uncompressed_bytes=10,
+            ),
+            'a.csv',
+        ),
+    ],
+)
+def test_rejections_name_only_a_validated_member(
+    tmp_path: Path,
+    members: dict[str, str],
+    limits: ArchiveSafetyLimits,
+    member: str | None,
+) -> None:
+    """Archive-wide and unsafe-name rejections never expose a member name."""
+    archive_path = write_zip(tmp_path / 'policy.zip', members)
+
+    with (
+        zipfile.ZipFile(archive_path) as archive,
+        pytest.raises(CorruptedZipError) as raised,
+    ):
+        validate_zip_archive(archive_path, archive, limits=limits)
+
+    assert raised.value.member == member
 
 
 @pytest.mark.unit

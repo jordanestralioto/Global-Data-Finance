@@ -22,6 +22,10 @@ from globaldatafinance.brazil.cvm.ingestion import (
 from globaldatafinance.brazil.cvm.ingestion import http as cvm_http
 from globaldatafinance.brazil.cvm.ingestion.extract import CvmParquetExtractor
 from globaldatafinance.brazil.cvm.ingestion.http import CvmDownloadAdapter
+from globaldatafinance.brazil.cvm.ingestion.models import (
+    FailureKind,
+    StagedDownloadCVM,
+)
 from globaldatafinance.macro_exceptions import ExtractionError, SecurityError
 
 pytestmark = pytest.mark.integration
@@ -44,7 +48,7 @@ def _finalize(stage: Path, final: Path, extractor):
         '2024',
         automatic_extractor=True,
         file_extractor_repository=extractor,
-        validate_file=download_validation.validate_downloaded_file,
+        inspect_file=download_validation.inspect_downloaded_archive,
         cleanup_file=lambda path: Path(path).unlink(missing_ok=True),
     )
 
@@ -72,7 +76,8 @@ def test_competing_finalizer_cannot_replace_the_archive_being_extracted(
             assert started.wait(timeout=5)
             rejected = _finalize(second, final, CvmParquetExtractor())
             assert rejected.succeeded is False
-            assert 'active or unrecovered writer' in rejected.error_message
+            assert rejected.failure is not None
+            assert 'active or unrecovered writer' in rejected.failure.message
             assert final.read_bytes() == first_bytes
             assert not second.exists()
         finally:
@@ -156,7 +161,9 @@ def test_conflicting_finalizer_never_cleans_a_caller_owned_archive(
     (tmp_path / write_ownership.LOCK_NAME).mkdir()
     rejected = _finalize(source, source, CvmParquetExtractor())
     assert rejected.succeeded is False
-    assert 'active or unrecovered writer' in rejected.error_message
+    assert rejected.failure is not None
+    assert rejected.failure.kind is FailureKind.LOCAL
+    assert 'active or unrecovered writer' in rejected.failure.message
     assert source.read_bytes() == original
 
 
@@ -177,14 +184,14 @@ async def test_changed_destination_does_not_abort_other_downloads(
         max_concurrent=1,
     )
 
-    async def stream_archive(url: str, filepath: str) -> Path:
+    async def stream_archive(url: str, filepath: str) -> StagedDownloadCVM:
         staging = _archive(Path(filepath + '.part'), '00123')
         if url.endswith('2024.zip'):
             (invalid_destination / 'dfp_cia_aberta_2024.zip.part').unlink()
             invalid_destination.rmdir()
             if destination_state == 'file':
                 invalid_destination.write_bytes(b'replaced destination')
-        return staging
+        return StagedDownloadCVM(path=staging, transfer_complete=True)
 
     monkeypatch.setattr(adapter, '_stream_download', stream_archive)
     result = await adapter.async_download_docs(
@@ -207,6 +214,7 @@ async def test_changed_destination_does_not_abort_other_downloads(
 
     assert result.successful_downloads == ['DFP_2025']
     assert result.error_count_downloads == 1
+    assert result.failures['DFP_2024'].kind is FailureKind.LOCAL
     assert 'Destination path' in result.failed_downloads['DFP_2024']
     assert not (invalid_destination / 'dfp_cia_aberta_2024.zip').exists()
     assert pq.read_table(valid_destination / 'data.parquet').to_pylist() == [
@@ -235,13 +243,14 @@ def test_invalid_destination_never_cleans_a_caller_owned_archive(
         '2024',
         automatic_extractor=False,
         file_extractor_repository=None,
-        validate_file=download_validation.validate_downloaded_file,
+        inspect_file=download_validation.inspect_downloaded_archive,
         cleanup_file=lambda path: Path(path).unlink(missing_ok=True),
     )
 
     assert rejected.succeeded is False
-    assert rejected.error_message is not None
-    assert 'must be a directory' in rejected.error_message
+    assert rejected.failure is not None
+    assert rejected.failure.kind is FailureKind.LOCAL
+    assert 'must be a directory' in rejected.failure.message
     assert source.read_bytes() == original
     assert invalid_destination.read_bytes() == b'caller-owned destination'
 
@@ -267,8 +276,11 @@ async def test_redirected_destination_preserves_unowned_files(
         file_extractor_repository=CvmParquetExtractor()
     )
 
-    async def stream_archive(_url: str, filepath: str) -> Path:
-        return _archive(Path(filepath + '.part'), '00123')
+    async def stream_archive(_url: str, filepath: str) -> StagedDownloadCVM:
+        return StagedDownloadCVM(
+            path=_archive(Path(filepath + '.part'), '00123'),
+            transfer_complete=True,
+        )
 
     resolve_extractor = cvm_http.resolve_parquet_extractor
 
@@ -285,18 +297,22 @@ async def test_redirected_destination_preserves_unowned_files(
     )
     error_type = RuntimeError if provider_failure else SecurityError
     message = 'extractor provider closed' if provider_failure else 'changed'
-    with pytest.raises(error_type, match=message):
-        await adapter.async_download_docs(
-            [
-                (
-                    'https://example.test/' + filename,
-                    'DFP',
-                    '2024',
-                    str(destination),
-                )
-            ],
-            automatic_extractor=True,
-        )
+    result = await adapter.async_download_docs(
+        [
+            (
+                'https://example.test/' + filename,
+                'DFP',
+                '2024',
+                str(destination),
+            )
+        ],
+        automatic_extractor=True,
+    )
+
+    failure = result.failures['DFP_2024']
+    assert failure.kind is FailureKind.LOCAL
+    assert failure.message.startswith(f'{error_type.__name__}: ')
+    assert message in failure.message
 
     assert foreign_staging.read_bytes() == b'caller-owned foreign file'
     assert (original_destination / staging_name).is_file()
@@ -327,11 +343,11 @@ def test_parent_swap_during_finalization_preserves_foreign_files(
         destination.rename(original_destination)
         destination.symlink_to(outside, target_is_directory=True)
 
-    def validate_then_swap(filepath: str) -> bool:
-        valid = download_validation.validate_downloaded_file(filepath)
+    def inspect_then_swap(filepath: str):
+        defect = download_validation.inspect_downloaded_archive(filepath)
         if swap_phase == 'validation':
             swap_parent()
-        return valid
+        return defect
 
     original_replace = destination_io.DestinationFileOperationsCVM.replace
 
@@ -356,7 +372,7 @@ def test_parent_swap_during_finalization_preserves_foreign_files(
             '2024',
             automatic_extractor=False,
             file_extractor_repository=None,
-            validate_file=validate_then_swap,
+            inspect_file=inspect_then_swap,
             cleanup_file=lambda filepath: (
                 destination_io.remove_owned_staging_file(
                     filepath, destination=snapshot
@@ -430,8 +446,11 @@ async def test_lease_io_failure_preserves_existing_zip_and_other_downloads(
             raise failure
         original_mkdir(self, path, mode=mode)
 
-    async def stream_archive(_url: str, filepath: str) -> Path:
-        return _archive(Path(filepath + '.part'), '00123')
+    async def stream_archive(_url: str, filepath: str) -> StagedDownloadCVM:
+        return StagedDownloadCVM(
+            path=_archive(Path(filepath + '.part'), '00123'),
+            transfer_complete=True,
+        )
 
     monkeypatch.setattr(
         destination_io.DestinationFileOperationsCVM, 'mkdir', fail_lease
@@ -461,6 +480,7 @@ async def test_lease_io_failure_preserves_existing_zip_and_other_downloads(
 
     assert result.successful_downloads == ['DFP_2025']
     assert result.error_count_downloads == 1
+    assert result.failures['DFP_2024'].kind is FailureKind.LOCAL
     assert 'injected lease failure' in result.failed_downloads['DFP_2024']
     assert original_final.read_bytes() == b'previous caller-owned archive'
     assert not list(invalid.glob('*.part'))
@@ -519,7 +539,7 @@ def test_automatic_extraction_rejects_redirected_parent(
             '2024',
             automatic_extractor=True,
             file_extractor_repository=InterleavedExtractor(),
-            validate_file=download_validation.validate_downloaded_file,
+            inspect_file=download_validation.inspect_downloaded_archive,
             cleanup_file=lambda path: destination_io.remove_owned_staging_file(
                 path, destination=snapshot
             ),

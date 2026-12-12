@@ -91,6 +91,9 @@ O retorno é um `DownloadResultCVM`, não uma tabela de dados:
 
 - `successful_downloads` lista os identificadores concluídos, como `DFP_2023`.
 - `failed_downloads` associa falhas aos respectivos diagnósticos.
+- `failures` classifica cada falha como `network`, `content` ou `local`,
+  com `member` e `retry_after_seconds` quando aplicáveis; consulte a
+  [classificação das falhas](../reference/cvm-api.md#classificacao-das-falhas).
 - `success_count_downloads` e `error_count_downloads` resumem o lote.
 
 Falhas de arquivos individuais são registradas no resultado e podem coexistir

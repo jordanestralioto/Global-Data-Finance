@@ -283,7 +283,7 @@ def test_extractions_never_route_python_values_through_pandas_detection() -> (
             '        if b3_output.is_file() else 0',
             '    )',
             "    with zipfile.ZipFile(root / 'source.zip', 'w') as archive:",
-            "        payload = b'a;b\\r\\n1\\r\\n2;3\\r\\n'",
+            "        payload = b'a;b\\r\\n1;\\r\\n2;3\\r\\n'",
             "        archive.writestr('source.csv', payload)",
             '    CvmParquetExtractor().extract(',
             "        str(root / 'source.zip'), str(root)",

@@ -279,6 +279,82 @@ class TestRequestsAdapterDownload:
         assert _staging_files(target) == []
 
     @pytest.mark.asyncio
+    async def test_response_observer_sees_the_accepted_response_first(
+        self, tmp_path, monkeypatch
+    ):
+        target = tmp_path / 'file.zip'
+        response = FakeResponse(
+            'https://example.com/file.zip',
+            [b'archive'],
+            headers={'content-length': '7'},
+        )
+        install_fake_http_client(monkeypatch, lambda _url: response)
+        observed: list[tuple[int, str, bool]] = []
+
+        def observe(accepted: Any) -> None:
+            observed.append(
+                (
+                    accepted.status_code,
+                    accepted.headers['content-length'],
+                    accepted.iterated,
+                )
+            )
+
+        staging_path = await RequestsAdapter().async_download_to_staging_file(
+            'https://example.com/file.zip',
+            str(target),
+            max_bytes=16,
+            response_observer=observe,
+        )
+        try:
+            assert observed == [(200, '7', False)]
+            assert staging_path.read_bytes() == b'archive'
+        finally:
+            staging_path.unlink(missing_ok=True)
+
+    @pytest.mark.asyncio
+    async def test_response_observer_failure_aborts_and_cleans_staging(
+        self, tmp_path, monkeypatch
+    ):
+        target = tmp_path / 'file.zip'
+        response = FakeResponse('https://example.com/file.zip', [b'archive'])
+        install_fake_http_client(monkeypatch, lambda _url: response)
+
+        def reject(_accepted: Any) -> None:
+            raise RuntimeError('observer rejected the response')
+
+        with pytest.raises(RuntimeError, match='observer rejected'):
+            await RequestsAdapter().async_download_to_staging_file(
+                'https://example.com/file.zip',
+                str(target),
+                response_observer=reject,
+            )
+
+        assert response.iterated is False
+        assert _staging_files(target) == []
+
+    @pytest.mark.asyncio
+    async def test_rejected_status_never_reaches_the_observer(
+        self, tmp_path, monkeypatch
+    ):
+        target = tmp_path / 'file.zip'
+        response = FakeResponse(
+            'https://example.com/file.zip', [b'busy'], status_code=503
+        )
+        install_fake_http_client(monkeypatch, lambda _url: response)
+        observer = MagicMock()
+
+        with pytest.raises(httpx.HTTPStatusError):
+            await RequestsAdapter().async_download_to_staging_file(
+                'https://example.com/file.zip',
+                str(target),
+                response_observer=observer,
+            )
+
+        observer.assert_not_called()
+        assert _staging_files(target) == []
+
+    @pytest.mark.asyncio
     async def test_content_length_limit_preserves_old_zip_and_cleans_staging(
         self, tmp_path, monkeypatch
     ):

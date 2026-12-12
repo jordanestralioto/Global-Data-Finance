@@ -12,6 +12,7 @@ import pytest
 
 from globaldatafinance.macro_exceptions import SecurityError
 from globaldatafinance.macro_infra import RequestsAdapter
+from globaldatafinance.macro_infra.http_safety import download_response_hook
 from tests.support.fake_http import install_mock_http_transport
 
 pytestmark = [pytest.mark.integration, pytest.mark.asyncio]
@@ -76,6 +77,61 @@ async def test_bounded_download_rejects_gzip_before_stream_or_decoding(
     assert seen[0].headers['accept-encoding'] == 'identity'
     assert target.read_bytes() == b'previous archive'
     assert list(tmp_path.iterdir()) == [target]
+
+
+@pytest.mark.parametrize('status', [429, 503])
+@pytest.mark.parametrize(
+    'violation',
+    [{'content-encoding': 'gzip'}, {'content-length': '8193'}],
+    ids=['encoded', 'oversized'],
+)
+async def test_error_status_and_retry_after_survive_a_refused_body(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    status: int,
+    violation: dict[str, str],
+) -> None:
+    """An error page that breaks the body policy still reports its status."""
+    stream = ObservedStream(gzip.compress(b'x' * (4 * 1024 * 1024)))
+    target = tmp_path / 'archive.zip'
+    target.write_bytes(b'previous archive')
+    install_mock_http_transport(
+        monkeypatch,
+        lambda _request: httpx.Response(
+            status, headers={'retry-after': '120', **violation}, stream=stream
+        ),
+    )
+
+    with pytest.raises(httpx.HTTPStatusError) as raised:
+        await RequestsAdapter().async_download_to_staging_file(
+            'https://example.test/archive.zip', str(target), max_bytes=8192
+        )
+
+    assert raised.value.response.status_code == status
+    assert raised.value.response.headers['retry-after'] == '120'
+    assert stream.read_count == 0
+    assert stream.closed is True
+    assert target.read_bytes() == b'previous archive'
+    assert list(tmp_path.iterdir()) == [target]
+
+
+async def test_refused_error_body_stays_unreadable_after_the_hook() -> None:
+    """Deferring the refusal never lets a later read decode the body."""
+    stream = ObservedStream(gzip.compress(b'x' * (4 * 1024 * 1024)))
+    response = httpx.Response(
+        503,
+        headers={'content-encoding': 'gzip'},
+        stream=stream,
+        request=httpx.Request('GET', 'https://example.test/archive.zip'),
+    )
+
+    await download_response_hook(8192, 'archive.zip')(response)
+
+    with pytest.raises(SecurityError, match='identity Content-Encoding'):
+        await response.aread()
+    await response.aclose()
+    assert stream.read_count == 0
+    assert stream.closed is True
 
 
 @pytest.mark.parametrize('size', [7, 8, 9])

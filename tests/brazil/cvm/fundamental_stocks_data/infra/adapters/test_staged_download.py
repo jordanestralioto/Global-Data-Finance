@@ -11,6 +11,7 @@ from unittest.mock import MagicMock
 import pytest
 
 from globaldatafinance.brazil.cvm.ingestion.http import CvmDownloadAdapter
+from globaldatafinance.brazil.cvm.ingestion.models import FailureKind
 from globaldatafinance.core.config import ArchiveSafetySettings
 from tests.support.fake_http import FakeResponse, install_fake_http_client
 
@@ -67,9 +68,12 @@ class TestCvmStagedDownloadFlow:
         assert result.successful_downloads == []
         assert result.failed_downloads == {
             'DRE_2023': (
-                'Downloaded file corrupted, incomplete, or invalid ZIP'
+                "NetworkError: Network error while downloading 'DRE_2023'. "
+                'UnexpectedResponseBodyError: HTTP 200 response body is not '
+                'a ZIP archive'
             )
         }
+        assert result.failures['DRE_2023'].kind is FailureKind.NETWORK
         assert target.read_bytes() == old_bytes
         assert _staging_files(target) == []
 

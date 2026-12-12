@@ -223,6 +223,29 @@ class TestNetworkError:
         error = NetworkError('file.zip')
         assert isinstance(error, Exception)
 
+    def test_http_evidence_is_optional_and_kept_out_of_the_message(self):
+        error = NetworkError(
+            'DFP_2024', 'busy', status_code=429, retry_after_seconds=120.0
+        )
+
+        assert error.status_code == 429
+        assert error.retry_after_seconds == 120.0
+        assert str(error) == "Network error while downloading 'DFP_2024'. busy"
+        assert NetworkError('DFP_2024').status_code is None
+        assert NetworkError('DFP_2024').retry_after_seconds is None
+
+    def test_pickle_roundtrip_keeps_message_and_http_evidence(self):
+        error = NetworkError(
+            'DFP_2024', 'busy', status_code=503, retry_after_seconds=30.0
+        )
+        attr = 'loads'
+        loaded = getattr(pickle, attr)(pickle.dumps(error))
+
+        assert type(loaded) is NetworkError
+        assert str(loaded) == str(error)
+        assert loaded.status_code == 503
+        assert loaded.retry_after_seconds == 30.0
+
 
 class TestDownloadTimeoutError:
     def test_initialization_with_doc_name_only(self):
@@ -383,6 +406,17 @@ class TestCorruptedZipError:
 
         assert 'corrupted.zip' in str(exc_info.value)
         assert 'Bad ZIP format' in str(exc_info.value)
+
+    def test_member_is_optional_and_survives_pickle(self):
+        error = CorruptedZipError(
+            '/path/to/bad.zip', 'CRC check failed', member='data.csv'
+        )
+        attr = 'loads'
+        loaded = getattr(pickle, attr)(pickle.dumps(error))
+
+        assert loaded.member == 'data.csv'
+        assert str(loaded) == str(error)
+        assert CorruptedZipError('/path/to/bad.zip', 'bad').member is None
 
     def test_pickle_roundtrip(self):
         error = CorruptedZipError('/path/to/bad.zip', 'CRC check failed')

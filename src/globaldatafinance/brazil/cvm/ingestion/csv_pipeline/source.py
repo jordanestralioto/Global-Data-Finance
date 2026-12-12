@@ -16,6 +16,7 @@ from .....core.archive_safety import (
     validate_zip_archive,
 )
 from .....macro_exceptions import DiskFullError, ExtractionError
+from ..content_defects import CvmContentError
 from .constants import CP1252_DEFINED_RANGE, CP1252_UNDEFINED
 from .models import EncodingPlan
 
@@ -86,7 +87,7 @@ def detect_encoding(source: ReopenableCsvSource) -> EncodingPlan:
         has_cp1252_undefined_byte,
     ) = _scan_encoding(source)
     if has_bom and not utf8_valid:
-        raise ExtractionError(
+        raise CvmContentError(
             str(source.source_path),
             'UTF-8 BOM is present but the complete CSV member is invalid',
         )

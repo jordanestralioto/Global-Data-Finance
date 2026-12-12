@@ -32,7 +32,9 @@ from globaldatafinance import (
 
 The current CVM contract is `exact-text-v1`: string columns, empty fields as
 `""`, original values preserved, and ZIP retention after extraction.
-`QUOTE_NONE` keeps literal quotes and short rows receive trailing empty fields.
+`QUOTE_NONE` keeps literal quotes. In 0.2.0 short rows received trailing empty
+fields; since 0.3.0 they are rejected as content defects, as described in the
+[0.3.0 migration](migration-cvm-failure-kinds.en.md).
 Multi-Parquet publication remains recoverable as a batch, with all records
 verified before promotion. See the [CVM exact text migration](migration-cvm-exact-text.en.md)
 for regeneration, explicit conversions, and lock inspection after interruption.

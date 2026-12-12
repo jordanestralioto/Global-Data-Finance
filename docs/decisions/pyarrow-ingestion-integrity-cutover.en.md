@@ -65,7 +65,7 @@ Parquets because multiple names cannot be replaced by one operation.
 
 ### Q4 — Per-source integrity rules
 
-The CVM inference and types in this historical decision were superseded by the [CVM exact text preservation contract](../user-guide/migration-cvm-exact-text.en.md), authorized on 2026-10-12. The other decisions remain applicable.
+The CVM inference and types in this historical decision were superseded by the [CVM exact text preservation contract](../user-guide/migration-cvm-exact-text.en.md), authorized on 2026-10-12. The short-row padding rule was superseded by the [CVM failure classification](cvm-download-failure-classification.en.md), authorized on 2026-12-11: short rows and blank lines are now rejected. The other decisions remain applicable.
 
 CVM performs a global text validation/inference pass followed by a second pass
 with an explicit schema. Short rows are padded at the end only; extra rows,

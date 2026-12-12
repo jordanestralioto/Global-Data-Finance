@@ -82,14 +82,14 @@ def test_excessive_data_width_is_rejected_with_a_global_column_bound(
 
 
 @pytest.mark.parametrize('error_number', [errno.ENOSPC, errno.EIO])
-@pytest.mark.parametrize('contents', [b'a;b\n1\n', b'value\n\x80\n'])
+@pytest.mark.parametrize('contents', [b'a;b\n\x81;2\n', b'value\n\x80\n'])
 def test_spool_write_failures_keep_input_and_previous_output(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
     error_number: int,
     contents: bytes,
 ) -> None:
-    """Normalization and encoding spools fail without a partial cutover."""
+    """Latin-1 and CP1252 spools fail without a partial cutover."""
     csv_source = _csv_source(tmp_path, contents)
     original_bytes = csv_source.source_path.read_bytes()
     previous = tmp_path / 'data.parquet'
@@ -116,19 +116,20 @@ def test_spool_write_failures_keep_input_and_previous_output(
     assert not list(tmp_path.glob('.globaldatafinance-transaction-*'))
 
 
-def test_changed_header_is_rejected_during_short_row_normalization(
-    tmp_path: Path,
+def test_short_row_is_rejected_before_the_writer_reads_the_member(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """A normalization pass cannot reuse a different source's column plan."""
+    """Field counts are checked before any second pass or CSV copy exists."""
     csv_source = _csv_source(tmp_path, b'changed;header\n1\n')
-    plan = source.detect_encoding(csv_source)
-    with (
-        pytest.raises(ExtractionError, match='header changed'),
-        inference.normalize_short_rows(
-            csv_source, None, plan, tmp_path, ('original', 'header')
-        ),
-    ):
-        pytest.fail('A changed header must fail before exposing the spool')
+
+    def unexpected_write(*_args: object, **_kwargs: object) -> None:
+        pytest.fail('A rejected member must never reach the writer')
+
+    monkeypatch.setattr(writer, 'write_parquet', unexpected_write)
+    with pytest.raises(ExtractionError, match='observed_fields=1'):
+        CvmParquetExtractor().extract(
+            str(csv_source.source_path), str(tmp_path)
+        )
     assert csv_source.source_path.exists()
     assert not list(tmp_path.glob('.cvm-normalized*.csv'))
 

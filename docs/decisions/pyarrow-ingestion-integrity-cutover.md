@@ -65,7 +65,7 @@ porque múltiplos nomes não podem ser substituídos em uma única operação.
 
 ### Q4 — Regras de integridade por fonte
 
-A inferência e os tipos CVM descritos nesta decisão histórica foram substituídos pelo [contrato CVM de preservação textual exata](../user-guide/migration-cvm-exact-text.md), autorizado em 2026-10-12. As demais decisões continuam aplicáveis.
+A inferência e os tipos CVM descritos nesta decisão histórica foram substituídos pelo [contrato CVM de preservação textual exata](../user-guide/migration-cvm-exact-text.md), autorizado em 2026-10-12. A regra de completar linhas curtas foi substituída pela [classificação das falhas CVM](cvm-download-failure-classification.md), autorizada em 2026-12-11: linhas curtas e linhas em branco passaram a ser recusadas. As demais decisões continuam aplicáveis.
 
 CVM faz uma passagem global de validação/inferência em texto e uma segunda
 passagem com schema explícito. Linhas curtas são completadas somente no final;

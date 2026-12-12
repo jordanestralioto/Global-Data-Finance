@@ -15,6 +15,9 @@ from globaldatafinance import (
     FundamentalStocksDataCVM,
     HistoricalQuotesB3,
     ExtractionResultB3,
+    DownloadResultCVM,
+    DownloadFailureCVM,
+    FailureKind,
 )
 ```
 
@@ -77,6 +80,7 @@ persistido e a adaptação do consumidor.
   - `error_count_downloads` (`int`): Quantidade de arquivos que falharam.
   - `successful_downloads` (`list[str]`): Lista de identificadores de documentos concluídos no formato `{DOC}_{YEAR}` (por exemplo, `DFP_2023`). Esses valores são identificadores lógicos, não caminhos completos ou nomes de arquivos.
   - `failed_downloads` (`dict[str, str]`): Mapeamento de identificadores de documentos para suas respectivas mensagens de erro.
+  - `failures` (`dict[str, DownloadFailureCVM]`): As mesmas chaves de `failed_downloads`, com `kind` (`FailureKind.NETWORK`, `CONTENT` ou `LOCAL`), `message` igual ao texto de `failed_downloads`, `member`, `retry_after_seconds` e `http_status`. Consulte a [classificação das falhas](../reference/cvm-api.md#classificacao-das-falhas).
   - `elapsed_time` (`float`): Tempo total de execução em segundos.
   - `has_errors()` (`bool`): Método auxiliar que indica se houve alguma falha.
 

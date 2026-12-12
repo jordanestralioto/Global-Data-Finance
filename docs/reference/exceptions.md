@@ -9,7 +9,7 @@ exceções de baixo nível. Consulte também os contratos [CVM](cvm-api.md) e
 | Situação | Comportamento |
 | --- | --- |
 | Parâmetro ou caminho inválido | A validação pode levantar uma exceção antes da operação principal |
-| Falha de um download CVM | O resultado registra o identificador e a causa em `failed_downloads`; outros downloads continuam |
+| Falha de um download CVM | O resultado registra o identificador e a causa em `failed_downloads` e a falha classificada em `failures`; outros downloads continuam |
 | Fonte B3 ausente, corrompida ou inválida | A fachada retorna `success=False`, detalhes em `errors` e nenhum novo `output_file` |
 | Pasta B3 vazia | Retorna zero `total_files` e os anos solicitados em `integrity.missing_years` |
 | Fontes B3 válidas, sem cotações após o filtro | Retorna sucesso e publica um Parquet vazio com o schema B3 |
@@ -33,9 +33,9 @@ Importe estes tipos de `globaldatafinance.macro_exceptions`.
 | `ParquetWriteError` | `OSError` | Falha de filesystem na escrita ou reabertura do Parquet |
 | `DiskFullError` | `OSError` | Falta de espaço no destino |
 | `ExtractionError` | `Exception` | Falha de extração ou validação de conteúdo |
-| `CorruptedZipError` | `ExtractionError` | ZIP corrompido ou ilegível |
+| `CorruptedZipError` | `ExtractionError` | ZIP corrompido ou ilegível; `member` nomeia o membro validado quando o defeito é de um membro |
 | `SecurityError` | `Exception` | Violação da política de caminhos, arquivos ou extração |
-| `NetworkError` | `Exception` | Falha de transporte traduzida pelo adaptador CVM |
+| `NetworkError` | `Exception` | Falha de transporte traduzida pelo adaptador CVM; `status_code` e `retry_after_seconds` guardam o status HTTP e o `Retry-After` válido |
 | `DownloadTimeoutError` | `Exception` | Timeout de download CVM |
 
 Um destino sensível é rejeitado com `SecurityError`. Erros de tipo podem
@@ -51,8 +51,15 @@ continuam seguindo o contrato de extração.
 
 O adaptador CVM traduz falhas de transporte, aplica a política de
 [retry](../dev-guide/retry-strategy.md) e agrega falhas persistentes em
-`failed_downloads`. Uma captura síncrona de `NetworkError` ao redor da fachada
-não é o mecanismo para identificar esses downloads malsucedidos.
+`failed_downloads` e `failures`. Uma captura síncrona de `NetworkError` ao
+redor da fachada não é o mecanismo para identificar esses downloads
+malsucedidos. Depois que a chamada começa, toda falha de um item, inclusive
+uma `SecurityError` do destino ou um erro inesperado, vira uma falha `local`
+no resultado em vez de interromper os outros itens. As exceções levantadas
+pela fachada ficam restritas a argumentos inválidos e a destinos inválidos
+antes do início: `CvmError`, `TypeError`, `ValueError`, `OSError` e
+`SecurityError`. A [classificação das falhas](cvm-api.md#classificacao-das-falhas)
+separa `network`, `content` e `local`.
 
 ## Exceções CVM
 

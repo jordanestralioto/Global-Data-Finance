@@ -2,11 +2,13 @@
 
 from __future__ import annotations
 
+import unicodedata
 from pathlib import Path, PurePosixPath, PureWindowsPath
 
 from ..macro_exceptions import CorruptedZipError
 
 _INVALID_WIN32_CHARS = frozenset('<>:"|?*')
+_INVISIBLE_CATEGORIES = frozenset({'Cc', 'Cf', 'Cs', 'Zl', 'Zp'})
 _RESERVED_WIN32_DEVICE_NAMES = frozenset(
     {'aux', 'con', 'conin$', 'conout$', 'nul', 'prn'}
 )
@@ -19,14 +21,19 @@ def validate_portable_basename(name: str) -> str:
 
     The validator is deliberately independent of an archive or download
     exception type. Callers at different boundaries can translate the
-    resulting ``ValueError`` into their own diagnostic contract.
+    resulting ``ValueError`` into their own diagnostic contract. Control,
+    format, and line-separator characters are rejected, so an accepted name
+    renders the same in logs and failure messages as on disk.
     """
     if not isinstance(name, str) or not name:
         raise ValueError('basename is empty or is not a string')
     if name in {'.', '..'}:
         raise ValueError('basename cannot be a dot path component')
     if (
-        any(ord(character) < 32 for character in name)
+        any(
+            unicodedata.category(character) in _INVISIBLE_CATEGORIES
+            for character in name
+        )
         or any(character in _INVALID_WIN32_CHARS for character in name)
         or '/' in name
         or '\\' in name

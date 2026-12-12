@@ -9,7 +9,7 @@ contracts.
 | Situation | Behavior |
 | --- | --- |
 | Invalid parameter or path | Validation may raise an exception before the main operation |
-| A CVM download fails | The result records its identifier and cause in `failed_downloads`; other downloads continue |
+| A CVM download fails | The result records its identifier and cause in `failed_downloads` and the classified failure in `failures`; other downloads continue |
 | A B3 input is missing, corrupt, or invalid | The facade returns `success=False`, details in `errors`, and no new `output_file` |
 | An empty B3 directory | Returns zero `total_files` and requested years in `integrity.missing_years` |
 | Valid B3 sources with no quotations after filtering | Returns success and publishes an empty Parquet with the B3 schema |
@@ -33,9 +33,9 @@ Import these types from `globaldatafinance.macro_exceptions`.
 | `ParquetWriteError` | `OSError` | Filesystem failure while writing or reopening Parquet |
 | `DiskFullError` | `OSError` | Insufficient destination storage |
 | `ExtractionError` | `Exception` | Extraction or content-validation failure |
-| `CorruptedZipError` | `ExtractionError` | Corrupt or unreadable ZIP |
+| `CorruptedZipError` | `ExtractionError` | Corrupt or unreadable ZIP; `member` names the validated member when the defect belongs to one member |
 | `SecurityError` | `Exception` | Violation of path, file, or extraction policy |
-| `NetworkError` | `Exception` | Transport failure translated by the CVM adapter |
+| `NetworkError` | `Exception` | Transport failure translated by the CVM adapter; `status_code` and `retry_after_seconds` keep the HTTP status and a valid `Retry-After` |
 | `DownloadTimeoutError` | `Exception` | CVM download timeout |
 
 A sensitive destination raises `SecurityError`. Type errors may raise the
@@ -51,8 +51,15 @@ failures continue to follow the extraction contract.
 
 The CVM adapter translates transport failures, applies the
 [retry policy](../dev-guide/retry-strategy.md), and collects persistent failures
-in `failed_downloads`. Catching `NetworkError` synchronously around the facade
-is not how callers identify these failed downloads.
+in `failed_downloads` and `failures`. Catching `NetworkError` synchronously
+around the facade is not how callers identify these failed downloads. Once the
+call starts, every item failure, including a destination `SecurityError` or an
+unexpected error, becomes a `local` failure in the result instead of stopping
+the other items. Exceptions raised by the facade are limited to invalid
+arguments and destinations rejected before the start: `CvmError`, `TypeError`,
+`ValueError`, `OSError`, and `SecurityError`. The
+[failure classification](cvm-api.md#failure-classification) separates
+`network`, `content`, and `local`.
 
 ## CVM exceptions
 

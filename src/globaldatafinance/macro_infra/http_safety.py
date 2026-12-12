@@ -102,7 +102,7 @@ def validate_download_response_headers(
         raise SecurityError(
             'bounded download requires identity Content-Encoding', output_path
         )
-    length = _content_length(headers)
+    length = declared_content_length(headers)
     if length is not None and length > max_bytes:
         raise SecurityError(
             'download Content-Length exceeds configured byte limit '
@@ -120,7 +120,7 @@ def validate_download_response_length(
         'identity',
     }:
         return
-    expected = _content_length(headers)
+    expected = declared_content_length(headers)
     if expected is not None and written_bytes != expected:
         raise httpx.RemoteProtocolError(
             f'Download Content-Length mismatch for {output_path}: '
@@ -128,7 +128,8 @@ def validate_download_response_length(
         )
 
 
-def _content_length(headers: Mapping[str, str]) -> int | None:
+def declared_content_length(headers: Mapping[str, str]) -> int | None:
+    """Return a valid non-negative ``Content-Length`` or ``None``."""
     raw_length = headers.get('content-length')
     try:
         length = int(raw_length) if raw_length is not None else None
@@ -140,20 +141,49 @@ def _content_length(headers: Mapping[str, str]) -> int | None:
 def download_response_hook(
     max_bytes: int | None, output_path: str
 ) -> Callable[[httpx.Response], Awaitable[None]]:
-    """Enforce the budget before HTTPX consumes redirect or final bodies."""
+    """Enforce the budget before HTTPX consumes redirect or final bodies.
+
+    An HTTP error response keeps its status and headers, such as
+    ``Retry-After``, for the caller even when its headers break the policy.
+    HTTPX never reads an error body, and any later read is refused.
+    """
 
     async def guard_response(response: httpx.Response) -> None:
-        validate_download_response_headers(
-            response.headers, max_bytes, output_path
-        )
-        if max_bytes is not None:
-            response.stream = _BoundedResponseStream(
-                cast(httpx.AsyncByteStream, response.stream),
-                max_bytes,
-                output_path,
+        if max_bytes is None:
+            return
+        stream = cast(httpx.AsyncByteStream, response.stream)
+        try:
+            validate_download_response_headers(
+                response.headers, max_bytes, output_path
             )
+        except SecurityError as refusal:
+            if not response.is_error:
+                raise
+            response.stream = _RefusedResponseStream(stream, refusal)
+            return
+        response.stream = _BoundedResponseStream(
+            stream, max_bytes, output_path
+        )
 
     return guard_response
+
+
+class _RefusedResponseStream(httpx.AsyncByteStream):
+    """Hold an error response whose body broke the download policy."""
+
+    def __init__(
+        self, stream: httpx.AsyncByteStream, refusal: SecurityError
+    ) -> None:
+        self._stream = stream
+        self._refusal = refusal
+
+    def __aiter__(self) -> AsyncIterator[bytes]:
+        """Refuse every read before any transport byte is consumed."""
+        raise self._refusal
+
+    async def aclose(self) -> None:
+        """Release the underlying response without reading its body."""
+        await self._stream.aclose()
 
 
 class _BoundedResponseStream(httpx.AsyncByteStream):
