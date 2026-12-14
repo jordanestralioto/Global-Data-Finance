@@ -15,6 +15,9 @@ from globaldatafinance.application.b3_docs.historical_quotes import (
 from globaldatafinance.application.b3_docs.historical_quotes import (
     facade as facade_module,
 )
+from globaldatafinance.brazil.b3_data.historical_quotes import (
+    integrity_report,
+)
 from globaldatafinance.core.archive_safety import ArchiveSafetyLimits
 from globaldatafinance.macro_exceptions import PathIsNotDirectoryError
 from tests.support.builders import build_cotahist_record
@@ -29,8 +32,18 @@ def _raw_result(*, error_count: int = 0) -> dict[str, object]:
         'success_count': 2 - error_count,
         'error_count': error_count,
         'total_records': 321,
-        'output_file': '/output/quotes.parquet',
         'errors': {'input.zip': 'bad member'} if error_count else {},
+        'output_file': '/output/quotes.parquet',
+        'schema_version': 2,
+        'integrity': integrity_report.build_integrity_report(
+            status='failed' if error_count else 'passed',
+            requested_years=[2023],
+            selected_sources=(),
+            missing_years=(),
+            complete_market_selection=True,
+            market_codes=[],
+            asset_classes=['ações'],
+        ),
     }
 
 
@@ -46,8 +59,10 @@ def test_initialization_and_reference_queries_have_public_contract() -> None:
     b3 = HistoricalQuotesB3()
 
     assert repr(b3) == 'HistoricalQuotesB3()'
-    assert {'ações', 'etf'}.issubset(b3.get_available_assets())
-    assert b3.get_available_years()['minimal_year'] == 1986
+    assert {'ações', 'etf', 'opções'}.issubset(b3.get_available_assets())
+    years = b3.get_available_years()
+    assert years['minimal_year'] == 1986
+    assert years['current_year'] >= 2025
 
 
 def test_executor_backend_is_environment_only(
@@ -291,6 +306,33 @@ def test_extract_formats_only_when_verbose(
     formatter.print_result.assert_called_once()
     printed_result = formatter.print_result.call_args.args[0]
     assert printed_result['processing_mode'] == 'fast'
+
+
+@patch.object(extraction_flow, 'CreateDocsToExtractUseCaseB3')
+@patch.object(facade_module, 'ExtractHistoricalQuotesUseCaseB3')
+def test_verbose_summary_has_no_colors_when_output_is_captured(
+    extract_constructor: Mock,
+    create_docs_constructor: Mock,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    """Captured output is not a terminal, so the summary has no colors."""
+    create_docs_constructor.return_value.execute.return_value = (
+        _docs_to_extract()
+    )
+    extract_use_case = Mock()
+    extract_use_case.execute = AsyncMock(return_value=_raw_result())
+    extract_constructor.return_value = extract_use_case
+
+    HistoricalQuotesB3().extract(
+        path_of_docs='/data/cotahist',
+        assets_list=['ações'],
+        initial_year=2024,
+        verbose=True,
+    )
+
+    output = capsys.readouterr().out
+    assert 'B3 Historical Quotes Extraction' in output
+    assert '\033[' not in output
 
 
 @pytest.mark.asyncio

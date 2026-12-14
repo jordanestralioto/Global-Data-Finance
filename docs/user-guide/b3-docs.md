@@ -139,6 +139,12 @@ em português, inclusive quando o restante do programa usa outro idioma.
 Os dois modos aplicam as mesmas regras de dados e integridade. Para ajustar
 workers e recursos, consulte [uso avançado](../dev-guide/advanced-usage.md).
 
+Com `verbose=True`, o padrão, o resumo final sai na saída padrão, com o
+resultado, os totais, o Parquet publicado, quando houver, e cada erro com a sua
+mensagem. As cores ANSI aparecem só em terminal ou notebook Jupyter: a saída
+redirecionada e um terminal com `TERM=dumb` ficam sem códigos de cor, e a
+variável de ambiente `NO_COLOR` desliga as cores em qualquer saída.
+
 ### Espaço livre antes da extração
 
 Após validar as fontes e antes de abrir o staging, a B3 exige no filesystem

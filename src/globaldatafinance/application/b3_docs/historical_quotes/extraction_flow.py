@@ -58,7 +58,7 @@ class ExtractionFlowB3:
         self._settings = settings
         self._allowed_unc_roots = allowed_unc_roots
         self._validate_config_use_case = ValidateExtractionConfigUseCaseB3()
-        self._result_formatter = ExtractionResultFormatter(use_colors=True)
+        self._result_formatter = ExtractionResultFormatter()
 
     async def execute(
         self,
@@ -254,7 +254,7 @@ class ExtractionFlowB3:
             f'{result["total_records"]} records extracted'
         )
         if verbose:
-            self._result_formatter.print_result(result)
+            self._result_formatter.print_result(enriched)
         return enriched
 
     def _resolve_initial_year(self, initial_year: int | None) -> int:

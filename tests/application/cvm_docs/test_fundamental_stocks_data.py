@@ -3,6 +3,11 @@ from unittest.mock import Mock, patch
 
 import pytest
 
+from globaldatafinance import (
+    DownloadFailureCVM,
+    DownloadResultCVM,
+    FailureKind,
+)
 from globaldatafinance.application import FundamentalStocksDataCVM
 from globaldatafinance.application.cvm_docs import (
     fundamental_stocks_data as facade_module,
@@ -179,21 +184,28 @@ class TestFundamentalStocksData:
     @patch(
         'globaldatafinance.application.cvm_docs.fundamental_stocks_data.DownloadDocumentsUseCaseCVM'
     )
-    def test_download_with_errors(self, mock_download_use_case):
-        mock_result = Mock()
-        mock_result.success_count_downloads = 2
-        mock_result.error_count_downloads = 1
-        mock_result.successful_downloads = ['DFP_2023.zip', 'DFP_2022.zip']
-        mock_result.failed_downloads = {'ITR_2023.zip': 'Network error'}
-        mock_result.elapsed_time = 1.5
+    def test_download_with_errors(self, mock_download_use_case, capsys):
+        result = DownloadResultCVM(
+            successful_downloads=['DFP_2023', 'DFP_2022'],
+            failures={
+                'ITR_2023': DownloadFailureCVM(
+                    kind=FailureKind.NETWORK, message='Network error'
+                )
+            },
+            elapsed_time=1.5,
+        )
         mock_download_instance = Mock()
-        mock_download_instance.execute.return_value = mock_result
+        mock_download_instance.execute.return_value = result
         mock_download_use_case.return_value = mock_download_instance
 
         cvm = FundamentalStocksDataCVM()
-        cvm.download(destination_path='/data/cvm', list_docs=['DFP', 'ITR'])
+        returned = cvm.download(
+            destination_path='/data/cvm', list_docs=['DFP', 'ITR']
+        )
 
-        assert mock_result.error_count_downloads == 1
+        assert returned is result
+        assert returned.error_count_downloads == 1
+        assert 'Error (network): Network error' in capsys.readouterr().out
 
     @patch(
         'globaldatafinance.application.cvm_docs.fundamental_stocks_data.DownloadDocumentsUseCaseCVM'
@@ -331,7 +343,7 @@ class TestFundamentalStocksData:
         mock_download_use_case.assert_called_once_with(
             cvm.download_adapter, allowed_unc_roots=()
         )
-        mock_formatter.assert_called_once_with(use_colors=True)
+        mock_formatter.assert_called_once_with()
 
     @patch(
         'globaldatafinance.application.cvm_docs.fundamental_stocks_data.DownloadDocumentsUseCaseCVM'

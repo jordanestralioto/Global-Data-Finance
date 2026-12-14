@@ -154,10 +154,10 @@ jobs:
             echo "SKIP: this event has no comparable Git range."
             exit 0
           fi
-          app_dir=src/globaldatafinance/application
           uv run --locked --no-sync python scripts/check_diff_sanity.py \
             --range "$QUALITY_GATE_RANGE" \
             --allow-print-file scripts/check-import-cycles.py \
+            --allow-print-file scripts/check-init-imports.py \
             --allow-print-file scripts/check-shell-syntax.py \
             --allow-print-file scripts/check-docs-contracts.py \
             --allow-print-file scripts/check-ruff-policy.py \
@@ -169,10 +169,6 @@ jobs:
             --allow-print-file scripts/check_release_evidence.py \
             --allow-print-file scripts/check_distributions.py \
             --allow-print-file scripts/release_acceptance.py \
-            --allow-print-file \
-            "$app_dir/b3_docs/extraction_result_formatter.py" \
-            --allow-print-file \
-            "$app_dir/cvm_docs/download_result_formatter.py" \
             --allow-print-file examples/01_quickstart_cvm.py \
             --allow-print-file examples/02_quickstart_b3.py \
             --allow-print-file examples/03_advanced_options_b3.py \

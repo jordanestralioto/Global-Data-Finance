@@ -138,6 +138,12 @@ Portuguese, including when the rest of the program uses another language.
 Both modes apply the same data and integrity rules. For worker and resource
 settings, see [advanced usage](../dev-guide/advanced-usage.md).
 
+With `verbose=True`, the default, the final summary goes to standard output,
+with the outcome, the totals, the published Parquet file, if any, and each
+error with its message. ANSI colors appear only in a terminal or a Jupyter
+notebook: redirected output and a terminal with `TERM=dumb` get no color codes,
+and the `NO_COLOR` environment variable turns colors off in any output.
+
 ### Free space before extraction
 
 After validating sources and before opening staging, B3 requires the sum, in

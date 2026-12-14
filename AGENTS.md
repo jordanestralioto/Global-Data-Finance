@@ -61,6 +61,9 @@ globally.
 - Do not write irrelevant comments in code.
 - `__init__.py` files contain only explicit exports, never implementation logic.
   Do not add modules whose only purpose is re-exporting other modules.
+- An `__init__.py` exports only names defined inside its own package. Export a
+  name owned elsewhere from an `__init__.py` whose package contains its defining
+  module. The `init-imports` hook also rejects re-exports through a submodule.
 - Preserve the public boundary in `src/globaldatafinance/__init__.py` and the
   facades under `src/globaldatafinance/application/`: signatures, defaults,
   result and exception behavior, persisted schemas, and output naming. Stop and

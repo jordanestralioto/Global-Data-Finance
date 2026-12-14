@@ -1,136 +1,118 @@
-"""Formatter for extraction results display.
+"""Console summary of a B3 historical quotes extraction.
 
-This module provides formatted output for B3 historical quotes extraction
-results, making it easy for users to understand extraction outcomes.
+``HistoricalQuotesB3`` prints this summary after an extraction when
+``verbose`` is true: the outcome, the totals, the published Parquet file, if
+any, and each error with its message.
 """
 
-from typing import Any
-
-from ...core.utils.console import print_console
+from ...core.utils.console import console_supports_color, print_console
+from .types import ExtractionResultB3
 
 
 class ExtractionResultFormatter:
-    """Formats extraction results for user-friendly display.
+    """Render an :class:`ExtractionResultB3` as a console summary."""
 
-    Provides colored, organized output showing:
-    - Extraction summary
-    - Success/error statistics
-    - Output file location
-    - Record counts
-    - Error details if any
-    """
-
-    # ANSI color codes
     GREEN = '\033[92m'
     RED = '\033[91m'
-    YELLOW = '\033[93m'
     BLUE = '\033[94m'
     CYAN = '\033[96m'
     BOLD = '\033[1m'
     RESET = '\033[0m'
+    RULE = '━' * 78
 
-    def __init__(self, use_colors: bool = True):
+    def __init__(self, use_colors: bool | None = None) -> None:
         """Initialize the formatter.
 
         Args:
-            use_colors: Whether to use ANSI colors in output (default: True)
+            use_colors: ``True`` or ``False`` turns ANSI colors on or off.
+                ``None`` colors only a Jupyter kernel or a terminal whose
+                ``TERM`` is not ``dumb``, and never while ``NO_COLOR`` is
+                set.
         """
         self.use_colors = use_colors
 
-    def _colorize(self, text: str, color: str) -> str:
-        """Apply color to text if colors are enabled."""
-        if self.use_colors:
-            return f'{color}{text}{self.RESET}'
-        return text
-
-    def print_result(self, result: dict[str, Any]) -> None:
-        """Print formatted extraction results.
+    def format_result(self, result: ExtractionResultB3) -> str:
+        """Return the summary of one extraction.
 
         Args:
-            result: Dictionary containing extraction results with keys:
-                   - success (bool)
-                   - message (str)
-                   - total_files (int)
-                   - success_count (int)
-                   - error_count (int)
-                   - total_records (int)
-                   - output_file (str)
-                   - errors (dict[str, str]) - always present, possibly empty
-                   - assets (list)
-                   - processing_mode (str)
-                   - elapsed_time (float)
+            result: The extraction to summarize.
+
+        Returns:
+            The summary, starting with a blank line, with its sections
+            separated by one blank line.
         """
-        title = self._colorize(
-            '📊 B3 Historical Quotes Extraction', self.BOLD + self.CYAN
+        sections = (
+            self._header(result),
+            self._summary(result),
+            self._published_file(result),
+            self._errors(result),
         )
-        print_console(f'\n{title}')
-        print_console(
-            '━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━'
+        return '\n' + '\n\n'.join(
+            '\n'.join(section) for section in sections if section
         )
 
-        # Status
-        if result.get('success', False):
-            status_text = '✓ Extraction completed successfully!'
-            status_color = self.GREEN
+    def print_result(self, result: ExtractionResultB3) -> None:
+        """Print the summary of one extraction to standard output.
+
+        Args:
+            result: The extraction to summarize.
+        """
+        print_console(self.format_result(result))
+
+    def _colorize(self, text: str, color: str) -> str:
+        """Wrap ``text`` in an ANSI color when colors are enabled."""
+        enabled = (
+            console_supports_color()
+            if self.use_colors is None
+            else self.use_colors
+        )
+        return f'{color}{text}{self.RESET}' if enabled else text
+
+    def _header(self, result: ExtractionResultB3) -> list[str]:
+        """Return the title, the rule, and the outcome."""
+        if result['success']:
+            status = self._colorize(
+                '✓ Extraction completed successfully!', self.BOLD + self.GREEN
+            )
         else:
-            status_text = '✗ Extraction completed with errors!'
-            status_color = (
-                self.YELLOW if result.get('error_count', 0) > 0 else self.RED
+            status = self._colorize(
+                '✗ Extraction failed.', self.BOLD + self.RED
             )
+        return [
+            self._colorize(
+                '📊 B3 Historical Quotes Extraction', self.BOLD + self.CYAN
+            ),
+            self.RULE,
+            status,
+        ]
 
-        print_console(
-            f'{self._colorize(status_text, self.BOLD + status_color)}'
-        )
+    def _summary(self, result: ExtractionResultB3) -> list[str]:
+        """Return the totals and the options of the extraction."""
+        return [
+            self._colorize('📈 Summary:', self.BOLD + self.BLUE),
+            f'  • Processed files: {result["success_count"]}',
+            f'  • Total records: {result["total_records"]:,}',
+            f'  • Asset classes: {", ".join(result["assets"])}',
+            f'  • Processing mode: {result["processing_mode"]}',
+            f'  • Elapsed time: {result["elapsed_time"]:.1f}s',
+        ]
 
-        # Summary
-        print_console(
-            f'\n{self._colorize("📈 Summary:", self.BOLD + self.BLUE)}'
-        )
+    def _published_file(self, result: ExtractionResultB3) -> list[str]:
+        """Return the published Parquet file; nothing when none was written."""
+        if not result['output_file']:
+            return []
+        return [
+            self._colorize('💾 Generated file:', self.BOLD + self.BLUE),
+            f'  {result["output_file"]}',
+        ]
 
-        # Files processed
-        success_count = result.get('success_count', 0)
-        print_console(f'  • Processed files: {success_count}')
-
-        # Total records
-        total_records = result.get('total_records', 0)
-        print_console(f'  • Total records: {total_records:,}')
-
-        # Assets
-        assets = result.get('assets', [])
-        assets_str = (
-            ', '.join(assets) if isinstance(assets, list) else str(assets)
-        )
-        print_console(f'  • Asset classes: {assets_str}')
-
-        # Processing mode
-        print_console(
-            f'  • Processing mode: {result.get("processing_mode", "unknown")}'
-        )
-
-        # Elapsed time
-        elapsed = result.get('elapsed_time', 0)
-        print_console(f'  • Elapsed time: {elapsed:.1f}s')
-
-        # Output file
-        if 'output_file' in result:
-            output_label = self._colorize(
-                '💾 Generated file:', self.BOLD + self.BLUE
-            )
-            print_console(f'\n{output_label}')
-            print_console(f'  {result["output_file"]}')
-
-        # Error details
-        if result.get('error_count', 0) > 0 and 'errors' in result:
-            print_console(
-                f'\n{self._colorize("⚠️ Error details:", self.BOLD + self.RED)}'
-            )
-            errors = result['errors']
-            if isinstance(errors, dict):
-                for file_path, error_msg in errors.items():
-                    print_console(f'  • {file_path}')
-                    print_console(
-                        f'    {self._colorize("Error:", self.RED)} {error_msg}'
-                    )
-            else:
-                for error in errors:
-                    print_console(f'  • {error}')
+    def _errors(self, result: ExtractionResultB3) -> list[str]:
+        """Return each error with its message; nothing without errors."""
+        if not result['errors']:
+            return []
+        label = self._colorize('Error:', self.RED)
+        lines = [self._colorize('⚠️ Error details:', self.BOLD + self.RED)]
+        for source, message in result['errors'].items():
+            lines.append(f'  • {source}')
+            lines.append(f'    {label} {message}')
+        return lines

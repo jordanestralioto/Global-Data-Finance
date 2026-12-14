@@ -108,6 +108,7 @@ def test_root_all_and_facade_identities() -> None:
 
 def test_root_exports_the_canonical_cvm_result_and_failure_types() -> None:
     package = importlib.import_module('globaldatafinance')
+    application = importlib.import_module('globaldatafinance.application')
     cvm_docs = importlib.import_module(
         'globaldatafinance.application.cvm_docs'
     )
@@ -117,7 +118,8 @@ def test_root_exports_the_canonical_cvm_result_and_failure_types() -> None:
 
     for name in ('DownloadFailureCVM', 'DownloadResultCVM', 'FailureKind'):
         assert getattr(package, name) is getattr(models, name)
-        assert getattr(cvm_docs, name) is getattr(models, name)
+        assert not hasattr(application, name)
+        assert not hasattr(cvm_docs, name)
 
 
 def test_historical_quotes_exports_only_its_facade() -> None:

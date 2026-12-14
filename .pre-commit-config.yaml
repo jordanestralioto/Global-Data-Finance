@@ -116,6 +116,8 @@ repos:
           - --allow-print-file
           - scripts/check-import-cycles.py
           - --allow-print-file
+          - scripts/check-init-imports.py
+          - --allow-print-file
           - scripts/check-shell-syntax.py
           - --allow-print-file
           - scripts/check-docs-contracts.py
@@ -123,10 +125,6 @@ repos:
           - scripts/check-ruff-policy.py
           - --allow-print-file
           - scripts/check_test_quality.py
-          - --allow-print-file
-          - src/globaldatafinance/application/b3_docs/extraction_result_formatter.py
-          - --allow-print-file
-          - src/globaldatafinance/application/cvm_docs/download_result_formatter.py
           - --allow-print-file
           - examples/01_quickstart_cvm.py
           - --allow-print-file
@@ -441,6 +439,16 @@ repos:
       - id: import-cycles
         name: import-cycles
         entry: uv run --locked --no-sync python scripts/check-import-cycles.py
+        language: system
+        pass_filenames: false
+        always_run: true
+        stages: [pre-commit, pre-push]
+
+      # Layers allow a higher package to import a lower one, so they cannot
+      # stop an __init__.py from re-exporting a name another package owns.
+      - id: init-imports
+        name: init-imports
+        entry: uv run --locked --no-sync python scripts/check-init-imports.py
         language: system
         pass_filenames: false
         always_run: true

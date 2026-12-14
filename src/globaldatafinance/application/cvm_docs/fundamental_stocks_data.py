@@ -112,7 +112,7 @@ class FundamentalStocksDataCVM:
             self.download_adapter,
             allowed_unc_roots=allowed_unc_roots,
         )
-        self.__result_formatter = DownloadResultFormatter(use_colors=True)
+        self.__result_formatter = DownloadResultFormatter()
 
         logger.info(
             'FundamentalStocksDataCVM client initialized with '

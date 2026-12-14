@@ -101,6 +101,12 @@ completed downloads. Check these fields before continuing your analysis.
 Parameter or path errors can raise exceptions immediately; see the
 [documented exceptions](../reference/cvm-api.md).
 
+When they finish, `download()` and `async_download()` also print a summary to
+standard output, with each failure and its kind. ANSI colors appear only in a
+terminal or a Jupyter notebook: redirected output and a terminal with
+`TERM=dumb` get no color codes, and the `NO_COLOR` environment variable turns
+colors off in any output.
+
 In notebooks or applications with an active event loop, use
 `await cvm.async_download(...)` with the same arguments and result, as described
 in the [async API](../reference/cvm-api.md#async_download).

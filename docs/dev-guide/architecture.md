@@ -19,7 +19,7 @@ Os caminhos abaixo são relativos a `src/globaldatafinance/`.
 
 | Responsabilidade                              | Local                                                                                 |
 | --------------------------------------------- | ------------------------------------------------------------------------------------- |
-| Exports públicos                              | `__init__.py`: `FundamentalStocksDataCVM`, `HistoricalQuotesB3`, `ExtractionResultB3` |
+| Exports públicos                              | `__init__.py`: facades e tipos de resultado públicos                                  |
 | Validação e orquestração das facades          | `application/cvm_docs/` e `application/b3_docs/`                                      |
 | Seleção e políticas de companhias abertas CVM | `brazil/cvm/fundamental_stocks_data/`                                                 |
 | Download e preservação de arquivos CVM        | `brazil/cvm/ingestion/`                                                               |
@@ -88,10 +88,14 @@ camadas ou re-exports para uniformizar fontes sem necessidade.
 Uma fonte nova precisa de uma entrega completa: implementação na área da fonte,
 facade em `application/`, export público, testes espelhando o comportamento e
 documentação em português e inglês. Preserve dependências sem ciclos e
-`__init__.py` restritos a exports explícitos. Fontes em `brazil/` ficam
-independentes entre si pelo contrato do import-linter, inclusive as novas. Uma
-nova área de topo em `globaldatafinance` precisa entrar no contrato de camadas
-do `pyproject.toml`; os testes de tooling falham até que ela seja classificada.
+`__init__.py` restritos a exports explícitos de nomes definidos no próprio
+pacote; um tipo de outro pacote é exportado pelo `__init__.py` de um pacote que
+contenha o módulo que o define, como a raiz faz com `DownloadResultCVM`. O hook
+`init-imports` (`scripts/check-init-imports.py`) bloqueia o import direto e o
+re-export por um submódulo. Fontes em `brazil/` ficam independentes entre si
+pelo contrato do import-linter, inclusive as novas. Uma nova área de topo em
+`globaldatafinance` precisa entrar no contrato de camadas do `pyproject.toml`;
+os testes de tooling falham até que ela seja classificada.
 
 Os testes espelham as fronteiras públicas, de fonte e compartilhadas. Seus
 subdiretórios organizam assuntos; não criam camadas de runtime. Consulte

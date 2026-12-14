@@ -1,90 +1,86 @@
-"""Format user-facing messages for B3 historical quote extraction."""
+"""Public ``success`` flag and ``message`` of a B3 historical quotes result."""
 
-from typing import Any, cast
+from typing import Any
 
-from ..types import ExtractionResultB3
+from ..types import B3IntegrityReport, ExtractionResultB3
 
 
 class HistoricalQuotesResultFormatter:
-    """Formats and generates messages for historical quotes extraction results.
-
-    This class is responsible for:
-    - Generating user-friendly messages from extraction results
-    - Determining success/failure status
-    - Formatting statistics and summaries
-
-    This follows Single Responsibility Principle by moving presentation
-    logic out of the Use Case layer.
-    """
+    """Complete a raw B3 extraction result with ``success`` and ``message``."""
 
     @staticmethod
-    def generate_message(result: dict[str, Any]) -> str:
-        """Generate a user-friendly message from extraction results.
+    def determine_success(integrity: B3IntegrityReport) -> bool:
+        """Return whether the extraction published every selected quote.
 
         Args:
-            result: Dictionary containing extraction results with keys:
-                   - error_count (int): Number of errors
-                   - total_records (int): Total records extracted
-                   - success_count (int): Number of successful files
-                   - total_files (int): Total files processed
-                   - output_file (str): Path to output file
+            integrity: The integrity report of the extraction.
 
         Returns:
-            Formatted message string describing the extraction results
+            ``True`` when the integrity check passed, every selected quote was
+            written and verified, and no requested year is missing.
         """
-        if HistoricalQuotesResultFormatter.determine_success(result):
+        return (
+            integrity['status'] == 'passed'
+            and integrity['selection_complete']
+            and not integrity['missing_years']
+        )
+
+    @staticmethod
+    def generate_message(result: ExtractionResultB3) -> str:
+        """Return the message that describes the outcome of ``result``.
+
+        Args:
+            result: The public result, with ``success`` already decided.
+
+        Returns:
+            The totals and the output file of a successful extraction, or
+            the processed files, records, and error count of a failed one.
+        """
+        if result['success']:
             return (
                 f'Successfully extracted {result["total_records"]:,} records '
                 f'from {result["success_count"]} files. '
                 f'Saved to: {result["output_file"]}'
             )
-        else:
-            return (
-                f'Extraction completed with errors. '
-                f'Processed {result["success_count"]}/'
-                f'{result["total_files"]} files. '
-                f'Extracted {result["total_records"]:,} records. '
-                f'Errors: {result["error_count"]}'
-            )
-
-    @staticmethod
-    def determine_success(result: dict[str, Any]) -> bool:
-        """Determine if extraction was successful based on error count.
-
-        Args:
-            result: Dictionary containing extraction results
-
-        Returns:
-            True if no errors occurred, False otherwise
-        """
-        integrity = result.get('integrity')
-        if isinstance(integrity, dict):
-            return (
-                integrity.get('status') == 'passed'
-                and integrity.get('selection_complete') is True
-                and not integrity.get('missing_years')
-            )
-        return bool(result.get('error_count', 0) == 0)
+        return (
+            f'Extraction completed with errors. '
+            f'Processed {result["success_count"]}/'
+            f'{result["total_files"]} files. '
+            f'Extracted {result["total_records"]:,} records. '
+            f'Errors: {result["error_count"]}'
+        )
 
     @staticmethod
     def enrich_result(result: dict[str, Any]) -> ExtractionResultB3:
-        """Enrich extraction result with success flag and message.
-
-        This method adds presentation-layer information to the result
-        dictionary returned by the extraction service and narrows it to the
-        public :class:`ExtractionResultB3` contract.
+        """Return the public result of one extraction.
 
         Args:
-            result: Raw extraction result from service layer
+            result: Every ``ExtractionResultB3`` field except ``success`` and
+                ``message``, as the extraction service and the facade fill
+                it.
 
         Returns:
-            Enriched result with 'success' and 'message' fields, typed as the
-            public ``ExtractionResultB3`` contract.
+            A new public result whose ``success`` follows the integrity
+            report and whose ``message`` describes the outcome.
         """
-        result['success'] = HistoricalQuotesResultFormatter.determine_success(
-            result
+        public: ExtractionResultB3 = {
+            'total_files': result['total_files'],
+            'success_count': result['success_count'],
+            'error_count': result['error_count'],
+            'total_records': result['total_records'],
+            'errors': result['errors'],
+            'output_file': result['output_file'],
+            'schema_version': result['schema_version'],
+            'integrity': result['integrity'],
+            'assets': result['assets'],
+            'processing_mode': result['processing_mode'],
+            'elapsed_time': result['elapsed_time'],
+            'success': HistoricalQuotesResultFormatter.determine_success(
+                result['integrity']
+            ),
+            'message': '',
+        }
+        public['message'] = HistoricalQuotesResultFormatter.generate_message(
+            public
         )
-        result['message'] = HistoricalQuotesResultFormatter.generate_message(
-            result
-        )
-        return cast(ExtractionResultB3, result)
+        return public

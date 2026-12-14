@@ -107,11 +107,7 @@ def configured_print_files(content: str) -> set[str]:
                 break
         candidate = candidate.rstrip('\\').strip().strip('"\'')
         if candidate:
-            paths.add(
-                candidate.replace(
-                    '$app_dir/', 'src/globaldatafinance/application/'
-                )
-            )
+            paths.add(candidate)
     return paths
 
 
@@ -147,6 +143,12 @@ def test_precommit_configuration_preserves_the_quality_gate_contract() -> None:
     assert 'entry: harness-sync --check' in content
     assert 'entry: uv lock --check' in content
     assert 'id: import-cycles' in content
+    assert 'stages: [pre-commit, pre-push]' in hook_block(
+        content, 'init-imports'
+    )
+    assert 'scripts/check-init-imports.py' in hook_block(
+        content, 'init-imports'
+    )
     assert 'id: import-linter' in content
     assert 'exclude: ^tests/support/' in hook_block(content, 'name-tests-test')
     assert 'scripts/audit_locked_dependencies.py' in content
