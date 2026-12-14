@@ -1,4 +1,9 @@
+import errno
+import importlib
+import struct
+import sys
 import zipfile
+import zlib
 from pathlib import Path
 from unittest.mock import MagicMock
 
@@ -9,6 +14,7 @@ import pytest
 from globaldatafinance.brazil.cvm.ingestion import download_validation
 from globaldatafinance.core.archive_safety import ArchiveSafetyLimits
 from tests.support.builders import write_zip
+from tests.support.zip_read_faults import FailingZipReads
 
 pytestmark = pytest.mark.integration
 
@@ -133,7 +139,7 @@ def test_inspect_downloaded_archive_reports_an_unopenable_zip(
     assert defect.reason == (
         'ZIP archive cannot be opened: File is not a zip file'
     )
-    assert defect.integrity_proven is False
+    assert defect.member is None
     assert any(
         'Downloaded ZIP cannot be opened' in record.message
         for record in caplog.records
@@ -151,7 +157,7 @@ def test_inspect_downloaded_archive_reports_an_empty_zip(
 
     assert defect is not None
     assert defect.reason == 'ZIP archive has no members'
-    assert defect.integrity_proven is False
+    assert defect.member is None
 
 
 def test_inspect_downloaded_archive_reports_a_zip_without_csv(
@@ -165,7 +171,7 @@ def test_inspect_downloaded_archive_reports_a_zip_without_csv(
 
     assert defect is not None
     assert defect.reason == 'ZIP archive has no CSV member'
-    assert defect.integrity_proven is True
+    assert defect.member is None
 
 
 def test_inspect_downloaded_archive_rejects_unsafe_member_before_crc(
@@ -271,7 +277,9 @@ def test_inspect_downloaded_archive_attributes_damaged_deflate_data(
     assert defect is not None
     assert defect.member == 'second.csv'
     assert defect.reason.startswith('CRC validation failed: ')
-    assert defect.integrity_proven is False
+    assert defect.content_message('dfp.zip').endswith(
+        '; source=dfp.zip; member=second.csv'
+    )
 
 
 def test_inspect_downloaded_archive_attributes_damaged_lzma_data(
@@ -303,7 +311,10 @@ def test_inspect_downloaded_archive_attributes_damaged_lzma_data(
     assert defect is not None
     assert defect.member == 'data.csv'
     assert defect.reason == 'CRC validation failed: Corrupt input data'
-    assert defect.integrity_proven is False
+    assert defect.content_message('dfp.zip') == (
+        'CorruptedZIP: CRC validation failed: Corrupt input data; '
+        'source=dfp.zip; member=data.csv'
+    )
 
 
 def test_inspect_downloaded_archive_attributes_a_crc_mismatch(
@@ -359,4 +370,273 @@ def test_inspect_downloaded_archive_accepts_a_complete_cvm_zip(
     assert (
         download_validation.inspect_downloaded_archive(str(archive_path))
         is None
+    )
+
+
+def _zstandard_available() -> bool:
+    """Return whether this Python reads Zstandard ZIP members."""
+    try:
+        importlib.import_module('compression.zstd')
+    except ImportError:
+        return False
+    return True
+
+
+def _csv_payload() -> str:
+    return 'id;value\n' + ''.join(
+        f'{index};text{index}\n' for index in range(5_000)
+    )
+
+
+def test_disk_read_failure_behind_a_bad_zip_is_raised_as_itself(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """zipfile reports a failed disk read as BadZipFile; it stays local."""
+    archive_path = write_zip(tmp_path / 'valid.zip', {'data.csv': 'id\n1\n'})
+    reads = FailingZipReads(
+        monkeypatch,
+        OSError(errno.EIO, 'injected read failure'),
+        selects=lambda path: path == str(archive_path),
+    )
+
+    with pytest.raises(OSError) as raised:
+        download_validation.inspect_downloaded_archive(str(archive_path))
+
+    assert raised.value is reads.error
+    assert isinstance(raised.value.__context__, zipfile.BadZipFile)
+    assert reads.failed_offsets
+
+
+def test_disk_seek_failure_dropped_by_zipfile_is_raised_as_itself(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """zipfile discards a failed seek to its end record; it stays local."""
+    archive_path = write_zip(tmp_path / 'valid.zip', {'data.csv': 'id\n1\n'})
+    seeks = FailingZipReads(
+        monkeypatch,
+        OSError(errno.EIO, 'injected seek failure'),
+        selects=lambda path: path == str(archive_path),
+        below_offset=archive_path.stat().st_size,
+        operation='seek',
+    )
+
+    with pytest.raises(OSError) as raised:
+        download_validation.inspect_downloaded_archive(str(archive_path))
+
+    assert raised.value is seeks.error
+    assert isinstance(raised.value.__context__, zipfile.BadZipFile)
+    assert raised.value.__context__.__context__ is None
+    assert seeks.failed_offsets
+
+
+def test_transient_seek_failure_dropped_by_zipfile_is_still_local(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A seek failure stays local even when zipfile drops it and reads on."""
+    archive_path = write_zip(tmp_path / 'valid.zip', {'data.csv': 'id\n1\n'})
+    end_record = archive_path.stat().st_size - 22
+    seeks = FailingZipReads(
+        monkeypatch,
+        OSError(errno.EIO, 'injected seek failure'),
+        selects=lambda path: path == str(archive_path),
+        below_offset=end_record,
+        operation='seek',
+        once=True,
+    )
+
+    with pytest.raises(OSError) as raised:
+        download_validation.inspect_downloaded_archive(str(archive_path))
+
+    assert raised.value is seeks.error
+    assert len(seeks.failed_offsets) == 1
+
+
+def _truncated_zip64() -> bytes:
+    """Return an end record whose ZIP64 record would start before byte 0."""
+    local_header = b'PK\x03\x04' + bytes(26)
+    locator = struct.pack('<4sLQL', b'PK\x06\x07', 0, 0, 1)
+    end = struct.pack('<4s4H2LH', b'PK\x05\x06', 0, 0, 0, 0, 0, 0, 0)
+    return local_header + locator + end
+
+
+def test_truncated_zip64_end_record_is_an_archive_defect(
+    tmp_path: Path,
+) -> None:
+    """A ZIP64 record before the file start is a defect on every Python."""
+    archive_path = tmp_path / 'truncated-zip64.zip'
+    archive_path.write_bytes(_truncated_zip64())
+
+    defect = download_validation.inspect_downloaded_archive(str(archive_path))
+
+    assert defect is not None
+    assert defect.reason.startswith('ZIP archive cannot be opened: ')
+    assert defect.member is None
+
+
+def test_member_offset_before_the_file_start_is_a_member_defect(
+    tmp_path: Path,
+) -> None:
+    """A directory offset that points before the file is no disk failure."""
+    archive_path = write_zip(tmp_path / 'shifted.zip', {'data.csv': 'id\n1\n'})
+    raw = bytearray(archive_path.read_bytes())
+    offset_field = len(raw) - 22 + 16
+    (directory_offset,) = struct.unpack_from('<L', raw, offset_field)
+    struct.pack_into('<L', raw, offset_field, directory_offset + 10)
+    archive_path.write_bytes(bytes(raw))
+
+    defect = download_validation.inspect_downloaded_archive(str(archive_path))
+
+    assert defect is not None
+    assert defect.member == 'data.csv'
+    assert defect.reason == (
+        'CRC validation failed: ZIP offset before the start of the file'
+    )
+
+
+def _declare_zip64_member_offset(path: Path, header_offset: int) -> None:
+    """Declare the only member's header offset in a ZIP64 extra field."""
+    with zipfile.ZipFile(path) as archive:
+        directory = archive.start_dir
+    raw = bytearray(path.read_bytes())
+    name_length, extra_length = struct.unpack_from('<HH', raw, directory + 28)
+    extra_end = directory + 46 + name_length + extra_length
+    raw[extra_end:extra_end] = struct.pack('<HHQ', 1, 8, header_offset)
+    struct.pack_into('<H', raw, directory + 30, extra_length + 12)
+    struct.pack_into('<L', raw, directory + 42, 0xFFFF_FFFF)
+    end_record = len(raw) - 22
+    (directory_size,) = struct.unpack_from('<L', raw, end_record + 12)
+    struct.pack_into('<L', raw, end_record + 12, directory_size + 12)
+    path.write_bytes(bytes(raw))
+
+
+@pytest.mark.parametrize('header_offset', [4096, 2**63 - 1, 2**63, 2**64 - 1])
+def test_zip64_member_offset_past_the_file_end_is_a_member_defect(
+    tmp_path: Path, header_offset: int
+) -> None:
+    """A ZIP64 header offset past the file end is no disk failure."""
+    archive_path = write_zip(tmp_path / 'zip64.zip', {'data.csv': 'id\n1\n'})
+    _declare_zip64_member_offset(archive_path, header_offset)
+
+    defect = download_validation.inspect_downloaded_archive(str(archive_path))
+
+    assert defect is not None
+    assert defect.member == 'data.csv'
+    assert defect.reason == (
+        'CRC validation failed: ZIP offset past the end of the file'
+    )
+
+
+def test_member_header_name_that_is_not_utf8_is_a_member_defect(
+    tmp_path: Path,
+) -> None:
+    """A local header name that is not UTF-8 is a defect of that member."""
+    archive_path = write_zip(tmp_path / 'names.zip', {'ação.csv': 'id\n1\n'})
+    with zipfile.ZipFile(archive_path) as archive:
+        name_offset = archive.getinfo('ação.csv').header_offset + 30
+    raw = bytearray(archive_path.read_bytes())
+    raw[name_offset] = 0xFF
+    archive_path.write_bytes(bytes(raw))
+
+    defect = download_validation.inspect_downloaded_archive(str(archive_path))
+
+    assert defect is not None
+    assert defect.member == 'ação.csv'
+    assert defect.reason == (
+        "CRC validation failed: 'utf-8' codec can't decode byte 0xff in "
+        'position 0: invalid start byte'
+    )
+
+
+@pytest.mark.parametrize(
+    ('compression', 'error'),
+    [
+        (zipfile.ZIP_DEFLATED, OSError(errno.EIO, 'injected read failure')),
+        (zipfile.ZIP_BZIP2, OSError(errno.EIO, 'injected read failure')),
+        (zipfile.ZIP_STORED, OSError('injected failure without errno')),
+    ],
+    ids=['deflate-disk-failure', 'bzip2-disk-failure', 'stored-no-errno'],
+)
+def test_member_read_failures_propagate_instead_of_becoming_defects(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    compression: int,
+    error: OSError,
+) -> None:
+    """A failure of the file itself is local, with or without an errno."""
+    archive_path = write_zip(
+        tmp_path / 'members.zip',
+        {'data.csv': _csv_payload()},
+        compression=compression,
+    )
+    with zipfile.ZipFile(archive_path) as archive:
+        central_directory = archive.start_dir
+    reads = FailingZipReads(
+        monkeypatch,
+        error,
+        selects=lambda path: path == str(archive_path),
+        below_offset=central_directory,
+    )
+
+    with pytest.raises(OSError) as raised:
+        download_validation.inspect_downloaded_archive(str(archive_path))
+
+    assert raised.value is error
+    assert reads.failed_offsets
+    assert max(reads.failed_offsets) < central_directory
+
+
+def test_inspect_downloaded_archive_attributes_damaged_bzip2_data(
+    tmp_path: Path,
+) -> None:
+    """The BZIP2 decoder reports corrupt data as errno-less OSError."""
+    archive_path = write_zip(
+        tmp_path / 'damaged-bzip2.zip',
+        {'data.csv': _csv_payload()},
+        compression=zipfile.ZIP_BZIP2,
+    )
+    _flip_member_bytes(archive_path, 'data.csv')
+
+    defect = download_validation.inspect_downloaded_archive(str(archive_path))
+
+    assert defect is not None
+    assert defect.member == 'data.csv'
+    assert defect.reason == 'CRC validation failed: Invalid data stream'
+
+
+@pytest.mark.skipif(  # skip-reason: Zstandard ZIP members need Python 3.14
+    not _zstandard_available(), reason='compression.zstd is unavailable'
+)
+def test_inspect_downloaded_archive_attributes_damaged_zstandard_data(
+    tmp_path: Path,
+) -> None:
+    """Corrupt Zstandard data is a member defect, not a local failure."""
+    zstandard_method = 93
+    archive_path = write_zip(
+        tmp_path / 'damaged-zstd.zip',
+        {'data.csv': _csv_payload()},
+        compression=zstandard_method,
+    )
+    _flip_member_bytes(archive_path, 'data.csv')
+
+    defect = download_validation.inspect_downloaded_archive(str(archive_path))
+
+    assert defect is not None
+    assert defect.member == 'data.csv'
+    assert defect.reason.startswith('CRC validation failed: ')
+
+
+def test_decompression_errors_tolerate_builds_without_optional_codecs(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A Python built without lzma or Zstandard still loads the validator."""
+    monkeypatch.setitem(sys.modules, 'lzma', None)
+    monkeypatch.setitem(sys.modules, 'compression.zstd', None)
+
+    errors = download_validation._decompression_errors()
+
+    assert errors == (
+        zipfile.BadZipFile,
+        zlib.error,
+        EOFError,
+        NotImplementedError,
     )

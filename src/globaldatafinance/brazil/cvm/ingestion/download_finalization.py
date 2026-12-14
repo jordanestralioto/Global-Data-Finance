@@ -102,8 +102,8 @@ def finalize_downloaded_file(
     """Own the destination before publishing or extracting a staged ZIP.
 
     ``transfer_complete`` states that an HTTP 200 response with a matched
-    ``Content-Length`` delivered the archive. Without that proof, an archive
-    defect found before every member CRC matched is a network failure.
+    ``Content-Length`` delivered the archive. Without that proof, every
+    archive defect is a network failure and the staged file is discarded.
     """
     try:
         with exclusive_destination(
@@ -185,7 +185,7 @@ def _finalize_owned_download(
     try:
         defect = inspect_file(str(staging_path))
         if defect is not None:
-            if not (defect.integrity_proven or transfer_complete):
+            if not transfer_complete:
                 return DownloadFinalizationResultCVM(
                     succeeded=False,
                     failure=_unproven_defect_failure(document_key, defect),

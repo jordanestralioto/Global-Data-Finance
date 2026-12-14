@@ -129,13 +129,20 @@ def validate_download_response_length(
 
 
 def declared_content_length(headers: Mapping[str, str]) -> int | None:
-    """Return a valid non-negative ``Content-Length`` or ``None``."""
+    """Return a ``Content-Length`` written only with ASCII digits, or ``None``.
+
+    RFC 9110 defines the field as decimal digits, so a sign, separator,
+    space, or non-ASCII digit never declares a length.
+    """
     raw_length = headers.get('content-length')
-    try:
-        length = int(raw_length) if raw_length is not None else None
-    except (TypeError, ValueError):
+    if raw_length is None or not (
+        raw_length.isascii() and raw_length.isdigit()
+    ):
         return None
-    return length if length is not None and length >= 0 else None
+    try:
+        return int(raw_length)
+    except ValueError:
+        return None
 
 
 def download_response_hook(

@@ -666,6 +666,40 @@ class TestDownloadResultFailureViews:
         assert result.failures == {'DFP_2024': failure}
         assert result.has_errors() is True
 
+    def test_results_built_from_one_dictionary_stay_independent(self):
+        shared = {
+            'DFP_2024': DownloadFailureCVM(
+                kind=FailureKind.LOCAL, message='disk'
+            )
+        }
+        first = DownloadResultCVM(failures=shared)
+        second = DownloadResultCVM(failures=shared)
+
+        first.add_failure(
+            'DFP_2023',
+            DownloadFailureCVM(kind=FailureKind.NETWORK, message='busy'),
+        )
+
+        assert list(first.failures) == list(first.failed_downloads)
+        assert list(second.failures) == ['DFP_2024']
+        assert list(second.failed_downloads) == ['DFP_2024']
+        assert list(shared) == ['DFP_2024']
+
+    def test_recording_outcomes_never_mutates_caller_collections(self):
+        successes = ['DFP_2022']
+        texts = {'ITR_2024': 'Error'}
+
+        result = DownloadResultCVM(
+            successful_downloads=successes, failed_downloads=texts
+        )
+        result.add_success_downloads('DFP_2023')
+        result.add_error_downloads('FRE_2024', 'disk')
+
+        assert successes == ['DFP_2022']
+        assert texts == {'ITR_2024': 'Error'}
+        assert result.successful_downloads == ['DFP_2022', 'DFP_2023']
+        assert list(result.failures) == ['ITR_2024', 'FRE_2024']
+
     def test_add_failure_rejects_unclassified_values(self):
         with pytest.raises(TypeError):
             DownloadResultCVM().add_failure('DFP_2024', 'text')

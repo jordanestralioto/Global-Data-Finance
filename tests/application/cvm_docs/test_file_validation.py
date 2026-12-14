@@ -33,7 +33,7 @@ class TestCvmDownloadAdapterFileValidation:
 
         assert result is not None
         assert result.reason.startswith('ZIP archive cannot be opened')
-        assert result.integrity_proven is False
+        assert result.member is None
 
     def test_scenario_error_empty_zip(self, adapter, tmp_path):
         test_file = tmp_path / 'empty.zip'

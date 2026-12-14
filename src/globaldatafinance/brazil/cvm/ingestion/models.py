@@ -94,7 +94,9 @@ class DownloadResultCVM:
     ``failures`` and ``failed_downloads`` always have the same keys, and each
     failure message equals its ``failed_downloads`` text. A key present only
     in ``failed_downloads`` receives a ``LOCAL`` failure, because an
-    unclassified failure is never reported as content.
+    unclassified failure is never reported as content. The result keeps its
+    own copies of the given collections, so it never mutates a caller's
+    list or dictionary and never shares one with another result.
     """
 
     successful_downloads: list[str] = field(default_factory=list)
@@ -104,34 +106,27 @@ class DownloadResultCVM:
     _success_set: set[str] = field(default_factory=set, init=False, repr=False)
 
     def __post_init__(self) -> None:
-        """Deduplicate successes and reconcile both failure views.
-
-        Caller dictionaries are never mutated; a reconciled view is a copy.
-        """
+        """Copy the given collections, then reconcile both failure views."""
+        self.successful_downloads = list(self.successful_downloads)
+        self.failed_downloads = dict(self.failed_downloads)
+        self.failures = dict(self.failures)
         self._success_set = set(self.successful_downloads)
-        missing_texts: dict[str, str] = {}
         for item, failure in self.failures.items():
             if not isinstance(failure, DownloadFailureCVM):
                 raise TypeError(
                     'failures values must be DownloadFailureCVM instances'
                 )
-            text = self.failed_downloads.get(item)
-            if text is None:
-                missing_texts[item] = failure.message
-            elif text != failure.message:
+            text = self.failed_downloads.setdefault(item, failure.message)
+            if text != failure.message:
                 raise ValueError(
                     f'failed_downloads[{item!r}] differs from its failure '
                     'message'
                 )
-        if missing_texts:
-            self.failed_downloads = {**self.failed_downloads, **missing_texts}
-        missing_failures = {
-            item: DownloadFailureCVM(kind=FailureKind.LOCAL, message=text)
-            for item, text in self.failed_downloads.items()
-            if item not in self.failures
-        }
-        if missing_failures:
-            self.failures = {**self.failures, **missing_failures}
+        for item, text in self.failed_downloads.items():
+            if item not in self.failures:
+                self.failures[item] = DownloadFailureCVM(
+                    kind=FailureKind.LOCAL, message=text
+                )
 
     @property
     def success_count_downloads(self) -> int:
@@ -179,8 +174,8 @@ class StagedDownloadCVM:
     """One completed transfer awaiting archive validation.
 
     ``transfer_complete`` is ``True`` only for an HTTP 200 response whose
-    valid ``Content-Length`` matched the received bytes. Without that proof,
-    an archive-level defect is reported as a network failure.
+    decimal ``Content-Length`` matched the received bytes. Without that
+    proof, every archive-level defect is reported as a network failure.
     """
 
     path: Path | None

@@ -23,8 +23,8 @@ from globaldatafinance import (
 | ZIP kept after a content failure | The defective ZIP stays at `<destination>/<CATEGORY>/<YEAR>/<zip name>` without Parquet. In reused directories it replaces the previous ZIP of the same name, and old Parquets still point to the previous ZIP through `cvm.source-archive-sha256`. A ZIP rejected by the safety policy also stays under its final name, unextracted; do not unpack it on your own without checking `failures`. |
 | Content failure text | `content` messages are now deterministic and carry the final ZIP name instead of an absolute path. ZIP defects no longer use the generic `Downloaded file corrupted, incomplete, or invalid ZIP` text. |
 | HTTP 200 body without a ZIP | Now a `network` failure; with retries configured it enters the retry policy. |
-| `Retry-After` | With `DATAFINANCE_NETWORK_MAX_RETRIES=0`, read `retry_after_seconds` and reschedule; with retries, the library waits the larger of the request and the backoff. |
-| Short or blank row | No longer padded with empty fields; it fails as `content`. |
+| `Retry-After` | With `DATAFINANCE_NETWORK_MAX_RETRIES=0`, read `retry_after_seconds` and reschedule; with retries, the library waits the larger of the request and the backoff. Only seconds and the three RFC 9110 HTTP-date forms, in GMT, are read; any other form is ignored. |
+| Short or blank row | No longer padded with empty fields; it fails as `content`. In a single-column CSV, an empty line is an empty value, published as `""`. |
 
 ## Using the classified result
 
@@ -46,7 +46,8 @@ for key, failure in result.failures.items():
 `DownloadFailureCVM` is immutable and rejects invalid combinations: `member` is
 only valid for `content`, and `retry_after_seconds` and `http_status` are only
 valid for `network`. A `DownloadResultCVM` built only from `failed_downloads`
-receives `local` failures. The complete rule is in the
+receives `local` failures, and every result keeps copies of the given
+collections without changing the caller's. The complete rule is in the
 [failure classification](../reference/cvm-api.en.md#failure-classification)
 and the [technical decision](../decisions/cvm-download-failure-classification.en.md).
 
@@ -58,10 +59,16 @@ and the [technical decision](../decisions/cvm-download-failure-classification.en
   `failed_downloads` with `DownloadFailureCVM` (`kind`, `message`, `member`,
   `retry_after_seconds`, `http_status`). Every item failure stays in the result,
   including the extraction `SecurityError` and the `zlib.error` from a damaged
-  member, which previously escaped `download()`.
+  member, which previously escaped `download()`. Every ZIP defect, including a
+  missing CSV, is `content` only with HTTP 200 and a decimal `Content-Length`
+  equal to the received bytes; a disk failure to read or seek the file is
+  `local`, even when the ZIP reader reports it as an invalid ZIP or discards
+  it.
 - **Retry-After:** the status and `Retry-After` are kept in `NetworkError` and
-  in the result, even when the error page arrives compressed. Without retries
-  there is no wait; with retries the wait honors the server, up to 300 seconds.
+  in the result, even when the error page arrives compressed. Seconds, even
+  with leading zeros, and HTTP-dates in the IMF-fixdate, RFC 850, or asctime
+  form, in GMT, are accepted. Without retries there is no wait; with retries the
+  wait honors the server, up to 300 seconds.
 - **Short rows rejected:** a row with fewer fields, including a blank line,
   fails as `content` with the member, record, line, expected and observed
   fields, and a value preview. The padding path was removed.

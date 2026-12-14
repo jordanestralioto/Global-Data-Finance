@@ -89,10 +89,12 @@ record, line, expected and observed fields, and a value preview, the ZIP stays
 in the destination, and no Parquet from that ZIP is published. Previously a
 short row silently received trailing empty fields. A single terminator at the
 end of the file (LF, CRLF, or CR) is not a blank line, and a header-only CSV
-still produces an empty Parquet. Empty or duplicate headers, more than 4,096
-columns, and physical records exceeding 8 MiB in UTF-8 also fail explicitly.
-Row groups contain up to 50,000 rows, reduced to respect an estimated 16 MiB
-data and offset budget; this budget is not an absolute process RSS limit.
+still produces an empty Parquet. In a single-column CSV, an empty line lacks no
+field: it is an empty value, published as `""`. Empty or duplicate headers,
+more than 4,096 columns, and physical records exceeding 8 MiB in UTF-8 also
+fail explicitly. Row groups contain up to 50,000 rows, reduced to respect an
+estimated 16 MiB data and offset budget; this budget is not an absolute process
+RSS limit.
 
 UTF-8 and UTF-8 BOM are validated completely. For non-UTF-8 sources, the
 documented policy distinguishes CP1252 and Latin-1 from observed bytes.

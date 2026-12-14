@@ -32,12 +32,20 @@ o mesmo texto em `DownloadFailureCVM.message`. `FailureKind` separa:
 
 A classificação usa tipos, nunca o texto. `content` é uma lista fechada de
 pontos que inspecionam os bytes do ZIP; todo o resto cai em `local`. Na dúvida,
-uma falha nunca é `content`.
+uma falha nunca é `content`. Uma falha ao ler ou posicionar o próprio arquivo é
+`local`, mesmo quando o leitor de ZIP do Python a relata como ZIP inválido ou a
+descarta: a falha fica registrada no arquivo aberto, em vez de ser deduzida do
+erro devolvido pelo leitor. Um deslocamento do ZIP que aponta para antes do
+início ou além do fim do arquivo, a falha de descompressão de um membro
+(DEFLATE, BZIP2, LZMA ou, no Python 3.14, Zstandard) e o nome de um cabeçalho
+local que não decodifica são defeitos dos bytes.
 
-Um defeito do ZIP em si só é `content` quando HTTP 200 e um `Content-Length`
-igual aos bytes recebidos provam a transferência completa; sem essa prova, a
-falha é `network`. Defeitos de CSV são sempre `content`, porque só aparecem
-depois que o ZIP abriu e o CRC de todos os membros conferiu.
+Todo defeito do ZIP em si, inclusive ZIP sem membros ou sem CSV, só é `content`
+quando HTTP 200 e um `Content-Length` igual aos bytes recebidos provam a
+transferência completa; sem essa prova, a falha é `network`. Abrir o ZIP e
+conferir os CRCs não substitui essa prova, e o `Content-Length` só conta quando é
+escrito apenas com dígitos decimais ASCII. Defeitos de CSV são sempre `content`,
+porque só aparecem depois que o ZIP abriu e o CRC de todos os membros conferiu.
 
 Numa falha `content`, o ZIP é promovido ao nome final pelo mesmo caminho
 protegido de um sucesso e nunca é extraído; nenhum Parquet desse ZIP é
@@ -54,15 +62,19 @@ Depois que a chamada começa, toda falha de um item vai para o resultado; apenas
 cancelamento interrompe a chamada. Exceções continuam restritas a argumentos
 inválidos e a destinos rejeitados antes do início.
 
-Toda resposta de erro HTTP tem `Retry-After` lido em segundos ou HTTP-date. Com
-zero novas tentativas, a biblioteca não espera e devolve o valor pedido, sem
-teto. Com novas tentativas, espera o maior entre `Retry-After` e o backoff; um
-pedido acima de 300 segundos encerra as tentativas sem tentar antes da hora.
+Toda resposta de erro HTTP tem `Retry-After` lido em segundos, escritos só com
+dígitos ASCII e com zeros à esquerda permitidos, ou em HTTP-date num dos três
+formatos da RFC 9110 (IMF-fixdate, RFC 850 ou asctime), sempre em GMT e com o dia
+da semana coerente com a data. Qualquer outra forma é ignorada. Com zero novas
+tentativas, a biblioteca não espera e devolve o valor pedido, sem teto. Com novas
+tentativas, espera o maior entre `Retry-After` e o backoff; um pedido acima de
+300 segundos encerra as tentativas sem tentar antes da hora.
 
 Toda linha CSV precisa ter exatamente os campos do cabeçalho. Linha curta,
 inclusive linha em branco, é recusada como `content`, como a linha com campos
-excedentes. O caminho que completava linhas e o hash com preenchimento foram
-removidos.
+excedentes. Num CSV de uma única coluna, uma linha vazia não perde campo: é um
+valor vazio, publicado como `""`. O caminho que completava linhas e o hash com
+preenchimento foram removidos.
 
 ## Consequências
 
@@ -83,4 +95,6 @@ removidos.
 - A biblioteca não distingue um arquivo truncado servido pela própria origem com
   `Content-Length` coerente; a conferência de tamanho do consumidor continua
   sendo a defesa para esse caso.
-- A B3 não muda.
+- Na B3, só muda a validação compartilhada de nomes de membros: caracteres de
+  controle, de formatação e separadores de linha passam a ser recusados, como na
+  CVM.

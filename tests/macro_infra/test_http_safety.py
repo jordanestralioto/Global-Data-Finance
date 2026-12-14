@@ -12,7 +12,10 @@ import pytest
 
 from globaldatafinance.macro_exceptions import SecurityError
 from globaldatafinance.macro_infra import RequestsAdapter
-from globaldatafinance.macro_infra.http_safety import download_response_hook
+from globaldatafinance.macro_infra.http_safety import (
+    declared_content_length,
+    download_response_hook,
+)
 from tests.support.fake_http import install_mock_http_transport
 
 pytestmark = [pytest.mark.integration, pytest.mark.asyncio]
@@ -456,3 +459,28 @@ async def test_rejected_redirect_diagnostic_omits_credentials_and_paths(
         'leaves HTTPS'
     )
     assert list(tmp_path.iterdir()) == []
+
+
+@pytest.mark.parametrize(
+    ('raw_length', 'expected'),
+    [
+        ('10', 10),
+        ('0010', 10),
+        ('0', 0),
+        ('+10', None),
+        ('-1', None),
+        ('1_0', None),
+        (' 10', None),
+        ('10 ', None),
+        ('1e3', None),
+        ('\u0661\u0660', None),
+        ('10, 10', None),
+        ('', None),
+        ('9' * 5_000, None),
+    ],
+)
+async def test_content_length_is_declared_only_by_ascii_decimal_digits(
+    raw_length: str, expected: int | None
+) -> None:
+    """Signs, separators, spaces, and other digits never declare a length."""
+    assert declared_content_length({'content-length': raw_length}) == expected

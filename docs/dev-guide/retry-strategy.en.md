@@ -70,12 +70,16 @@ the retry policy decides whether to try again.
 ### Retry-After in CVM Downloads
 
 Every HTTP error response, at least `429` and `503`, has its `Retry-After`
-header read in both forms: seconds and HTTP-date (IMF-fixdate, RFC 850, or
-asctime). A date in the past means `0`; an invalid, negative, signed, or
-fractional value is ignored. The status and wait are kept in
-`NetworkError.status_code` and `NetworkError.retry_after_seconds` and reach the
-result as `DownloadFailureCVM.http_status` and
-`DownloadFailureCVM.retry_after_seconds`.
+header read in both forms: seconds, written with ASCII digits alone and allowing
+leading zeros, and an HTTP-date in one of the three RFC 9110 forms (IMF-fixdate,
+RFC 850, or asctime), always in GMT and with the weekday matching the date. An
+RFC 850 date, whose year has two digits, that lies more than 50 years ahead,
+compared to the second, belongs to the previous century. A date in the past
+means `0`; any other form, such as a negative, signed, or fractional value,
+another time zone, or more than 18 significant digits, is ignored. The status
+and wait are kept in `NetworkError.status_code` and
+`NetworkError.retry_after_seconds` and reach the result as
+`DownloadFailureCVM.http_status` and `DownloadFailureCVM.retry_after_seconds`.
 
 - With `max_retries=0` (`DATAFINANCE_NETWORK_MAX_RETRIES=0`), the library never
   waits: the failure returns with the value requested by the server, without a
@@ -93,16 +97,18 @@ other HTTP content encodings are rejected before reading, including redirect
 responses; internal ZIP compression remains supported and is checked against
 extraction limits. An HTTP error response (4xx or 5xx) with a compressed or
 oversized body keeps its status and `Retry-After` for classification: its body
-is never read, and any read of it is refused. The byte counter also limits intermediate redirect bodies
-without `Content-Length`. Calls to the shared adapter without a byte limit
-retain existing HTTP content decoding.
+is never read, and any read of it is refused. The byte counter also limits
+intermediate redirect bodies without `Content-Length`. Calls to the shared
+adapter without a byte limit retain existing HTTP content decoding.
 
 Downloads with HTTP `identity` encoding compare received bytes with the valid
-`Content-Length` from that same GET response. A mismatch rejects and removes
-only the attempt's staging file; CVM applies its transport-failure retry policy.
-Missing or invalid metadata does not bypass byte limits or complete ZIP
-validation. CVM does not issue HEAD after downloading, avoiding comparisons
-between different representations when the source republishes a file.
+`Content-Length` from that same GET response, written with ASCII decimal digits
+alone; a sign, separator, space, or other digit declares no length. A mismatch
+rejects and removes only the attempt's staging file; CVM applies its
+transport-failure retry policy. Missing or invalid metadata does not bypass
+byte limits or complete ZIP validation. CVM does not issue HEAD after
+downloading, avoiding comparisons between different representations when the
+source republishes a file.
 
 HEAD also requests `identity` and closes bodies without reading or decoding,
 including redirect bodies. The `Content-Length` header is preserved as

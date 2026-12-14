@@ -1,9 +1,13 @@
 """Validation helpers for CVM downloaded files."""
 
-import lzma
+import importlib
+import os
 import zipfile
 import zlib
+from collections.abc import Iterator
+from contextlib import contextmanager
 from pathlib import Path
+from typing import BinaryIO
 
 from ....core import get_logger
 from ....core.archive_safety import (
@@ -19,13 +23,91 @@ from .parquet_validation import validate_parquet_data
 logger = get_logger(__name__)
 
 _CRC_READ_BYTES = 64 * 1024
-_DECOMPRESSION_ERRORS = (
-    zipfile.BadZipFile,
-    zlib.error,
-    lzma.LZMAError,
-    EOFError,
-    NotImplementedError,
+
+
+def _decompression_errors() -> tuple[type[Exception], ...]:
+    """Return the decompression error types available in this Python.
+
+    LZMA and Zstandard are optional in CPython builds. Without one,
+    ``zipfile`` raises ``RuntimeError`` for such a member, which stays a
+    local limitation rather than an archive defect.
+    """
+    errors: list[type[Exception]] = [
+        zipfile.BadZipFile,
+        zlib.error,
+        EOFError,
+        NotImplementedError,
+    ]
+    for module_name, error_name in (
+        ('lzma', 'LZMAError'),
+        ('compression.zstd', 'ZstdError'),
+    ):
+        try:
+            module = importlib.import_module(module_name)
+        except ImportError:
+            continue
+        errors.append(getattr(module, error_name))
+    return tuple(errors)
+
+
+_MEMBER_READ_ERRORS: tuple[type[Exception], ...] = (
+    *_decompression_errors(),
+    OSError,
+    UnicodeDecodeError,
 )
+
+
+class _AuditedArchiveFile:
+    """Read one archive file for ``zipfile`` and keep the file's first failure.
+
+    ``zipfile`` reports some read or seek failures of the file as a bad
+    archive and discards others, so the evidence that a failure was local
+    is kept here. A position before the start or past the end of the file
+    is a request of the ZIP parser for malformed bytes; it fails without
+    reaching the disk and is not recorded.
+    """
+
+    def __init__(self, file: BinaryIO) -> None:
+        self._file = file
+        self._size = os.fstat(file.fileno()).st_size
+        self._failure: OSError | None = None
+
+    def read(self, size: int = -1, /) -> bytes:
+        with self._recorded():
+            return self._file.read(size)
+
+    def seek(self, offset: int, whence: int = os.SEEK_SET, /) -> int:
+        if whence == os.SEEK_CUR:
+            offset += self.tell()
+        elif whence == os.SEEK_END:
+            offset += self._size
+        if offset < 0:
+            raise OSError('ZIP offset before the start of the file')
+        if offset > self._size:
+            raise OSError('ZIP offset past the end of the file')
+        with self._recorded():
+            return self._file.seek(offset)
+
+    def tell(self) -> int:
+        with self._recorded():
+            return self._file.tell()
+
+    def seekable(self) -> bool:
+        return self._file.seekable()
+
+    def raise_failure(self) -> None:
+        """Raise the first read or seek failure of the file, if any."""
+        if self._failure is not None:
+            raise self._failure
+
+    @contextmanager
+    def _recorded(self) -> Iterator[None]:
+        try:
+            yield
+        except OSError as error:
+            if self._failure is None:
+                self._failure = error
+            raise
 
 
 def inspect_downloaded_archive(
@@ -36,21 +118,37 @@ def inspect_downloaded_archive(
     """Return the archive defect of one downloaded ZIP, or ``None``.
 
     Every member CRC is verified through bounded streams before CSV presence
-    is checked, so only that last defect proves that the bytes arrived
-    whole. Filesystem failures propagate as ``OSError`` because they are
-    local rather than defects of the downloaded bytes.
+    is checked. A failed read or seek of the file itself propagates as
+    ``OSError``, even when ``zipfile`` reports it as a bad archive or
+    discards it, because it is local rather than a defect of the bytes.
     """
     resolved = limits or ArchiveSafetyLimits.from_environment()
+    with Path(filepath).open('rb') as file:
+        source = _AuditedArchiveFile(file)
+        defect = _archive_defect(filepath, source, resolved)
+        source.raise_failure()
+    if defect is None:
+        logger.debug('File validation passed: %s', filepath)
+    return defect
+
+
+def _archive_defect(
+    filepath: str,
+    source: _AuditedArchiveFile,
+    limits: ArchiveSafetyLimits,
+) -> ArchiveDefectCVM | None:
+    """Inspect one archive read through ``source``."""
     try:
-        archive = zipfile.ZipFile(filepath, 'r')
+        archive = zipfile.ZipFile(source)
     except (zipfile.BadZipFile, UnicodeDecodeError) as error:
+        source.raise_failure()
         logger.exception('Downloaded ZIP cannot be opened: %s', filepath)
         return ArchiveDefectCVM(
             reason=f'ZIP archive cannot be opened: {describe_error(error)}'
         )
     with archive:
         try:
-            infos = validate_zip_archive(filepath, archive, limits=resolved)
+            infos = validate_zip_archive(filepath, archive, limits=limits)
         except CorruptedZipError as error:
             if isinstance(error.__cause__, OSError):
                 raise
@@ -60,22 +158,20 @@ def inspect_downloaded_archive(
             )
         if not infos:
             return ArchiveDefectCVM(reason='ZIP archive has no members')
-        defect = _verify_member_crcs(filepath, archive, infos, resolved)
+        defect = _verify_member_crcs(filepath, source, archive, infos, limits)
         if defect is not None:
             return defect
         if not any(
             not info.is_dir() and info.filename.lower().endswith('.csv')
             for info in infos
         ):
-            return ArchiveDefectCVM(
-                reason='ZIP archive has no CSV member', integrity_proven=True
-            )
-    logger.debug('File validation passed: %s', filepath)
+            return ArchiveDefectCVM(reason='ZIP archive has no CSV member')
     return None
 
 
 def _verify_member_crcs(
     filepath: str,
+    source: _AuditedArchiveFile,
     archive: zipfile.ZipFile,
     infos: list[zipfile.ZipInfo],
     limits: ArchiveSafetyLimits,
@@ -102,7 +198,8 @@ def _verify_member_crcs(
             return ArchiveDefectCVM(
                 reason=error.raw_message, member=error.member
             )
-        except _DECOMPRESSION_ERRORS as error:
+        except _MEMBER_READ_ERRORS as error:
+            source.raise_failure()
             logger.exception(
                 'Downloaded ZIP member %r failed CRC validation',
                 info.filename,

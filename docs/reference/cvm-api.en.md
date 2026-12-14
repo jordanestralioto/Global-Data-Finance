@@ -66,7 +66,8 @@ the header's fields: short rows, including blank lines, and excess fields fail
 as content defects, without padding or truncating fields. Empty or duplicate
 headers, more than 4,096 columns, and physical records exceeding 8 MiB UTF-8
 also fail. A single terminator at the end of the file, LF, CRLF, or CR, is not
-a blank line.
+a blank line. In a single-column CSV, an empty line lacks no field: it is an
+empty value, published as `""`.
 
 Automatic extraction resolves its extractor per operation without changing
 the adapter's configuration. Transaction staging retains its normal cleanup.
@@ -120,19 +121,23 @@ Returns a `DownloadResultCVM` object:
 `DownloadResultCVM`, `DownloadFailureCVM`, and `FailureKind` are imported from
 `globaldatafinance` and can be built without network access, for example in a
 consumer's tests. A result built only from `failed_downloads` receives `local`
-failures; diverging text between both views is rejected with `ValueError`.
+failures; diverging text between both views is rejected with `ValueError`. The
+result keeps copies of the given list and dictionaries: it never changes the
+caller's collections or shares them with another result.
 
 #### Failure classification
 
 | `kind` | When | Additional fields |
 | --- | --- | --- |
 | `network` | The complete ZIP did not arrive: an HTTP status error, including 404; a timeout; a connection, TLS, or DNS failure; a body truncated or different from `Content-Length`; a refused redirect; the byte limit; or an HTTP 200 body without the ZIP signature. | `http_status` for HTTP errors; `retry_after_seconds` when the error response carries a valid `Retry-After`. |
-| `content` | The ZIP arrived whole and the defect is in its bytes: a corrupt ZIP or invalid CRC; an encrypted or unsafely named member; member, size, or compression ratio limits; a ZIP without CSV; colliding output names; invalid encoding; an empty or duplicate header; a row with fewer fields, including a blank line, or more fields; a record above 8 MiB or with more than 4,096 columns. | `member` with the defective CSV, or `None` for a whole-archive or unsafe-name defect. |
-| `local` | Full disk, permission or write errors; an invalid or changed destination (`SecurityError`); a held lock; verification that fails after writing; a ZIP changed during extraction; and every unexpected error. | — |
+| `content` | The ZIP arrived whole and the defect is in its bytes: a corrupt ZIP, an invalid CRC, or a member that fails to decompress; an encrypted or unsafely named member; member, size, or compression ratio limits; a ZIP without CSV; colliding output names; invalid encoding; an empty or duplicate header; a row with fewer fields, including a blank line, or more fields; a record above 8 MiB or with more than 4,096 columns. | `member` with the defective CSV, or `None` for a whole-archive or unsafe-name defect. |
+| `local` | Full disk, permission, read, seek, or write errors, even when the ZIP reader reports one as an invalid ZIP or discards it; an invalid or changed destination (`SecurityError`); a held lock; verification that fails after writing; a ZIP changed during extraction; and every unexpected error. | — |
 
-A defect of the ZIP itself is `content` only when HTTP 200 and a
-`Content-Length` equal to the received bytes prove that the file arrived
-whole; without that proof the failure is `network` and no new ZIP is written.
+Every defect of the ZIP itself, including a ZIP without members or without
+CSV, is `content` only when HTTP 200 and a `Content-Length` equal to the
+received bytes prove that the file arrived whole; without that proof the
+failure is `network` and no new ZIP is written. `Content-Length` only counts
+when it is written with ASCII decimal digits alone.
 CSV defects are always `content`, because they only appear after the ZIP
 opened and every member CRC matched. When in doubt, a failure is never
 `content`.

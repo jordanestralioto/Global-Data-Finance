@@ -70,12 +70,16 @@ política de retry decide uma nova tentativa.
 ### Retry-After nos downloads CVM
 
 Toda resposta de erro HTTP, pelo menos `429` e `503`, tem o cabeçalho
-`Retry-After` lido nos dois formatos: segundos e HTTP-date (IMF-fixdate,
-RFC 850 ou asctime). Uma data no passado vale `0`; um valor inválido, negativo,
-com sinal ou fracionário é ignorado. O status e a espera ficam em
-`NetworkError.status_code` e `NetworkError.retry_after_seconds` e chegam ao
-resultado em `DownloadFailureCVM.http_status` e
-`DownloadFailureCVM.retry_after_seconds`.
+`Retry-After` lido nos dois formatos: segundos, escritos só com dígitos ASCII e
+com zeros à esquerda permitidos, e HTTP-date num dos três formatos da RFC 9110
+(IMF-fixdate, RFC 850 ou asctime), sempre em GMT e com o dia da semana coerente
+com a data. Uma data RFC 850, de ano com dois dígitos, que fique mais de 50 anos
+à frente, comparada até o segundo, pertence ao século anterior. Uma data no
+passado vale `0`; qualquer outra forma, como valor negativo, com sinal,
+fracionário, outro fuso ou mais de 18 dígitos significativos, é ignorada. O
+status e a espera ficam em `NetworkError.status_code` e
+`NetworkError.retry_after_seconds` e chegam ao resultado em
+`DownloadFailureCVM.http_status` e `DownloadFailureCVM.retry_after_seconds`.
 
 - Com `max_retries=0` (`DATAFINANCE_NETWORK_MAX_RETRIES=0`), a biblioteca não
   espera: a falha volta com o valor pedido pelo servidor, sem teto, para que o
@@ -93,17 +97,19 @@ com outra codificação HTTP são rejeitadas antes da leitura, inclusive em
 redirects; a compressão interna do ZIP continua permitida e passa pelos
 limites próprios de extração. Uma resposta de erro HTTP (4xx ou 5xx) com
 corpo comprimido ou acima do limite mantém status e `Retry-After` para a
-classificação: o corpo nunca é lido, e qualquer leitura dele é recusada. O contador limita também corpos intermediários
-de redirects sem `Content-Length`. Chamadas ao adaptador compartilhado sem
-limite de bytes mantêm a decodificação HTTP existente.
+classificação: o corpo nunca é lido, e qualquer leitura dele é recusada. O
+contador limita também corpos intermediários de redirects sem `Content-Length`.
+Chamadas ao adaptador compartilhado sem limite de bytes mantêm a decodificação
+HTTP existente.
 
 Downloads com codificação HTTP `identity` conferem o tamanho recebido contra
-o `Content-Length` válido da própria resposta GET. Uma divergência rejeita
-e remove apenas o staging da tentativa; na CVM, ela entra na política de
-retry de falhas de transporte. Metadados ausentes ou inválidos não dispensam
-os limites de bytes nem a validação completa do ZIP. A CVM não consulta HEAD
-depois do download, evitando comparar representações de versões diferentes
-quando a origem republica o arquivo.
+o `Content-Length` válido da própria resposta GET, escrito só com dígitos
+decimais ASCII; sinal, separador, espaço ou outro dígito não declaram tamanho.
+Uma divergência rejeita e remove apenas o staging da tentativa; na CVM, ela
+entra na política de retry de falhas de transporte. Metadados ausentes ou
+inválidos não dispensam os limites de bytes nem a validação completa do ZIP. A
+CVM não consulta HEAD depois do download, evitando comparar representações de
+versões diferentes quando a origem republica o arquivo.
 
 HEAD também solicita `identity` e fecha corpos sem ler ou decodificar,
 inclusive em redirects. O header `Content-Length` é preservado como metadado

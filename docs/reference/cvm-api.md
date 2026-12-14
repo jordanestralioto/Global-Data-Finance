@@ -66,7 +66,8 @@ ter exatamente os campos do cabeçalho: linhas curtas, inclusive linhas em
 branco, e campos excedentes falham como defeito de conteúdo, sem completar nem
 cortar campos. Cabeçalhos vazios ou duplicados, mais de 4.096 colunas e
 registros físicos acima de 8 MiB UTF-8 também falham. Um único terminador no
-fim do arquivo, LF, CRLF ou CR, não é linha em branco.
+fim do arquivo, LF, CRLF ou CR, não é linha em branco. Num CSV de uma única
+coluna, uma linha vazia não perde campo: é um valor vazio, publicado como `""`.
 
 A extração automática resolve seu extrator por operação, sem alterar a
 configuração do adaptador. O staging transacional mantém sua limpeza normal.
@@ -121,19 +122,23 @@ Retorna um objeto `DownloadResultCVM` contendo os resultados consolidados:
 `DownloadResultCVM`, `DownloadFailureCVM` e `FailureKind` são importados de
 `globaldatafinance` e podem ser criados sem rede, por exemplo em testes de um
 consumidor. Um resultado criado só com `failed_downloads` recebe falhas `local`;
-textos divergentes entre as duas visões são rejeitados com `ValueError`.
+textos divergentes entre as duas visões são rejeitados com `ValueError`. O
+resultado guarda cópias da lista e dos dicionários recebidos: nunca altera as
+coleções do chamador nem as compartilha com outro resultado.
 
 #### Classificação das falhas
 
 | `kind` | Quando | Campos adicionais |
 | --- | --- | --- |
 | `network` | O ZIP completo não chegou: erro de status HTTP, inclusive 404; timeout; falha de conexão, TLS ou DNS; corpo truncado ou diferente do `Content-Length`; redirecionamento recusado; limite de bytes; ou HTTP 200 com corpo sem a assinatura ZIP. | `http_status` em erro HTTP; `retry_after_seconds` quando a resposta de erro traz um `Retry-After` válido. |
-| `content` | O ZIP chegou inteiro e o defeito está nos bytes dele: ZIP corrompido ou CRC inválido; membro cifrado ou com nome inseguro; limites de membros, tamanho ou taxa de compressão; ZIP sem CSV; nomes de saída em colisão; encoding inválido; cabeçalho vazio ou duplicado; linha com campos a menos, inclusive linha em branco, ou a mais; registro acima de 8 MiB ou com mais de 4.096 colunas. | `member` com o CSV defeituoso, ou `None` para um defeito do ZIP inteiro ou de nome inseguro. |
-| `local` | Disco cheio, permissão ou erro de gravação; destino inválido ou alterado (`SecurityError`); trava ocupada; verificação que falha depois de gravar; ZIP alterado durante a extração; e qualquer erro inesperado. | — |
+| `content` | O ZIP chegou inteiro e o defeito está nos bytes dele: ZIP corrompido, CRC inválido ou membro que não descompacta; membro cifrado ou com nome inseguro; limites de membros, tamanho ou taxa de compressão; ZIP sem CSV; nomes de saída em colisão; encoding inválido; cabeçalho vazio ou duplicado; linha com campos a menos, inclusive linha em branco, ou a mais; registro acima de 8 MiB ou com mais de 4.096 colunas. | `member` com o CSV defeituoso, ou `None` para um defeito do ZIP inteiro ou de nome inseguro. |
+| `local` | Disco cheio, permissão ou erro de leitura, posicionamento ou gravação, mesmo quando o leitor de ZIP o relata como ZIP inválido ou o descarta; destino inválido ou alterado (`SecurityError`); trava ocupada; verificação que falha depois de gravar; ZIP alterado durante a extração; e qualquer erro inesperado. | — |
 
-Um defeito do ZIP em si só é `content` quando HTTP 200 e um `Content-Length`
-igual aos bytes recebidos provam que o arquivo chegou inteiro; sem essa prova,
-a falha é `network` e nenhum ZIP novo é gravado. Defeitos de CSV são sempre
+Todo defeito do ZIP em si, inclusive ZIP sem membros ou sem CSV, só é
+`content` quando HTTP 200 e um `Content-Length` igual aos bytes recebidos provam
+que o arquivo chegou inteiro; sem essa prova, a falha é `network` e nenhum ZIP
+novo é gravado. O `Content-Length` só conta quando é escrito apenas com dígitos
+decimais ASCII. Defeitos de CSV são sempre
 `content`, porque só aparecem depois que o ZIP abriu e o CRC de todos os
 membros conferiu. Na dúvida, a falha nunca é `content`.
 

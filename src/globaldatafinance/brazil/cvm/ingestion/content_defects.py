@@ -53,17 +53,17 @@ class CvmContentError(ExtractionError):
 class ArchiveDefectCVM:
     """Describe an archive-level defect found in a downloaded ZIP.
 
+    The defect is a content failure only when the transfer itself proves the
+    archive complete; inspecting the archive never proves it.
+
     Attributes:
         reason: Deterministic description of the defect, without paths.
         member: Validated name of the defective member, or ``None`` for an
             archive-wide or unsafe-name defect.
-        integrity_proven: ``True`` when every member CRC matched before the
-            defect was found, which proves that the bytes arrived whole.
     """
 
     reason: str
     member: str | None = None
-    integrity_proven: bool = False
 
     def content_message(self, archive_name: str) -> str:
         """Return the deterministic failure text for a complete archive."""

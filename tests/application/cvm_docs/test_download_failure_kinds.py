@@ -11,6 +11,7 @@ from collections.abc import AsyncIterator, Callable
 from datetime import UTC, datetime, timedelta
 from email.utils import format_datetime
 from pathlib import Path
+from typing import Literal
 
 import httpx
 import pyarrow.parquet as pq
@@ -25,6 +26,7 @@ from globaldatafinance import (
 from globaldatafinance.brazil.cvm.ingestion import http_retry
 from globaldatafinance.core.config import NetworkSettings, Settings
 from tests.support.fake_http import install_mock_http_transport
+from tests.support.zip_read_faults import FailingZipReads
 
 pytestmark = pytest.mark.integration
 
@@ -33,17 +35,19 @@ MEMBER = 'dfp_cia_aberta_BPA_con_2024.csv'
 _REAL_SLEEP = asyncio.sleep
 
 
-def _zip(members: dict[str, bytes]) -> bytes:
+def _zip(
+    members: dict[str, bytes], compression: int = zipfile.ZIP_DEFLATED
+) -> bytes:
     buffer = io.BytesIO()
-    with zipfile.ZipFile(buffer, 'w', zipfile.ZIP_DEFLATED) as archive:
+    with zipfile.ZipFile(buffer, 'w', compression) as archive:
         for name, payload in members.items():
             archive.writestr(name, payload)
     return buffer.getvalue()
 
 
-def _damaged_deflate_zip() -> bytes:
+def _damaged_zip(compression: int = zipfile.ZIP_DEFLATED) -> bytes:
     rows = ''.join(f'{index};text{index}\n' for index in range(5_000))
-    raw = bytearray(_zip({MEMBER: f'id;value\n{rows}'.encode()}))
+    raw = bytearray(_zip({MEMBER: f'id;value\n{rows}'.encode()}, compression))
     with zipfile.ZipFile(io.BytesIO(bytes(raw))) as archive:
         info = archive.getinfo(MEMBER)
     start = (
@@ -339,7 +343,7 @@ def test_damaged_complete_zip_is_content_and_kept_as_evidence(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """A whole archive with damaged member data is content for that member."""
-    payload = _damaged_deflate_zip()
+    payload = _damaged_zip()
     install_mock_http_transport(monkeypatch, _respond_with(payload))
 
     failure = _download(tmp_path).failures['DFP_2024']
@@ -357,7 +361,7 @@ def test_damaged_zip_without_content_length_is_network(
 ) -> None:
     """Without proof of a complete transfer an archive defect is network."""
     install_mock_http_transport(
-        monkeypatch, _respond_with(_damaged_deflate_zip(), chunked=True)
+        monkeypatch, _respond_with(_damaged_zip(), chunked=True)
     )
 
     failure = _download(tmp_path).failures['DFP_2024']
@@ -366,6 +370,194 @@ def test_damaged_zip_without_content_length_is_network(
     assert failure.member is None
     assert 'CRC validation failed' in failure.message
     assert list(_year_dir(tmp_path).iterdir()) == []
+
+
+def _keep_previous_zip(destination: Path) -> bytes:
+    """Place a valid archive from an earlier run at the final ZIP name."""
+    previous = _zip({MEMBER: b'id;value\n1;previous\n'})
+    _year_dir(destination).mkdir(parents=True)
+    (_year_dir(destination) / ZIP_NAME).write_bytes(previous)
+    return previous
+
+
+def _directory_only_zip() -> bytes:
+    buffer = io.BytesIO()
+    with zipfile.ZipFile(buffer, 'w') as archive:
+        archive.mkdir('reports')
+    return buffer.getvalue()
+
+
+def test_damaged_bzip2_member_is_content_and_kept_as_evidence(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """BZIP2 reports corrupt data as OSError; it is still a content defect."""
+    payload = _damaged_zip(zipfile.ZIP_BZIP2)
+    install_mock_http_transport(monkeypatch, _respond_with(payload))
+
+    failure = _download(tmp_path).failures['DFP_2024']
+
+    assert failure.kind is FailureKind.CONTENT
+    assert failure.member == MEMBER
+    assert failure.message == (
+        'CorruptedZIP: CRC validation failed: Invalid data stream; '
+        f'source={ZIP_NAME}; member={MEMBER}'
+    )
+    assert (_year_dir(tmp_path) / ZIP_NAME).read_bytes() == payload
+
+
+@pytest.mark.parametrize('operation', ['read', 'seek'])
+def test_disk_failure_during_inspection_keeps_the_previous_zip(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    operation: Literal['read', 'seek'],
+) -> None:
+    """A failed disk read or seek is local even when zipfile hides it."""
+    previous = _keep_previous_zip(tmp_path)
+    payload = _zip({MEMBER: b'id;value\n1;new\n'})
+    install_mock_http_transport(monkeypatch, _respond_with(payload))
+    reads = FailingZipReads(
+        monkeypatch,
+        OSError(errno.EIO, f'injected {operation} failure'),
+        selects=lambda path: path.endswith('.part'),
+        below_offset=len(payload),
+        operation=operation,
+    )
+
+    failure = _download(tmp_path).failures['DFP_2024']
+
+    assert failure.kind is FailureKind.LOCAL
+    assert failure.message == str(reads.error)
+    assert reads.failed_offsets
+    assert [path.name for path in _year_dir(tmp_path).iterdir()] == [ZIP_NAME]
+    assert (_year_dir(tmp_path) / ZIP_NAME).read_bytes() == previous
+
+
+@pytest.mark.parametrize(
+    'payload',
+    [_zip({'readme.txt': b'hello'}), _directory_only_zip()],
+    ids=['text-member-only', 'directory-only'],
+)
+def test_zip_without_csv_and_content_length_keeps_the_previous_zip(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, payload: bytes
+) -> None:
+    """A missing CSV is a ZIP defect, so it also needs proof of transfer."""
+    previous = _keep_previous_zip(tmp_path)
+    install_mock_http_transport(
+        monkeypatch, _respond_with(payload, chunked=True)
+    )
+
+    failure = _download(tmp_path).failures['DFP_2024']
+
+    assert failure.kind is FailureKind.NETWORK
+    assert failure.message.endswith(': ZIP archive has no CSV member')
+    assert [path.name for path in _year_dir(tmp_path).iterdir()] == [ZIP_NAME]
+    assert (_year_dir(tmp_path) / ZIP_NAME).read_bytes() == previous
+
+
+@pytest.mark.parametrize(
+    'payload',
+    [_zip({'readme.txt': b'hello'}), _directory_only_zip()],
+    ids=['text-member-only', 'directory-only'],
+)
+def test_complete_zip_without_csv_is_content_and_kept_as_evidence(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, payload: bytes
+) -> None:
+    """With HTTP 200 and Content-Length, a ZIP without CSV is content."""
+    _keep_previous_zip(tmp_path)
+    install_mock_http_transport(monkeypatch, _respond_with(payload))
+
+    failure = _download(tmp_path).failures['DFP_2024']
+
+    assert failure.kind is FailureKind.CONTENT
+    assert failure.message == (
+        f'CorruptedZIP: ZIP archive has no CSV member; source={ZIP_NAME}'
+    )
+    assert (_year_dir(tmp_path) / ZIP_NAME).read_bytes() == payload
+
+
+@pytest.mark.parametrize(
+    'declare',
+    [
+        lambda size: f'+{size}',
+        lambda size: f'{size // 10}_{size % 10}',
+    ],
+    ids=['signed', 'digit-separator'],
+)
+def test_non_decimal_content_length_never_proves_a_complete_transfer(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    declare: Callable[[int], str],
+) -> None:
+    """Only ASCII digits declare a length, so a damaged ZIP stays network."""
+    previous = _keep_previous_zip(tmp_path)
+    payload = _damaged_zip()
+    install_mock_http_transport(
+        monkeypatch,
+        lambda _request: httpx.Response(
+            200,
+            headers={'Content-Length': declare(len(payload))},
+            content=payload,
+        ),
+    )
+
+    failure = _download(tmp_path).failures['DFP_2024']
+
+    assert failure.kind is FailureKind.NETWORK
+    assert failure.member is None
+    assert [path.name for path in _year_dir(tmp_path).iterdir()] == [ZIP_NAME]
+    assert (_year_dir(tmp_path) / ZIP_NAME).read_bytes() == previous
+
+
+def test_zero_padded_wait_above_the_limit_stops_retrying(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Leading zeros never hide a server wait above the retry limit."""
+    attempts = 0
+
+    def respond(_request: httpx.Request) -> httpx.Response:
+        nonlocal attempts
+        attempts += 1
+        return httpx.Response(
+            429, headers={'Retry-After': '00000000000000000360'}
+        )
+
+    install_mock_http_transport(monkeypatch, respond)
+    waits = _record_waits(monkeypatch)
+
+    failure = _download(tmp_path, max_retries=1).failures['DFP_2024']
+
+    assert failure.kind is FailureKind.NETWORK
+    assert failure.retry_after_seconds == 360
+    assert attempts == 1
+    assert waits == []
+
+
+def test_retry_after_date_outside_the_http_forms_is_ignored(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A date in an unknown zone neither blocks nor stretches the retry."""
+    now = datetime(2026, 6, 1, 12, 0, tzinfo=UTC)
+    monkeypatch.setattr(http_retry, 'utc_now', lambda: now)
+    attempts = 0
+    payload = _zip({MEMBER: b'id;value\n1;10\n'})
+
+    def respond(_request: httpx.Request) -> httpx.Response:
+        nonlocal attempts
+        attempts += 1
+        if attempts == 1:
+            return httpx.Response(
+                429, headers={'Retry-After': 'Mon, 01 Jun 2026 12:10:00 XYZ'}
+            )
+        return httpx.Response(200, content=payload)
+
+    install_mock_http_transport(monkeypatch, respond)
+    waits = _record_waits(monkeypatch)
+
+    result = _download(tmp_path, max_retries=1)
+
+    assert result.successful_downloads == ['DFP_2024']
+    assert attempts == 2
+    assert len(waits) == 1 and waits[0] < 600
 
 
 def test_unsafe_member_name_is_content_without_exposing_the_name(
@@ -407,7 +599,7 @@ def test_one_defective_year_never_hides_another_year(
 ) -> None:
     """A content failure is recorded while the next year still publishes."""
     good = _zip({'dfp_cia_aberta_BPA_con_2023.csv': b'id;value\n1;10\n'})
-    bad = _damaged_deflate_zip()
+    bad = _damaged_zip()
 
     def respond(request: httpx.Request) -> httpx.Response:
         body = good if request.url.path.endswith('2023.zip') else bad
