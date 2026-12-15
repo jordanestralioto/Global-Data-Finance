@@ -23,7 +23,15 @@ from importlib import metadata
 from pathlib import Path
 from typing import Any
 
-from harness import client_links, projection, projection_modes, selection
+from harness import (
+    client_links,
+    harness_sync_check,
+    projection,
+    projection_modes,
+    selection,
+    selection_lock,
+    selection_manifest,
+)
 from harness.mirrors import previous_flags
 from harness.paths import HARNESS_ROOT, repo_root
 
@@ -114,22 +122,24 @@ def run_fanout(root: Path, previous: tuple[str, ...]) -> int:
 
 
 def _projection_matches(resolution: selection.Resolution, root: Path) -> bool:
-    return projection.projection_content_matches(
-        resolution, root
-    ) and not projection_modes.has_executable_mode_drift(resolution, root)
+    return (
+        projection.projection_content_matches(resolution, root)
+        and not projection_modes.has_executable_mode_drift(resolution, root)
+        and not harness_sync_check.base_content_drift_messages(root)
+    )
 
 
 def default_mode(no_sync: bool) -> int:
     root = repo_root()
     try:
-        manifest = selection.load_manifest(
+        manifest = selection_manifest.load_manifest(
             root / '.agents' / selection.MANIFEST_NAME
         )
         check_version(manifest)
         resolution, plan = resolve_and_plan(manifest)
     except (selection.SelectionError, projection.ProjectionError) as exc:
         return _error(str(exc))
-    lock_bytes = selection.build_lock(resolution, manifest.version, plan)
+    lock_bytes = selection_lock.build_lock(resolution, manifest.version, plan)
     lock_path = root / '.agents' / selection.LOCK_NAME
     if not (
         lock_path.is_file()
@@ -146,133 +156,10 @@ def default_mode(no_sync: bool) -> int:
     return run_fanout(root, plan.previous_managed)
 
 
-def _lock_summary(old: dict[str, Any], new: bytes) -> list[str]:
-    differences: list[str] = []
-    raw_old_components = old.get('components')
-    old_components = (
-        raw_old_components if isinstance(raw_old_components, list) else []
-    )
-    new_payload = json.loads(new.decode('utf-8'))
-    new_components = new_payload.get('components')
-    if old_components != new_components:
-        old_ids = {str(item['id']) for item in old_components}
-        new_ids = {str(item['id']) for item in new_components}
-        differences.extend(
-            f'added component {component_id}'
-            for component_id in sorted(new_ids - old_ids)
-        )
-        differences.extend(
-            f'removed component {component_id}'
-            for component_id in sorted(old_ids - new_ids)
-        )
-        differences.extend(
-            f'changed component {component_id}'
-            for component_id in sorted(old_ids & new_ids)
-            if _entry(old_components, component_id)
-            != _entry(new_components, component_id)
-        )
-    if old.get('managedPaths') != new_payload.get('managedPaths'):
-        differences.append('managedPaths differ')
-    if old.get('replacements') != new_payload.get('replacements'):
-        differences.append('replacements differ')
-    return differences
-
-
-def _entry(
-    components: list[dict[str, Any]], component_id: str
-) -> dict[str, Any]:
-    return next(item for item in components if item.get('id') == component_id)
-
-
-def _base_targets() -> set[str]:
-    return {f'.agents/{name}' for name in projection.BASE_DIRS}
-
-
-def _component_targets(
-    components: list[dict[str, Any]],
-) -> dict[str, str]:
-    return {
-        str(item['id']): f'.agents/{_catalog_lookup(str(item["id"])).source}'
-        for item in components
-    }
-
-
-def _catalog_lookup(component_id: str) -> selection.CatalogEntry:
-    catalog = selection.load_catalog()
-    entry = catalog.get(component_id)
-    if entry is None:
-        raise selection.SelectionError(f'unknown component {component_id}')
-    return entry
-
-
-def _check_against_lock(
-    manifest: selection.Manifest,
-    resolution: selection.Resolution,
-    plan: projection.Plan,
-    lock_path: Path,
-) -> int:
-    payload = selection.read_lock(lock_path)
-    differences: list[str] = []
-
-    new_bytes = selection.build_lock(resolution, manifest.version, plan)
-    if lock_path.read_bytes() != new_bytes:
-        differences.append('the lock differs from the resolved composition')
-        differences.extend(_lock_summary(payload, new_bytes))
-
-    managed_raw = payload.get('managedPaths')
-    managed = set(managed_raw) if isinstance(managed_raw, list) else set()
-    components_raw = payload.get('components')
-    components = components_raw if isinstance(components_raw, list) else []
-    base_targets = _base_targets()
-    component_targets = _component_targets(components)
-    known_targets = set(component_targets.values())
-    differences.extend(
-        f'{target} is managed but no lock component produces it'
-        for target in sorted(managed - base_targets - known_targets)
-    )
-    differences.extend(
-        f'{component_id} has a lock entry but {target} is not managed'
-        for component_id, target in sorted(component_targets.items())
-        if target not in managed
-    )
-
-    differences.extend(
-        projection_modes.executable_mode_drift_messages(
-            resolution, plan.repo_root
-        )
-    )
-
-    recorded = {str(item['id']): item for item in components}
-    for component in resolution.components:
-        disk_path = plan.repo_root / component.target_relative
-        lock_entry = recorded.get(component.id)
-        if lock_entry is None:
-            differences.append(
-                f'{component.id} is resolved but absent from the lock'
-            )
-            continue
-        if not disk_path.exists():
-            differences.append(
-                f'{component.id}: {component.target_relative} is missing '
-                'from the projection'
-            )
-            continue
-        recomputed = selection.component_hash(disk_path)
-        if recomputed != lock_entry.get('hash'):
-            differences.append(
-                f'{component.id}: {component.target_relative} drifted; '
-                f'recorded {lock_entry.get("hash")}, recomputed {recomputed}'
-            )
-
-    for difference in differences:
-        print(difference, file=sys.stderr)
-    return 1 if differences else 0
-
-
 def check_mode() -> int:
     root = repo_root()
     try:
-        manifest = selection.load_manifest(
+        manifest = selection_manifest.load_manifest(
             root / '.agents' / selection.MANIFEST_NAME
         )
         check_version(manifest)
@@ -291,9 +178,14 @@ def check_mode() -> int:
             )
         return 1
     try:
-        result = _check_against_lock(manifest, resolution, plan, lock_path)
+        differences = harness_sync_check.lock_differences(
+            manifest, resolution, plan, lock_path
+        )
     except selection.SelectionError as exc:
         return _error(str(exc))
+    for difference in differences:
+        print(difference, file=sys.stderr)
+    result = 1 if differences else 0
     try:
         client_links.check(root)
     except client_links.ClientLinkError as exc:
@@ -349,7 +241,7 @@ def _rewrite_manifest_version(root: Path, version: str) -> None:
 def update_mode(no_sync: bool) -> int:
     root = repo_root()
     try:
-        manifest = selection.load_manifest(
+        manifest = selection_manifest.load_manifest(
             root / '.agents' / selection.MANIFEST_NAME
         )
         installed = installed_version()
@@ -361,13 +253,13 @@ def update_mode(no_sync: bool) -> int:
 
     lock_path = root / '.agents' / selection.LOCK_NAME
     if lock_path.is_file():
-        old = selection.read_lock(lock_path, catalog)
+        old = selection_lock.read_lock(lock_path, catalog)
     else:
         old = {'components': []}
     for line in _update_diff(old, resolution):
         _print(line)
 
-    lock_bytes = selection.build_lock(resolution, installed, plan)
+    lock_bytes = selection_lock.build_lock(resolution, installed, plan)
     try:
         projection.publish(resolution, plan, lock_bytes)
     except projection.ProjectionError as exc:
@@ -385,7 +277,7 @@ def update_mode(no_sync: bool) -> int:
 def list_mode() -> int:
     root = repo_root()
     try:
-        manifest = selection.load_manifest(
+        manifest = selection_manifest.load_manifest(
             root / '.agents' / selection.MANIFEST_NAME
         )
         check_version(manifest)

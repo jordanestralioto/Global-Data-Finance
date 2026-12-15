@@ -135,9 +135,11 @@ configura outro encoding, para preservar caminhos com acentos.
 - `--scope local`: exige apenas conteúdo não vazio e aceita links relativos e
   marcadores da mesma forma, sem exigir os headings herdados do root.
 
-Comentários HTML não contam como seções raiz nem como conteúdo dessas seções.
-Marcadores de autoria nos comentários continuam sendo verificados. Destinos de
-links malformados geram erros no relatório estrutural, sem interromper sua emissão.
+Comentários HTML não contam como seções raiz nem como conteúdo dessas seções;
+um bloco cercado de código com texto conta, então uma seção pode conter só um
+comando. Marcadores de autoria nos comentários continuam sendo verificados.
+Destinos de links malformados geram erros no relatório estrutural, sem
+interromper sua emissão.
 
 O JSON `agents-md-policy.v3` identifica o escopo e a checagem como
 `structural`. Uma saída aprovada não comprova comandos, arquitetura, owners ou
@@ -146,8 +148,12 @@ separadamente; não exija status de aprovação formal.
 
 `TODO`, `TBD`, `FIXME` e `YYYY-MM-DD` em código inline são literais permitidos,
 como uma regra sobre comentários `TODO` ou um formato de data. No texto comum,
-continuam sinalizando possível autoria incompleta. Marcadores explícitos como
-`[PROJECT_NAME]`, `{{TEST_COMMAND}}`, `<replace this>` e `AGENTS_AUTHOR` continuam
+continuam sinalizando possível autoria incompleta; `TODO` só conta em
+maiúsculas, porque "todo" é palavra comum em português e espanhol. Tags como
+`<owner>`, `<date>`, `<project>` e `<todo>` também só são rejeitadas no texto
+comum: em código inline são sintaxe de comando, como
+`gh repo clone <owner>/<repo>`. Marcadores explícitos como `[PROJECT_NAME]`,
+`{{TEST_COMMAND}}`, `<replace this>`, `<fill in>` e `AGENTS_AUTHOR` continuam
 sendo rejeitados mesmo dentro de código inline. Exemplos em blocos cercados de
 código não são inspecionados por esses checks.
 

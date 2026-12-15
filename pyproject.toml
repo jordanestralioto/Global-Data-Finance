@@ -129,8 +129,9 @@ line-length = 79
 
 [tool.ruff.lint]
 # Curated base rule set for a distribution-shaped library. The explicit
-# ruff-policy gate adds the opt-in docstring and security profiles so each
-# profile has a visible, reviewable scope.
+# ruff-policy gate adds the opt-in docstring and security profiles, plus a
+# src-only TID253 check that keeps PyArrow imports lazy, so each profile has
+# a visible, reviewable scope.
 select = [
   "E",
   "W",

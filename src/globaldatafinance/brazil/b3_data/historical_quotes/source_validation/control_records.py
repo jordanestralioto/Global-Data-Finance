@@ -5,6 +5,10 @@ from __future__ import annotations
 from datetime import date
 
 from .....macro_exceptions import ExtractionError
+from ..cotahist_parser.field_conversion import (
+    is_ascii_digits,
+    parse_yyyymmdd_date,
+)
 from ..integrity import B3RecordContext
 from ..layout import B3_QUOTATION_WIDTH
 
@@ -53,7 +57,7 @@ def validate_trailer(
             'Trailer reserved bytes must be spaces',
         )
     raw_count = record[31:42].decode('latin-1')
-    if not ascii_digits(raw_count):
+    if not is_ascii_digits(raw_count):
         raise line_error(
             context,
             'declared_records',
@@ -96,15 +100,8 @@ def _validate_control_identity(
 def parse_control_date(raw_value: bytes, context: B3RecordContext) -> date:
     """Parse the eight ASCII generation-date digits from a control record."""
     value = raw_value.decode('latin-1')
-    if len(value) != 8 or not ascii_digits(value):
-        raise line_error(
-            context,
-            'generation_date',
-            value,
-            'Generation date must contain eight ASCII digits',
-        )
     try:
-        return date(int(value[:4]), int(value[4:6]), int(value[6:]))
+        parsed = parse_yyyymmdd_date(value)
     except ValueError as error:
         raise line_error(
             context,
@@ -112,6 +109,14 @@ def parse_control_date(raw_value: bytes, context: B3RecordContext) -> date:
             value,
             error,
         ) from error
+    if parsed is None:
+        raise line_error(
+            context,
+            'generation_date',
+            value,
+            'Generation date must contain eight ASCII digits',
+        )
+    return parsed
 
 
 def trailer_convention(declared: int, quotations: int) -> str | None:
@@ -131,8 +136,3 @@ def line_error(
 ) -> ExtractionError:
     """Create a bounded field-level source diagnostic."""
     return context.with_field(field_name, raw_value).extraction_error(cause)
-
-
-def ascii_digits(value: str) -> bool:
-    """Return whether a string contains only ASCII digits."""
-    return value.isascii() and value.isdecimal()

@@ -10,7 +10,13 @@ from .durability import sync_directory, sync_file
 from .ownership import artifact_identity, artifact_sha256, directory_identity
 from .paths import require_strict_descendant, validate_artifact_destination
 from .rollback import restore_artifact
-from .types import JOURNAL_NAME, ArtifactIntent, PublicationManifest
+from .types import (
+    BACKUP_DIR_NAME,
+    JOURNAL_NAME,
+    ArtifactIntent,
+    PublicationManifest,
+    PublicationPhase,
+)
 
 if TYPE_CHECKING:
     from .publisher import TransactionalPublisher
@@ -46,7 +52,7 @@ class TransactionalPublication:
             or relative.is_absolute()
             or '..' in relative.parts
             or relative == Path()
-            or relative.parts[0] in {JOURNAL_NAME, 'backups'}
+            or relative.parts[0] in {JOURNAL_NAME, BACKUP_DIR_NAME}
         ):
             raise ExtractionError(
                 str(self._publisher.destination_dir),
@@ -66,7 +72,7 @@ class TransactionalPublication:
         schema_fingerprint: str,
     ) -> None:
         """Register one already-written and source-validated staged output."""
-        if self.manifest.phase != 'OPEN':
+        if self.manifest.phase != PublicationPhase.OPEN:
             raise ExtractionError(
                 str(self._publisher.destination_dir),
                 'Artifacts can only be added while publication is OPEN',
@@ -124,12 +130,12 @@ class TransactionalPublication:
             sync_file(self._publisher.operations, item.staged_path)
             item.publication_identity = artifact_identity(item.staged_path)
             item.publication_sha256 = artifact_sha256(item.staged_path)
-        self.manifest.phase = 'VALIDATED'
+        self.manifest.phase = PublicationPhase.VALIDATED
         self._publisher._write_manifest(self.manifest, self.manifest_path)
 
     def commit(self) -> None:
         """Publish all validated artifacts or restore all previous outputs."""
-        if self.manifest.phase != 'VALIDATED':
+        if self.manifest.phase != PublicationPhase.VALIDATED:
             raise ExtractionError(
                 str(self._publisher.destination_dir),
                 'Publication must be VALIDATED before commit',
@@ -138,12 +144,12 @@ class TransactionalPublication:
         try:
             self._validate_destinations()
             self._prepare_backups()
-            self.manifest.phase = 'BACKUPS_READY'
+            self.manifest.phase = PublicationPhase.BACKUPS_READY
             self._publisher._write_manifest(self.manifest, self.manifest_path)
-            self.manifest.phase = 'PUBLISHING'
+            self.manifest.phase = PublicationPhase.PUBLISHING
             self._publisher._write_manifest(self.manifest, self.manifest_path)
             self._publish_artifacts()
-            self.manifest.phase = 'COMMITTED'
+            self.manifest.phase = PublicationPhase.COMMITTED
             self._publisher._write_manifest(self.manifest, self.manifest_path)
             committed_durable = True
             self._cleanup_committed()
@@ -161,14 +167,17 @@ class TransactionalPublication:
         """Discard only unpublished transaction state after source failure."""
         if self._finished:
             return
-        if self.manifest.phase in {'COMMITTED', 'CLEANUP_PENDING'}:
+        if self.manifest.phase in {
+            PublicationPhase.COMMITTED,
+            PublicationPhase.CLEANUP_PENDING,
+        }:
             self._cleanup_committed()
             self._finished = True
             return
         if self.manifest.phase in {
-            'BACKUPS_READY',
-            'PUBLISHING',
-            'ROLLING_BACK',
+            PublicationPhase.BACKUPS_READY,
+            PublicationPhase.PUBLISHING,
+            PublicationPhase.ROLLING_BACK,
         }:
             self._rollback_after_failure(
                 ExtractionError(
@@ -177,7 +186,7 @@ class TransactionalPublication:
                 )
             )
             return
-        self.manifest.phase = 'ROLLED_BACK'
+        self.manifest.phase = PublicationPhase.ROLLED_BACK
         self._publisher._write_manifest(self.manifest, self.manifest_path)
         self._cleanup_rolled_back()
         self._finished = True
@@ -190,7 +199,7 @@ class TransactionalPublication:
             )
 
     def _prepare_backups(self) -> None:
-        backup_dir = self.staging_dir / 'backups'
+        backup_dir = self.staging_dir / BACKUP_DIR_NAME
         existing = [
             item
             for item in self._ordered_artifacts()
@@ -242,7 +251,7 @@ class TransactionalPublication:
             self._publisher._write_manifest(self.manifest, self.manifest_path)
 
     def _rollback_after_failure(self, original_error: Exception) -> None:
-        self.manifest.phase = 'ROLLING_BACK'
+        self.manifest.phase = PublicationPhase.ROLLING_BACK
         self._publisher._write_manifest(self.manifest, self.manifest_path)
         errors = self._restore_published_artifacts()
         if errors:
@@ -253,7 +262,7 @@ class TransactionalPublication:
                 f'{self.manifest_path}: {type(original_error).__name__}: '
                 f'{original_error}; rollback failures: {detail}',
             ) from original_error
-        self.manifest.phase = 'ROLLED_BACK'
+        self.manifest.phase = PublicationPhase.ROLLED_BACK
         self._publisher._write_manifest(self.manifest, self.manifest_path)
         try:
             self._cleanup_rolled_back()
@@ -292,7 +301,7 @@ class TransactionalPublication:
         return errors
 
     def _cleanup_committed(self) -> None:
-        self.manifest.phase = 'CLEANUP_PENDING'
+        self.manifest.phase = PublicationPhase.CLEANUP_PENDING
         self._publisher._write_manifest(self.manifest, self.manifest_path)
         self._cleanup_derived_state()
 

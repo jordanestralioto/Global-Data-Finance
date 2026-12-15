@@ -14,6 +14,7 @@ from ..cotahist_parser.columnar import (
     canonical_quote_columns,
 )
 from ..integrity import COTAHIST_RECORD_WIDTH, B3RawLine
+from ..layout import B3_TRADING_DATE_SLICE
 from ..row_digest import B3OrderedRowDigest
 from ..zip_reader import _OpenedCotahistSource
 from .control_records import (
@@ -260,7 +261,7 @@ def _scan_quote(
     if parsed is not None:
         scanned.rows_digest.update(parsed)
     scanned.quote_count += 1
-    trading_date = raw_line.content[2:10].decode('ascii')
+    trading_date = raw_line.content[B3_TRADING_DATE_SLICE].decode('ascii')
     _extend_date_range(scanned, trading_date, trading_date)
 
 

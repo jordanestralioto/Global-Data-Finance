@@ -40,6 +40,17 @@ _KNOWN_LOGGING_ENV_NAMES = frozenset(
     }
 )
 
+_LIBRARY_LOGGER_NAME = 'globaldatafinance'
+_MANAGED_HANDLER_ATTR = '_gdf_managed'
+_logging_lock = threading.Lock()
+_package_logger = logging.getLogger(_LIBRARY_LOGGER_NAME)
+if not any(
+    isinstance(handler, logging.NullHandler)
+    for handler in _package_logger.handlers
+):
+    _package_logger.addHandler(logging.NullHandler())
+_package_logger.propagate = False
+
 
 class LoggingSettings(BaseSettings):
     """Global logging configuration with environment variable support."""
@@ -103,18 +114,6 @@ class LoggingSettings(BaseSettings):
         if isinstance(v, Path):
             return str(v)
         return v
-
-
-_LIBRARY_LOGGER_NAME = 'globaldatafinance'
-_MANAGED_HANDLER_ATTR = '_gdf_managed'
-_logging_lock = threading.Lock()
-_package_logger = logging.getLogger(_LIBRARY_LOGGER_NAME)
-if not any(
-    isinstance(handler, logging.NullHandler)
-    for handler in _package_logger.handlers
-):
-    _package_logger.addHandler(logging.NullHandler())
-_package_logger.propagate = False
 
 
 class ContextFilter(logging.Filter):

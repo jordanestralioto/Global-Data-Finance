@@ -234,6 +234,22 @@ def test_profile_commands_have_exact_scopes_and_exceptions(checker) -> None:
     assert security[1][-1] == 'tests'
 
 
+def test_base_profile_bans_module_level_pyarrow_in_src(checker) -> None:
+    """Product code defers PyArrow except the lazily loaded CSV modules."""
+    lazy_arrow = checker.build_profile_commands('base')[1]
+    boundary = 'src/globaldatafinance/brazil/cvm/ingestion/csv_pipeline'
+
+    assert lazy_arrow[lazy_arrow.index('--select') + 1] == 'TID253'
+    assert lazy_arrow[lazy_arrow.index('--config') + 1] == (
+        'lint.flake8-tidy-imports.banned-module-level-imports = ["pyarrow"]'
+    )
+    assert lazy_arrow[lazy_arrow.index('--extend-exclude') + 1] == (
+        f'{boundary}/inference.py,{boundary}/writer.py'
+    )
+    assert lazy_arrow[-1] == 'src'
+    assert lazy_arrow in checker.build_profile_commands('all')
+
+
 def test_all_profile_runs_all_three_profiles(
     checker, monkeypatch, tmp_path: Path
 ) -> None:

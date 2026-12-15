@@ -8,6 +8,7 @@ from pathlib import Path
 from typing import Any, Literal
 
 from .models import ValidatedCotahistSource
+from .parquet_writer.schema import B3_SCHEMA_VERSION
 from .parquet_writer.verification import (
     B3ParquetReadback,
 )
@@ -111,7 +112,7 @@ def build_integrity_report(
     )
     return {
         'status': status,
-        'schema_version': 2,
+        'schema_version': B3_SCHEMA_VERSION,
         'verification_method': method,
         'requested_years': list(requested_years),
         'selected_years': [source.year for source in selected_sources],

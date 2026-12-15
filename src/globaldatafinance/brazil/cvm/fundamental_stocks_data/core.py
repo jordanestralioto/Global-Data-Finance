@@ -20,39 +20,6 @@ DOCUMENT_START_YEARS: dict[str, int] = {
     'VLMO': 2018,
 }
 
-
-class AvailableYearsInfoCVM(NamedTuple):
-    """Type-safe container for CVM document year ranges.
-
-    Provides attribute access for year information instead of
-    ``dict[str, int]`` with magic string keys.
-
-    Example:
-        >>> years = AvailableYearsInfoCVM(
-        ...     general_min_year=2010,
-        ...     itr_min_year=2011,
-        ...     cgvn_vlmo_min_year=2018,
-        ...     current_year=2026,
-        ... )
-        >>> years.general_min_year
-        2010
-        >>> years.current_year
-        2026
-        >>> years._asdict()  # escape hatch for dict consumers
-        {'general_min_year': 2010, ...}
-    """
-
-    general_min_year: int
-    itr_min_year: int
-    cgvn_vlmo_min_year: int
-    current_year: int
-
-    @property
-    def ipe_min_year(self) -> int:
-        """Return the official IPE minimum without changing tuple fields."""
-        return DOCUMENT_START_YEARS['IPE']
-
-
 _DICT_AVAILABLE_DOCS: dict[str, str] = {
     'CGVN': (
         '(Governance Code Report) a periodic document that records '
@@ -104,6 +71,38 @@ _DICT_AVAILABLE_DOCS: dict[str, str] = {
         'Portal.'
     ),
 }
+
+
+class AvailableYearsInfoCVM(NamedTuple):
+    """Type-safe container for CVM document year ranges.
+
+    Provides attribute access for year information instead of
+    ``dict[str, int]`` with magic string keys.
+
+    Example:
+        >>> years = AvailableYearsInfoCVM(
+        ...     general_min_year=2010,
+        ...     itr_min_year=2011,
+        ...     cgvn_vlmo_min_year=2018,
+        ...     current_year=2026,
+        ... )
+        >>> years.general_min_year
+        2010
+        >>> years.current_year
+        2026
+        >>> years._asdict()  # escape hatch for dict consumers
+        {'general_min_year': 2010, ...}
+    """
+
+    general_min_year: int
+    itr_min_year: int
+    cgvn_vlmo_min_year: int
+    current_year: int
+
+    @property
+    def ipe_min_year(self) -> int:
+        """Return the official IPE minimum without changing tuple fields."""
+        return DOCUMENT_START_YEARS['IPE']
 
 
 def get_available_docs() -> dict[str, str]:

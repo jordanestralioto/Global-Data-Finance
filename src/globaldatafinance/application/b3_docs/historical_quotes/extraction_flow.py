@@ -27,6 +27,9 @@ from ....brazil.b3_data.historical_quotes.integrity_report import (
 from ....brazil.b3_data.historical_quotes.models import (
     CotahistCatalogResolution,
 )
+from ....brazil.b3_data.historical_quotes.parquet_writer.schema import (
+    B3_SCHEMA_VERSION,
+)
 from ....brazil.b3_data.historical_quotes.processing import (
     ProcessingModeEnumB3,
 )
@@ -154,7 +157,7 @@ class ExtractionFlowB3:
             'total_records': 0,
             'errors': {filename: f'{error_type}: {error}'},
             'output_file': '',
-            'schema_version': 2,
+            'schema_version': B3_SCHEMA_VERSION,
             'integrity': cast(
                 B3IntegrityReport,
                 build_integrity_report(

@@ -22,13 +22,15 @@ from gate_integrity import (
     evidence_digest,
     state_fingerprint,
 )
-from runtime_support import (
+from review_contract import (
     CURRENT_SCHEMA_VERSION,
-    REPO_ROOT,
     ArtifactError,
     build_empty_gate_report,
-    load_or_migrate_artifact,
     now_iso,
+)
+from runtime_support import (
+    REPO_ROOT,
+    load_or_migrate_artifact,
     resolve_session_dir,
     save_artifact,
     validate_artifact,

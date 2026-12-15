@@ -9,6 +9,7 @@ import pyarrow as pa
 
 from ..content_defects import CvmContentError
 from ..content_fingerprint import CONTRACT_VERSION, RecordDigest
+from ..parquet_metadata import CONTENT_SHA256_KEY, CONTRACT_KEY
 from .models import CsvAnalysis, EncodingPlan
 from .records import read_record_blocks
 from .source import ReopenableCsvSource, binary_source
@@ -53,8 +54,8 @@ def build_schema(analysis: CsvAnalysis) -> pa.Schema:
     return pa.schema(
         [pa.field(name, pa.string()) for name in analysis.header],
         metadata={
-            b'cvm.contract': CONTRACT_VERSION,
-            b'cvm.content-sha256': analysis.content_sha256.encode('ascii'),
+            CONTRACT_KEY: CONTRACT_VERSION,
+            CONTENT_SHA256_KEY: analysis.content_sha256.encode('ascii'),
         },
     )
 

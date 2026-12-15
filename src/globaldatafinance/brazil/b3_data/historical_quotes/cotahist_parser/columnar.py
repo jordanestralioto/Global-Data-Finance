@@ -15,8 +15,17 @@ from typing import TYPE_CHECKING, Any
 
 from .....macro_infra.arrow_values import arrow_binary_array, arrow_scalar
 from ..integrity import COTAHIST_RECORD_WIDTH, B3RawLine
-from ..layout import B3_QUOTATION_LAYOUT, B3FieldDefinition
-from .columnar_fields import RunFields, text_scalar, validated_fields
+from ..layout import (
+    B3_DECIMAL_PRECISION,
+    B3_QUOTATION_LAYOUT,
+    B3FieldDefinition,
+)
+from .columnar_fields import (
+    TEXT_KINDS,
+    RunFields,
+    text_scalar,
+    validated_fields,
+)
 from .parser import CotahistParserB3
 
 if TYPE_CHECKING:
@@ -24,7 +33,6 @@ if TYPE_CHECKING:
 
 QUOTE_RUN_LIMIT = 5_000
 _PRINTABLE_LATIN1 = bytes(range(0x20, 0x7F)) + bytes(range(0xA0, 0x100))
-_TEXT_KINDS = frozenset({'string', 'required_text'})
 _RAW_TEXT_KINDS = frozenset({'market_code', 'numeric_code', 'record_type'})
 
 
@@ -189,9 +197,11 @@ def _typed_array(
     if kind == 'decimal' and definition.scale is not None:
         unscaled = pc.cast(
             pc.cast(fields.raw[definition.name], pa.int64()),
-            pa.decimal128(38, 0),
+            pa.decimal128(B3_DECIMAL_PRECISION, 0),
         )
-        return unscaled.view(pa.decimal128(38, definition.scale))
+        return unscaled.view(
+            pa.decimal128(B3_DECIMAL_PRECISION, definition.scale)
+        )
     if kind == 'integer':
         return pc.cast(fields.raw[definition.name], pa.int64())
     if kind == 'source_year':
@@ -253,9 +263,9 @@ def _shared_array(
     import pyarrow.compute as pc
 
     kind = definition.kind
-    if kind in _TEXT_KINDS and definition.trim:
+    if kind in TEXT_KINDS and definition.trim:
         return pc.utf8_trim(fields.raw[definition.name], characters=' ')
-    if kind in _TEXT_KINDS or kind in _RAW_TEXT_KINDS:
+    if kind in TEXT_KINDS or kind in _RAW_TEXT_KINDS:
         return fields.raw[definition.name]
     if kind == 'original_record':
         return fields.records

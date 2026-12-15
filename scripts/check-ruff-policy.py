@@ -35,6 +35,15 @@ BASE_RULES: Final[tuple[str, ...]] = (
     'TRY400',
     'TRY401',
 )
+LAZY_ARROW_CONFIG: Final[str] = (
+    'lint.flake8-tidy-imports.banned-module-level-imports = ["pyarrow"]'
+)
+# csv_pipeline/pipeline.py imports these modules lazily, so they may import
+# PyArrow at module level without loading it for `import globaldatafinance`.
+ARROW_BOUNDARY_MODULES: Final[tuple[str, ...]] = (
+    'src/globaldatafinance/brazil/cvm/ingestion/csv_pipeline/inference.py',
+    'src/globaldatafinance/brazil/cvm/ingestion/csv_pipeline/writer.py',
+)
 EXPECTED_PER_FILE_IGNORES: Final[dict[str, tuple[str, ...]]] = {
     'scripts/process_runner.py': ('S603',),
 }
@@ -273,24 +282,22 @@ def build_profile_commands(profile: str) -> tuple[tuple[str, ...], ...]:
             f'Unknown Ruff profile {profile!r}; choose from {PROFILE_NAMES}'
         )
 
-    base_command = (
-        'uv',
-        'run',
-        '--locked',
-        '--no-sync',
-        'ruff',
-        'check',
-        '--select',
-        ','.join(BASE_RULES),
-        *RUFF_PATHS,
+    ruff_check = ('uv', 'run', '--locked', '--no-sync', 'ruff', 'check')
+    base_commands = (
+        (*ruff_check, '--select', ','.join(BASE_RULES), *RUFF_PATHS),
+        (
+            *ruff_check,
+            '--select',
+            'TID253',
+            '--config',
+            LAZY_ARROW_CONFIG,
+            '--extend-exclude',
+            ','.join(ARROW_BOUNDARY_MODULES),
+            'src',
+        ),
     )
     docs_command = (
-        'uv',
-        'run',
-        '--locked',
-        '--no-sync',
-        'ruff',
-        'check',
+        *ruff_check,
         '--select',
         'D',
         '--exclude',
@@ -300,40 +307,16 @@ def build_profile_commands(profile: str) -> tuple[tuple[str, ...], ...]:
         'examples',
     )
     security_commands = (
-        (
-            'uv',
-            'run',
-            '--locked',
-            '--no-sync',
-            'ruff',
-            'check',
-            '--select',
-            'S',
-            'src',
-            'scripts',
-            'examples',
-        ),
-        (
-            'uv',
-            'run',
-            '--locked',
-            '--no-sync',
-            'ruff',
-            'check',
-            '--select',
-            'S',
-            '--ignore',
-            'S101',
-            'tests',
-        ),
+        (*ruff_check, '--select', 'S', 'src', 'scripts', 'examples'),
+        (*ruff_check, '--select', 'S', '--ignore', 'S101', 'tests'),
     )
     if profile == 'base':
-        return (base_command,)
+        return base_commands
     if profile == 'docs':
         return (docs_command,)
     if profile == 'security':
         return security_commands
-    return (base_command, docs_command, *security_commands)
+    return (*base_commands, docs_command, *security_commands)
 
 
 def _emit_result(

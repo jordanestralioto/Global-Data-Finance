@@ -72,3 +72,12 @@ class AvailableAssetsServiceB3:
             if asset_class != 'todos'
             for code in cls._AVAILABLE_ASSETS_BY_CLASS[asset_class]
         }
+
+    @classmethod
+    def get_known_tpmerc_codes(cls) -> frozenset[str]:
+        """Return every TPMERC code that some asset class selects."""
+        return frozenset(
+            code
+            for codes in cls._AVAILABLE_ASSETS_BY_CLASS.values()
+            for code in codes
+        )

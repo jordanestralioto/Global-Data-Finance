@@ -11,6 +11,7 @@ import pytest
 from globaldatafinance.macro_exceptions import ExtractionError
 from globaldatafinance.macro_infra.transactional_publication import (
     FileOperations,
+    PublicationPhase,
     TransactionalPublication,
     TransactionalPublisher,
     cleanup,
@@ -132,7 +133,7 @@ def test_private_publishing_journal_recovers_after_discovery_interruption(
     old_discovery = publication.manifest_path.read_bytes()
     publication.mark_validated()
     publication._prepare_backups()
-    publication.manifest.phase = 'PUBLISHING'
+    publication.manifest.phase = PublicationPhase.PUBLISHING
     publication.manifest.artifacts[0].publishing = True
     publisher._write_manifest(publication.manifest, publication.manifest_path)
     publisher.operations.replace(
@@ -221,6 +222,28 @@ def test_private_journal_is_bound_to_original_directory_identity(
     assert path.is_file()
 
 
+@pytest.mark.parametrize('phase', ['COMMITED', 'open', 5, None])
+def test_unknown_journal_phase_cannot_authorize_recovery(
+    tmp_path: Path, phase: object
+) -> None:
+    """An unknown private journal phase refuses recovery before mutation."""
+    _publisher, publication, final = _registered_publication(tmp_path)
+    path = publication.staging_dir / JOURNAL_NAME
+    payload = json.loads(path.read_text())
+    payload['phase'] = phase
+    path.write_text(json.dumps(payload))
+    _mark_process_dead(tmp_path)
+
+    with pytest.raises(
+        ExtractionError, match='Unverifiable transaction recovery identity'
+    ):
+        TransactionalPublisher(tmp_path, owner='test').begin()
+
+    assert final.read_bytes() == b'previous output'
+    assert (publication.staging_dir / final.name).read_bytes() == b'new output'
+    assert path.is_file()
+
+
 @pytest.mark.parametrize('name', [JOURNAL_NAME, 'backups/output.parquet'])
 def test_staging_names_cannot_replace_recovery_authority(
     tmp_path: Path, name: str
@@ -254,7 +277,7 @@ def test_recovery_preserves_caller_output_written_after_interruption(
         final.unlink()
     publication.mark_validated()
     publication._prepare_backups()
-    publication.manifest.phase = 'PUBLISHING'
+    publication.manifest.phase = PublicationPhase.PUBLISHING
     publication.manifest.artifacts[0].publishing = True
     publisher._write_manifest(publication.manifest, publication.manifest_path)
     if replacement_completed:
@@ -296,7 +319,7 @@ def test_recovery_before_rename_preserves_unchanged_original_output(
         final.unlink()
     publication.mark_validated()
     publication._prepare_backups()
-    publication.manifest.phase = 'PUBLISHING'
+    publication.manifest.phase = PublicationPhase.PUBLISHING
     publication.manifest.artifacts[0].publishing = True
     publisher._write_manifest(publication.manifest, publication.manifest_path)
     _mark_process_dead(tmp_path)
@@ -385,7 +408,7 @@ def test_recovery_refuses_backup_bytes_changed_with_preserved_timestamps(
     publisher, publication, final = _registered_publication(tmp_path)
     publication.mark_validated()
     publication._prepare_backups()
-    publication.manifest.phase = 'PUBLISHING'
+    publication.manifest.phase = PublicationPhase.PUBLISHING
     artifact = publication.manifest.artifacts[0]
     artifact.publishing = True
     publisher._write_manifest(publication.manifest, publication.manifest_path)

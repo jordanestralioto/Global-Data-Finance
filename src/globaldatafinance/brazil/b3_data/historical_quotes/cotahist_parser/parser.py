@@ -7,8 +7,9 @@ from dataclasses import dataclass, field
 from typing import cast
 
 from .....macro_exceptions import ExtractionError
+from ..assets import AvailableAssetsServiceB3
 from ..integrity import COTAHIST_RECORD_WIDTH, B3RecordContext
-from ..layout import B3_FIELD_NAMES
+from ..layout import B3_FIELD_NAMES, B3_TRADING_DATE_SLICE
 from .field_conversion import (
     CsvRow,
     canonical_row,
@@ -18,21 +19,7 @@ from .field_conversion import (
 _MARKET_INDEX = B3_FIELD_NAMES.index('tipo_mercado')
 _TRADING_DATE_INDEX = B3_FIELD_NAMES.index('data_pregao')
 
-_KNOWN_TPMERC_CODES = frozenset(
-    {
-        '010',
-        '020',
-        '070',
-        '080',
-        '030',
-        '012',
-        '013',
-        '050',
-        '060',
-        '017',
-        '021',
-    }
-)
+_KNOWN_TPMERC_CODES = AvailableAssetsServiceB3.get_known_tpmerc_codes()
 
 
 @dataclass
@@ -214,7 +201,7 @@ class CotahistParserB3:
                 raise field_error(
                     context,
                     'data_pregao',
-                    normalized[2:10],
+                    normalized[B3_TRADING_DATE_SLICE],
                     f'Trading date year {int(trading_year)} does not match '
                     f'source year {source_year}',
                 )

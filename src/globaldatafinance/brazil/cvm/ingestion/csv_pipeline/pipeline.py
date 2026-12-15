@@ -7,6 +7,12 @@ from pathlib import Path
 
 from .....core.archive_safety import ArchiveSafetyLimits
 from ..content_defects import CvmContentError
+from ..parquet_metadata import (
+    SOURCE_ARCHIVE_KEY,
+    SOURCE_ARCHIVE_SHA256_KEY,
+    SOURCE_ENCODING_KEY,
+    SOURCE_MEMBER_KEY,
+)
 from ..source_inventory import archive_fingerprint
 from .models import CsvAnalysis, CsvPipelineResult, EncodingPlan
 from .source import ReopenableCsvSource, detect_encoding, prepare_utf8_source
@@ -64,10 +70,10 @@ class CvmCsvParquetPipeline:
         schema = schema.with_metadata(
             {
                 **(schema.metadata or {}),
-                b'cvm.source-archive': source.source_path.name.encode('utf-8'),
-                b'cvm.source-archive-sha256': fingerprint.encode('ascii'),
-                b'cvm.source-member': source.member_name.encode('utf-8'),
-                b'cvm.source-encoding': plan.encoding.encode('ascii'),
+                SOURCE_ARCHIVE_KEY: source.source_path.name.encode('utf-8'),
+                SOURCE_ARCHIVE_SHA256_KEY: fingerprint.encode('ascii'),
+                SOURCE_MEMBER_KEY: source.member_name.encode('utf-8'),
+                SOURCE_ENCODING_KEY: plan.encoding.encode('ascii'),
             }
         )
         return write_parquet(

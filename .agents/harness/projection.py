@@ -27,7 +27,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from harness import mirror_paths, mirrors, selection
+from harness import mirror_paths, mirrors, selection, selection_lock
 from harness.paths import HARNESS_ROOT
 from harness.projection_modes import AGENTS_DIR_NAME, BASE_DIRS
 
@@ -96,7 +96,7 @@ def _previous_managed_paths(
     if not lock_path.is_file():
         return ()
     try:
-        payload = selection.read_lock(lock_path, catalog)
+        payload = selection_lock.read_lock(lock_path, catalog)
     except selection.SelectionError as exc:
         overlap = _overlapping_reserved_entries(lock_path)
         if overlap:

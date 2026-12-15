@@ -12,7 +12,8 @@ import sys
 from pathlib import Path
 from typing import Any
 
-from runtime_support import REPO_ROOT, ArtifactError, normalize_repo_path
+from review_contract import ArtifactError
+from runtime_support import REPO_ROOT, normalize_repo_path
 
 CHANGE_NAME = re.compile(r'^[A-Za-z0-9._-]+$')
 HOOK_ID = re.compile(r'^\s*-\s+id:\s*[A-Za-z0-9._-]+\s*$', re.M)

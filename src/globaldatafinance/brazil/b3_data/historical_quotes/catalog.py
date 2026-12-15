@@ -17,6 +17,8 @@ from .models import CotahistCatalogResolution, ValidatedCotahistSource
 from .source_validation import CotahistDocumentValidator
 from .zip_reader import ZipFileReaderB3
 
+type AnnualResult = tuple[ValidatedCotahistSource, str | None]
+
 
 def resolve_cotahist_sources(
     directory: str | Path,
@@ -40,9 +42,6 @@ def resolve_cotahist_sources(
         limits=limits,
         resolve_annual_sources=iter_serial_sources,
     )
-
-
-type AnnualResult = tuple[ValidatedCotahistSource, str | None]
 
 
 @dataclass(frozen=True)

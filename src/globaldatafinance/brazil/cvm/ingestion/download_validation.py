@@ -18,6 +18,7 @@ from ....core.archive_safety import (
 )
 from ....macro_exceptions import CorruptedZipError
 from .content_defects import ArchiveDefectCVM, describe_error
+from .parquet_metadata import SOURCE_ARCHIVE_SHA256_KEY, SOURCE_MEMBER_KEY
 from .parquet_validation import validate_parquet_data
 
 logger = get_logger(__name__)
@@ -259,10 +260,10 @@ def validate_parquet_files(
                 if expected_archive_sha256 is not None:
                     metadata_map = parquet.schema_arrow.metadata or {}
                     if metadata_map.get(
-                        b'cvm.source-archive-sha256'
+                        SOURCE_ARCHIVE_SHA256_KEY
                     ) != expected_archive_sha256.encode(
                         'ascii'
-                    ) or metadata_map.get(b'cvm.source-member') != (
+                    ) or metadata_map.get(SOURCE_MEMBER_KEY) != (
                         expected_members or {}
                     )[parquet_file].encode('utf-8'):
                         raise ValueError(

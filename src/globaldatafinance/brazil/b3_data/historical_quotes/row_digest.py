@@ -17,11 +17,18 @@ if TYPE_CHECKING:
 
 _PREFIX_LIMIT = 512
 DIGEST_SEGMENT_ROWS = 5_000
+
+
+def _frame_prefix(kind: bytes, size: int) -> bytes:
+    """Return a type tag followed by a 64-bit big-endian payload length."""
+    return kind + size.to_bytes(8, 'big')
+
+
 _STRING_PREFIXES = tuple(
-    b'S' + length.to_bytes(8, 'big') for length in range(_PREFIX_LIMIT)
+    _frame_prefix(b'S', length) for length in range(_PREFIX_LIMIT)
 )
 _BINARY_PREFIXES = tuple(
-    b'B' + length.to_bytes(8, 'big') for length in range(_PREFIX_LIMIT)
+    _frame_prefix(b'B', length) for length in range(_PREFIX_LIMIT)
 )
 
 
@@ -66,7 +73,7 @@ class B3OrderedRowDigest:
                 prefix = (
                     prefixes[size]
                     if size < _PREFIX_LIMIT
-                    else kind + size.to_bytes(8, 'big')
+                    else _frame_prefix(kind, size)
                 )
                 frames.extend((prefix, payload))
         self._digest.update(b''.join(frames))
@@ -101,8 +108,7 @@ class B3OrderedRowDigest:
 
 def _update_frame(digest: _HashDigest, kind: bytes, value: bytes) -> None:
     """Hash one typed payload with an unambiguous 64-bit byte length."""
-    digest.update(kind)
-    digest.update(len(value).to_bytes(8, 'big'))
+    digest.update(_frame_prefix(kind, len(value)))
     digest.update(value)
 
 
@@ -192,10 +198,7 @@ def _frame_arrow_column(column: Array) -> Array:
     else:
         tag = b'B' if binary else b'S'
         prefixes = arrow_binary_array(
-            [
-                tag + (size or 0).to_bytes(8, 'big')
-                for size in lengths.to_pylist()
-            ],
+            [_frame_prefix(tag, size or 0) for size in lengths.to_pylist()],
             pa.large_binary(),
         )
     _, empty, null_frame = _frame_scalars()

@@ -6,6 +6,8 @@ import importlib
 import threading
 from typing import Any, Protocol, cast
 
+MEBIBYTE = 1024**2
+
 
 class _MemoryInfo(Protocol):
     """The psutil memory fields used by the benchmark sampler."""
@@ -42,8 +44,6 @@ class _PsutilModule(Protocol):
 
 
 psutil = cast(_PsutilModule, importlib.import_module('psutil'))
-
-MEBIBYTE = 1024**2
 
 
 class RssSampler:

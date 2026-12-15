@@ -100,19 +100,19 @@
     "skills/review-workflow": {
       "hasScripts": true,
       "optionalRequires": [
+        "skills/agents-md-author",
         "skills/api-patterns",
-        "skills/database-design"
+        "skills/architecture",
+        "skills/database-design",
+        "skills/red-team-tactics",
+        "skills/structural-inspector"
       ],
       "requires": [
         "runtime/review",
         "skills/lint-and-validate",
         "skills/vulnerability-scanner",
-        "skills/red-team-tactics",
-        "skills/architecture",
-        "skills/structural-inspector",
         "skills/systematic-debugging",
-        "skills/testing-patterns",
-        "skills/agents-md-author"
+        "skills/testing-patterns"
       ],
       "source": "skills/review-workflow"
     },
@@ -127,7 +127,7 @@
       "source": "skills/skill-governance"
     },
     "skills/structural-inspector": {
-      "hasScripts": true,
+      "hasScripts": false,
       "requires": [],
       "source": "skills/structural-inspector"
     },
@@ -137,14 +137,9 @@
       "source": "skills/systematic-debugging"
     },
     "skills/testing-patterns": {
-      "hasScripts": true,
+      "hasScripts": false,
       "requires": [],
       "source": "skills/testing-patterns"
-    },
-    "skills/ui-ux": {
-      "hasScripts": true,
-      "requires": [],
-      "source": "skills/ui-ux"
     },
     "skills/vulnerability-scanner": {
       "hasScripts": true,
@@ -225,6 +220,13 @@
       "hasScripts": false,
       "requires": [],
       "source": "workflows/pre-commit-fix.prompt.md"
+    },
+    "workflows/setup-quality-gates": {
+      "hasScripts": false,
+      "requires": [
+        "skills/local-quality-gates"
+      ],
+      "source": "workflows/setup-quality-gates.prompt.md"
     }
   }
 }

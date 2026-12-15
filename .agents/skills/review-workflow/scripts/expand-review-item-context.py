@@ -12,9 +12,9 @@ sys.path.append(
     str(Path(__file__).resolve().parents[3] / 'runtime' / 'review')
 )
 
+from review_contract import now_iso
 from runtime_support import (
     load_or_migrate_artifact,
-    now_iso,
     resolve_session_dir,
     save_artifact,
     validate_context_expansion,

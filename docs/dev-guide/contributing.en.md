@@ -25,6 +25,9 @@ git switch -c fix/cotahist-validation develop
   changes require an explicit decision and documented migration.
 - Use English names, code, comments, and commits. Add type annotations, use
   Google docstrings, and keep Ruff's 79-character formatting.
+- In `src/`, import PyArrow inside the functions that use it. Ruff (TID253,
+  `base` profile) blocks module-level imports, except in the boundary modules
+  listed in `scripts/check-ruff-policy.py`.
 - Use `_` for helpers confined to their module. A name shared between modules
   does not thereby become part of the public API. Keep mutable state private
   and expose operations when another module needs access.

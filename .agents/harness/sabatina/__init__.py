@@ -1,12 +1,12 @@
 """Public sabatina validator and command interface."""
 
-from harness.sabatina.cli import (
+from .cli import (
     build_report,
     main,
     parse_args,
     validate,
 )
-from harness.sabatina.closure import (
+from .closure import (
     HANDOFF_SECTIONS,
     check_closure,
     check_drafts,
@@ -15,11 +15,11 @@ from harness.sabatina.closure import (
     check_structure,
     check_understanding,
 )
-from harness.sabatina.decomposition import (
+from .decomposition import (
     check_decomposition,
     decision_units,
 )
-from harness.sabatina.document import (
+from .document import (
     OPEN_STATES,
     PHASE_CLOSED,
     PHASE_PRE,
@@ -39,19 +39,19 @@ from harness.sabatina.document import (
     Unit,
     parse_document,
 )
-from harness.sabatina.evidence import (
+from .evidence import (
     COVERAGE_AXES,
     check_coverage,
     check_facts,
     check_references,
 )
-from harness.sabatina.questions import (
+from .questions import (
     check_graph,
     check_questions,
     check_score,
     computed_score,
 )
-from harness.sabatina.routing import (
+from .routing import (
     HANDOFF_ROUTE_SECTION,
     OPENSPEC_CRITERIA,
     PLAN_CRITERION,

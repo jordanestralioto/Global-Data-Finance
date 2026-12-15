@@ -15,6 +15,8 @@
 The scanner rules below describe an optional strict profile. Select it only
 when the project's policy accepts its bans and Python runtime requirement;
 the portable workflow does not impose these rules on every stack.
+A scanner blocks a listed trap only where its subsection says so; the other
+traps need a native parser-aware rule or review.
 These lexical checks detect selected patterns, not intent, semantic correctness,
 or general resistance to reward hacking. They can miss equivalent constructs
 and report legitimate code. Local hooks require installation and execution;
@@ -31,6 +33,13 @@ Temporary inspection statements can remain in a change:
 - **Rust**: `dbg!(...)`, `println!(...)` in production crates.
 - **Go**: `fmt.Println` in internal services without logger.
 
+`check_diff_sanity.py` blocks `breakpoint()`, `debugger`, `console.log(`,
+`console.debug(`, `console.trace(`, `console.dir(` and `print(` in code files.
+It does not detect `pdb.set_trace()`, `dbg!`, `println!` or `fmt.Println`;
+cover them under `[LINTER]` with a native rule such as the `debug-statements`
+hook or Ruff `T100`, Clippy `dbg_macro` and `print_stdout`, or golangci-lint
+`forbidigo`.
+
 Python prints have no automatic script-directory exemption. For intentional CLI
 output, configure each exact repository-relative path with `--allow-print-file`;
 that exception does not authorize other files or other debug patterns.
@@ -44,6 +53,11 @@ When generating broad scaffolds or completing functions hurriedly, agents may le
 - `pass  # TODO` as sole body of new public functions.
 - `return null; // FIXME`
 
+`check_diff_sanity.py` blocks the first three shapes only when the message or
+comment starts with `TODO`. It does not detect `return null; // FIXME`, Rust
+`todo!()` or Go `panic("TODO")`; enable a native rule such as Clippy `todo`,
+or review them.
+
 ### 1.3 Erosion of Type Safety and Lint Disables
 
 Compiler and linter suppressions can hide unresolved contract issues:
@@ -54,8 +68,30 @@ Compiler and linter suppressions can hide unresolved contract issues:
   reason. A `.md`, `.markdown`, `.rst` or `.txt` file may quote them as
   explanatory documentation, including inside a fenced code block; that
   exception does not apply to any executable or configuration format.
+- File-level and checker-specific Python comments: the Ruff and flake8 file
+  exemptions `# ruff: noqa` and `# flake8: noqa`, `# pyright: ignore`, the
+  `# mypy: ignore-errors` and `# mypy: disable-error-code` module comments,
+  and `# pylint: disable` or `# pylint: skip-file`.
+- `eslint-disable` comments, including the `-line` and `-next-line` forms, and
+  Biome `biome-ignore` comments.
+- golangci-lint `//nolint` directives, with or without a reason.
+- Rust `#[allow(...)]` or `#[expect(...)]` lint attributes and their inner
+  `#![...]` forms.
 - `as any` casting without explanation.
-- `// eslint-disable-next-line` without a stated reason.
+
+`check_diff_sanity.py` rejects the TypeScript, Python, ESLint, Biome, Go and
+Rust markers above outside the documentation formats, even when the line
+states a reason. It does not detect `as any`: the phrase also occurs in
+ordinary prose ("such as any"), and `: any` or `<any>` erode types the same
+way. Enable a parser-aware rule such as `@typescript-eslint/no-explicit-any`
+under `[LINTER]`.
+
+The scanner sees only comments. A linter loosened through its configuration,
+with a raised threshold, a deselected rule, a per-file ignore or an excluded
+path, changes no scanned line; the lint policy snapshot under `[LINTER]`
+([gate-catalog.md](gate-catalog.md#lint-policy-snapshot)) catches it. Where
+the linter allows it, also make inline suppressions inert with
+`ruff check --ignore-noqa` or `eslint --no-inline-config`.
 
 ### 1.4 Test Integrity Violations
 
@@ -64,6 +100,16 @@ When a test fails following an implementation change, agents sometimes weaken or
 - Inserting `.only` (e.g. `it.only(`, `describe.only(`) to run only one test and bypass failures elsewhere.
 - Adding `@pytest.mark.skip`, `@pytest.mark.xfail`, `it.skip()`, `xit()`.
 - Removing assertions (`assert`, `expect(...)`) or replacing specific assertions with tautologies (`expect(true).toBe(true)`).
+
+`check_test_integrity.py` matches these pytest and JavaScript/TypeScript
+markers and counts Python and JavaScript/TypeScript assertion forms. It
+classifies test files by pytest, Jest and Vitest names or by `tests/`, `test/`
+and `__tests__/` paths, so it misses Go `*_test.go` files outside those paths
+and Rust unit tests in `src/`. It neither detects Go `t.Skip` or Rust
+`#[ignore]` nor counts Go or Rust assertions such as `t.Fatalf` or
+`assert_eq!`; use native test lint or review for those stacks. Its JavaScript
+`expect(` pattern also matches Rust `.expect(` calls, so removing one from a
+Rust test under `tests/` can report assertion loss.
 
 The assertion-reduction justification must exist in the staged file, including
 when it is outside the changed hunk. Working-tree-only reasons do not authorize
@@ -146,8 +192,10 @@ check, or assertion that only repeats the mock setup.
 `check_test_integrity.py` detects focused tests, unjustified skips, deleted
 tests, and net assertion loss. It cannot prove test meaning across every test
 framework. Keep assertion design under `[TEST_INTEGRITY]` and use the
-`testing-patterns` skill for non-tautological behavior checks; do not claim
-that `[LINTER]` or a generic regex can detect every hollow test.
+`testing-patterns` skill for non-tautological behavior checks when it is
+installed; without it, review each assertion against the definition above and
+report what was left unreviewed. In either case, do not claim that `[LINTER]`
+or a generic regex can detect every hollow test.
 
 ### 1.11 Dead Code and Obsolete Compatibility Paths
 
@@ -169,7 +217,8 @@ linter or analyzer against changed or affected code instead:
    - If a third-party type boundary needs explanation, describe it in the
      surrounding documentation or fix the contract at the source; do not add a
      type-check suppression to executable code.
-   - `# noqa`, `# noqa: <rule>`, type-ignore markers, and TypeScript suppression
-     markers are violations in executable/configuration formats regardless of
-     the reason attached. Documentation may quote them only as non-executable
-     examples.
+   - `# noqa`, `# noqa: <rule>`, file-level exemptions, type-ignore markers,
+     checker-specific comments, TypeScript, ESLint and Biome suppression
+     comments, Go `//nolint` directives and Rust lint attributes are
+     violations in executable/configuration formats regardless of the reason
+     attached. Documentation may quote them only as non-executable examples.

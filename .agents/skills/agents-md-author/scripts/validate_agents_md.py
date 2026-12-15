@@ -13,16 +13,26 @@ from urllib.parse import unquote, urlsplit
 
 SCHEMA_VERSION = 'agents-md-policy.v3'
 VALIDATION_KIND = 'structural'
+# Rejected in prose, allowed as inline code literals. `TODO` matches only in
+# capitals because "todo" is an ordinary Portuguese and Spanish word; the tags
+# are command syntax inside inline code, as in `gh repo clone <owner>/<repo>`.
 PROSE_PLACEHOLDER_PATTERNS = (
-    r'\b(?:TODO|TBD|FIXME)\b',
-    r'\bYYYY-MM-DD\b',
+    re.compile(r'\bTODO\b'),
+    re.compile(r'\b(?:TBD|FIXME)\b', re.IGNORECASE),
+    re.compile(r'\bYYYY-MM-DD\b', re.IGNORECASE),
+    re.compile(r'<(?:project|todo|owner|date)\b[^>]*>', re.IGNORECASE),
 )
+# Explicit scaffold markers, rejected even inside inline code.
 AUTHORSHIP_PLACEHOLDER_PATTERNS = (
-    r'\[PROJECT_NAME\]',
-    r'\{\{\s*[^}]+\s*\}\}',
-    r'<(?:fill|replace|preencher|project(?: name)?|todo|owner|date)[^>]*>',
-    r'AGENTS_AUTHOR',
+    re.compile(r'\[PROJECT_NAME\]', re.IGNORECASE),
+    re.compile(r'\{\{\s*[^}]+\s*\}\}'),
+    re.compile(r'<(?:fill|replace|preencher)\b[^>]*>', re.IGNORECASE),
+    re.compile(r'AGENTS_AUTHOR', re.IGNORECASE),
 )
+FENCE_RE = re.compile(r'^(`{3,}|~{3,})')
+# Stands in for a fenced block that holds text when sections are checked for
+# content; it never reaches the marker or link checks.
+FENCED_CODE_LINE = '[fenced code]'
 INLINE_LINK_RE = re.compile(
     r'!?\[[^\]\n]*\]\(\s*(<[^>\n]+>|(?:\\.|[^\s)]+))'
     r'(?:\s+(?:"[^"]*"|\'[^\']*\'|\([^)]*\)))?\s*\)'
@@ -43,26 +53,31 @@ def _has_content(text: str) -> bool:
     )
 
 
-def _visible_lines(text: str) -> list[str]:
-    """Return lines outside fenced code blocks in one linear scan."""
+def _visible_lines(text: str, *, code_line: str | None = None) -> list[str]:
+    """Return lines outside fenced code blocks in one linear scan.
+
+    With ``code_line``, each fenced block that holds text contributes that
+    line once, so a section whose only content is a code example is not empty.
+    """
     result: list[str] = []
     fence_character: str | None = None
     fence_length = 0
+    block_has_text = False
 
     for line in text.splitlines():
-        stripped = line.lstrip()
-        match = re.match(r'^(`{3,}|~{3,})', stripped)
-        if match:
-            marker = match.group(1)
-            if fence_character is None:
-                fence_character = marker[0]
-                fence_length = len(marker)
-            elif marker[0] == fence_character and len(marker) >= fence_length:
-                fence_character = None
-                fence_length = 0
-            continue
+        match = FENCE_RE.match(line.lstrip())
+        marker = match.group(1) if match else ''
         if fence_character is None:
-            result.append(line)
+            if marker:
+                fence_character, fence_length = marker[0], len(marker)
+                block_has_text = False
+            else:
+                result.append(line)
+        elif marker[:1] == fence_character and len(marker) >= fence_length:
+            fence_character, fence_length = None, 0
+        elif code_line is not None and not block_has_text and line.strip():
+            result.append(code_line)
+            block_has_text = True
 
     return result
 
@@ -121,13 +136,13 @@ def _check_placeholders(text: str) -> list[str]:
     """Allow inline literals while retaining explicit scaffold markers."""
     prose = INLINE_CODE_RE.sub('', text)
     return [
-        f'unresolved authorship marker found: {pattern}'
+        f'unresolved authorship marker found: {pattern.pattern}'
         for source, patterns in (
             (prose, PROSE_PLACEHOLDER_PATTERNS),
             (text, AUTHORSHIP_PLACEHOLDER_PATTERNS),
         )
         for pattern in patterns
-        if re.search(pattern, source, flags=re.IGNORECASE)
+        if pattern.search(source)
     ]
 
 
@@ -177,17 +192,17 @@ def validate(
 ) -> list[str]:
     """Return structural violations for a root or local guidance file."""
     lines = _visible_lines(text)
-    visible_text = '\n'.join(lines)
+    content_lines = _visible_lines(text, code_line=FENCED_CODE_LINE)
     errors: list[str] = []
 
     if scope not in {'root', 'local'}:
         errors.append(f'unsupported validation scope: {scope}')
-    elif not _has_content(text):
+    elif not _has_content('\n'.join(content_lines)):
         errors.append('document must not be empty')
     elif scope == 'root':
-        errors.extend(_check_root_sections(lines))
+        errors.extend(_check_root_sections(content_lines))
 
-    errors.extend(_check_placeholders(visible_text))
+    errors.extend(_check_placeholders('\n'.join(lines)))
     errors.extend(_check_relative_links(lines, base_dir or Path.cwd()))
     return errors
 

@@ -14,14 +14,16 @@ sys.path.append(
 )
 
 from gate_integrity import recorded_evidence_issue
-from review_scope import scope_gaps
-from runtime_support import (
+from review_contract import (
     CURRENT_SCHEMA_VERSION,
     NON_TERMINAL_SECURITY_STATUSES,
     assert_transition,
+    now_iso,
+)
+from review_scope import scope_gaps
+from runtime_support import (
     list_findings,
     load_or_migrate_artifact,
-    now_iso,
     resolve_session_dir,
     save_artifact,
     update_session_statistics,

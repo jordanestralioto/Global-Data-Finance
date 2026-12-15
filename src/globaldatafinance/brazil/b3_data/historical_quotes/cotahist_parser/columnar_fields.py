@@ -18,7 +18,7 @@ if TYPE_CHECKING:
 _DIGIT_KINDS = frozenset(
     {'date', 'market_code', 'numeric_code', 'decimal', 'integer'}
 )
-_TEXT_KINDS = frozenset({'string', 'required_text'})
+TEXT_KINDS = frozenset({'string', 'required_text'})
 _SOURCE_FIELDS = tuple(
     definition
     for definition in B3_QUOTATION_LAYOUT
@@ -86,7 +86,7 @@ def _extract_raw_fields(
         sliced = pc.binary_slice(records, definition.start, definition.stop)
         if (
             has_non_ascii
-            and definition.kind in _TEXT_KINDS
+            and definition.kind in TEXT_KINDS
             and definition.start is not None
             and definition.stop is not None
         ):

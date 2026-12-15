@@ -5,6 +5,7 @@ from __future__ import annotations
 from typing import Any
 
 from .content_fingerprint import RecordDigest
+from .parquet_metadata import CONTENT_SHA256_KEY
 
 _VALIDATION_BATCH_SIZE = 8_192
 
@@ -18,7 +19,7 @@ def validate_parquet_data(
     """Read every page and verify count and any exact-text fingerprint."""
     metadata = parquet.schema_arrow.metadata or {}
     if expected_content_sha256 is None:
-        stored_digest = metadata.get(b'cvm.content-sha256')
+        stored_digest = metadata.get(CONTENT_SHA256_KEY)
         if stored_digest is not None:
             expected_content_sha256 = stored_digest.decode('ascii')
     digest = (

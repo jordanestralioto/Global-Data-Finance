@@ -12,6 +12,7 @@ Este pacote oferece processamento de arquivos CVM compatíveis com
 | `csv_pipeline/`                                                | Encoding, registros CSV, schema textual e escrita em lotes       |
 | `source_inventory.py`                                          | Identidade da origem e inventário exato de saídas                |
 | `content_fingerprint.py`, `parquet_validation.py`              | Comparação dos registros de origem com os dados persistidos      |
+| `parquet_metadata.py`                                          | Chaves `cvm.*` que ligam cada Parquet à origem e ao conteúdo     |
 | `destination_io.py`, `write_ownership.py`, `transaction_io.py` | Diretórios abertos, escritor exclusivo e operações transacionais |
 | `transaction.py`                                               | Coordenação da publicação recuperável global                     |
 | `models.py`                                                    | Resultado de uma operação de download CVM                        |

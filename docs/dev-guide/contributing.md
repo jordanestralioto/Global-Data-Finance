@@ -25,6 +25,9 @@ git switch -c fix/cotahist-validation develop
   incompatíveis exigem uma decisão explícita e migração documentada.
 - Use nomes, código, comentários e commits em inglês. Anote tipos, use
   docstrings Google e mantenha o formato Ruff de 79 caracteres.
+- Em `src/`, importe PyArrow dentro das funções que o usam. O Ruff (TID253,
+  perfil `base`) bloqueia import no nível do módulo, exceto nos módulos de
+  fronteira listados em `scripts/check-ruff-policy.py`.
 - Use `_` para helpers restritos ao módulo. Um nome compartilhado entre
   módulos não se torna, por isso, parte da API pública. Mantenha estado mutável
   privado e exponha operações quando outro módulo precisar acessá-lo.

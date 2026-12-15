@@ -23,13 +23,15 @@ from .paths import (
     require_strict_descendant,
 )
 from .types import (
+    BACKUP_DIR_NAME,
     JOURNAL_NAME,
     LOCK_NAME,
     MANIFEST_PREFIX,
-    PHASES,
+    MANIFEST_VERSION,
     ArtifactIntent,
     FileOperations,
     PublicationManifest,
+    PublicationPhase,
 )
 
 
@@ -49,7 +51,7 @@ class ManifestStore:
 
     def write(self, manifest: PublicationManifest, path: Path) -> None:
         """Atomically serialize one allowed manifest state."""
-        if manifest.phase not in PHASES:
+        if manifest.phase not in PublicationPhase:
             raise ExtractionError(
                 self.source_path,
                 f'Unsupported transaction manifest state: {manifest.phase}',
@@ -74,7 +76,7 @@ class ManifestStore:
         discovered = self._from_payload(
             {
                 **payload,
-                'phase': 'OPEN',
+                'phase': PublicationPhase.OPEN,
                 'artifacts': [],
                 'source_descriptors': [],
             }
@@ -125,7 +127,7 @@ class ManifestStore:
                 created_at=str(payload['created_at']),
                 artifacts=self._artifacts(payload),
                 source_descriptors=self._source_descriptors(payload),
-                phase=str(payload['phase']),
+                phase=self._phase(payload),
                 version=version,
             )
         except (KeyError, TypeError, ValueError) as error:
@@ -140,7 +142,7 @@ class ManifestStore:
         self, manifest: PublicationManifest, path: Path
     ) -> None:
         if (
-            manifest.version != 2
+            manifest.version != MANIFEST_VERSION
             or re.fullmatch(r'[0-9a-f]{32}', manifest.transaction_id) is None
             or path.parent != self.destination_dir
             or path.name != f'{MANIFEST_PREFIX}{manifest.transaction_id}.json'
@@ -149,7 +151,6 @@ class ManifestStore:
             or not manifest.staging_dir.name.startswith(
                 f'{MANIFEST_PREFIX}{manifest.transaction_id}-'
             )
-            or manifest.phase not in PHASES
         ):
             raise ExtractionError(
                 self.source_path, 'Unverifiable transaction recovery identity'
@@ -263,6 +264,14 @@ class ManifestStore:
             descriptors.append(dict(entry))
         return descriptors
 
+    def _phase(self, payload: dict[str, object]) -> PublicationPhase:
+        phase = str(payload['phase'])
+        if phase not in PublicationPhase:
+            raise ExtractionError(
+                self.source_path, 'Unverifiable transaction recovery identity'
+            )
+        return PublicationPhase(phase)
+
     def _payload(self, manifest: PublicationManifest) -> dict[str, object]:
         return {
             'version': manifest.version,
@@ -321,7 +330,7 @@ class ManifestStore:
             require_strict_descendant(item.staged_path, manifest.staging_dir)
             if item.staged_path.relative_to(manifest.staging_dir).parts[0] in {
                 JOURNAL_NAME,
-                'backups',
+                BACKUP_DIR_NAME,
             }:
                 raise ExtractionError(
                     self.source_path, 'Staged artifact uses recovery state'
@@ -349,13 +358,13 @@ class ManifestStore:
                 )
             if item.backup_path is not None:
                 require_strict_descendant(
-                    item.backup_path, manifest.staging_dir / 'backups'
+                    item.backup_path, manifest.staging_dir / BACKUP_DIR_NAME
                 )
             if manifest.phase in {
-                'OPEN',
-                'VALIDATED',
-                'BACKUPS_READY',
-                'ROLLED_BACK',
+                PublicationPhase.OPEN,
+                PublicationPhase.VALIDATED,
+                PublicationPhase.BACKUPS_READY,
+                PublicationPhase.ROLLED_BACK,
             } and (item.publishing or item.published):
                 raise ExtractionError(
                     self.source_path,

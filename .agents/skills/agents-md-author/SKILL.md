@@ -32,8 +32,12 @@ description: >-
    trate caminhos ou comandos dos exemplos da skill como fatos do alvo. Não
    abra valores de `.env`, credenciais ou cofres.
 
-   Para documentar validação, confronte manifest/task runner, documentação e CI
-   existente. Inclua arquivos ocultos ao localizar CI, como `.github/workflows/`;
+   Localize fontes com buscas filtradas por nome de manifest, CI, governança e
+   documentação, não listando a árvore inteira (`find .` ou `rg --files` sem
+   globs): a listagem custa contexto sem confirmar nenhuma afirmação.
+   `references/source-discovery.md` traz buscas prontas. Para documentar
+   validação, confronte manifest/task runner, documentação e CI existente.
+   Inclua arquivos ocultos ao localizar CI, como `.github/workflows/`;
    `rg --files` sem `--hidden` pode omiti-los.
 
 3. Ao criar uma orientação raiz, use `assets/AGENTS.template.md`. Ao revisar um

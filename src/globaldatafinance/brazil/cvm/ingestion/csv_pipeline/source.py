@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import codecs
+import errno
 import hashlib
 import zipfile
 from collections.abc import Iterator
@@ -129,7 +130,7 @@ def prepare_utf8_source(
                 target.write(decoded.encode('utf-8'))
             target.write(decoder.decode(b'', final=True).encode('utf-8'))
     except OSError as error:
-        if getattr(error, 'errno', None) == 28:
+        if error.errno == errno.ENOSPC:
             raise DiskFullError(str(spool)) from error
         raise ExtractionError(
             str(source.source_path),

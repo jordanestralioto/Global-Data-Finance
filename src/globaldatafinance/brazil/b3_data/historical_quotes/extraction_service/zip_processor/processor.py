@@ -27,6 +27,8 @@ from .writer import SourceOutput
 
 logger = get_logger(__name__)
 
+CANCELLATION_LINE_STRIDE: int = 1_000
+
 
 class ProcessingCancelled(ExtractionError):
     """Internal cooperative cancellation requested by the parent process."""
@@ -41,9 +43,6 @@ class ProcessingCancelled(ExtractionError):
             message: Informative cancellation explanation.
         """
         super().__init__(source, message)
-
-
-CANCELLATION_LINE_STRIDE: int = 1_000
 
 
 class ZipProcessorB3:

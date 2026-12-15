@@ -19,6 +19,7 @@ from .....macro_exceptions import (
 )
 from .....macro_infra.transactional_publication import FileOperations
 from .....macro_infra.transactional_publication.durability import sync_file
+from ..parquet_metadata import CONTENT_SHA256_KEY
 from ..parquet_validation import validate_parquet_data
 from .constants import ROW_GROUP_BYTES, ROW_GROUP_SIZE
 from .models import CsvAnalysis, CsvPipelineResult, EncodingPlan
@@ -199,7 +200,7 @@ def validate_parquet(
                 parquet,
                 rows,
                 expected_content_sha256=(schema.metadata or {})[
-                    b'cvm.content-sha256'
+                    CONTENT_SHA256_KEY
                 ].decode('ascii'),
             )
     except (pa.ArrowException, ValueError) as error:

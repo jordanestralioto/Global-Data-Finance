@@ -22,6 +22,17 @@ from scripts.benchmark_support.digests import (
 )
 from scripts.benchmark_support.models import DEFAULT_ROWS, ScenarioInput
 
+_B3_SYNTHETIC_PROVENANCE_FIELDS = frozenset(
+    {
+        'id_fonte',
+        'arquivo_origem',
+        'membro_origem',
+        'ano_origem',
+        'linha_origem',
+        'registro_original',
+    }
+)
+
 
 def write_cvm_zip(path: Path, rows: int, *, long_text: bool = False) -> None:
     """Create one deterministic CVM ZIP with a late numeric-type change."""
@@ -199,17 +210,6 @@ def expected_b3_record(
         'registro_original': b3_record(index, year=year).encode('latin-1'),
     }
 
-
-_B3_SYNTHETIC_PROVENANCE_FIELDS = frozenset(
-    {
-        'id_fonte',
-        'arquivo_origem',
-        'membro_origem',
-        'ano_origem',
-        'linha_origem',
-        'registro_original',
-    }
-)
 
 B3_SYNTHETIC_DIGEST_COLUMNS = tuple(
     field

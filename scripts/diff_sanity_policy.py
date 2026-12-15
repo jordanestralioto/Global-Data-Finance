@@ -189,6 +189,8 @@ NON_INSPECTABLE_EXTENSIONS = frozenset(
     }
 )
 
+_DOCTEST_PREFIX = '>>>'
+
 
 def is_inspectable_file(file_path: str) -> bool:
     """Determine if a file is an authored source/script file to be checked."""
@@ -207,9 +209,6 @@ def is_bypass_inspectable_file(file_path: str) -> bool:
 def is_security_inspectable_file(file_path: str) -> bool:
     """Return whether a file can contain text requiring safety inspection."""
     return Path(file_path).suffix.lower() not in SECURITY_IGNORED_EXTENSIONS
-
-
-_DOCTEST_PREFIX = '>>>'
 
 
 def check_debug_violations(

@@ -15,6 +15,7 @@ RECOVERY_GUIDE_URL = (
     'https://jordanestralioto.github.io/Global-Data-Finance/'
     'reference/transactional-publication/'
 )
+OWNER_RECORD_NAME = 'owner.json'
 
 
 def require_private_entry(

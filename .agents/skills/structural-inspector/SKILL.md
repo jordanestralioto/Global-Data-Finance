@@ -6,11 +6,19 @@ description: >-
   delimitador?", "descobre o schema", "CSV/JSONL/Parquet estranho?", "tem BOM?",
   "CRLF ou LF?" ou "por que esse parser falha?", ou quando a estrutura ainda não
   for confiável. Cobre byte sniffing, amostragem, schema e identificação de
-  formato. Não use para otimizar queries Polars conhecidas, modelar bancos de
-  dados ou validar regras de negócio.
+  formato. Para modelar o banco que recebe esses dados, use `database-design`.
+  Não use para otimizar queries Polars conhecidas ou validar regras de negócio.
 ---
 
 # Structural Inspector
+
+## Procedimento
+
+1. Comece com amostragem barata: bytes iniciais, cabeçalho, delimitador, BOM, encoding e consistência básica de linhas.
+2. Só escolha parser ou engine depois de inferir o formato provável; o objetivo é evitar carregar um arquivo errado do jeito errado.
+3. Em datasets grandes, mantenha a inspeção em modo streaming até saber que uma leitura completa é segura e necessária.
+4. Para inferir tipos de coluna, carregue só a amostra com a biblioteca que o projeto já usa e trate o resultado como hipótese da amostra. Chame uma coluna de data só depois que um parse com formato explícito aceitar os valores amostrados: hífen e barra também aparecem em UUID, URL, caminho e código de produto.
+5. Registre o formato detectado, ambiguidades restantes e a próxima ferramenta recomendada para processamento real.
 
 ## O Princípio do Zero Memory Overhead
 
@@ -32,6 +40,20 @@ head -n 1000 dataset.csv | grep -U $'\r$' | wc -l
 # 4. Amostrar dados ignorando tamanho (Stream). Em CSV com quebra de linha
 #    entre aspas, cortar por linha pode partir um registro ao meio.
 head -n 50 dataset.csv > sample_dataset.csv
+```
+
+`uchardet` e `file` dão um só veredito para o que leem: um único byte inválido
+basta para `file` declarar `iso-8859-1` um arquivo quase todo UTF-8. Antes de
+declarar a codificação, liste as linhas que não decodificam (saída vazia:
+amostra toda UTF-8 válida):
+
+```bash
+head -n 1000 dataset.csv | python3 -c 'import sys
+for number, line in enumerate(sys.stdin.buffer, 1):
+    try:
+        line.decode("utf-8")
+    except UnicodeDecodeError as error:
+        print(number, error)'
 ```
 
 ______________________________________________________________________
@@ -111,32 +133,23 @@ ______________________________________________________________________
 - [ ] Foram encontradas strings duplamente escapadas ou JSON aninhado em strings?
 - [ ] Em datasets >1GB, a inspeção inicial usou leitura em streaming (`head`, parser sobre poucos registros) em vez de carregar tudo?
 
-## Procedimento
-
-1. Comece com amostragem barata: bytes iniciais, cabeçalho, delimitador, BOM, encoding e consistência básica de linhas.
-2. Só escolha parser ou engine depois de inferir o formato provável; o objetivo é evitar carregar um arquivo errado do jeito errado.
-3. Em datasets grandes, mantenha a inspeção em modo streaming até saber que uma leitura completa é segura e necessária.
-4. Registre o formato detectado, ambiguidades restantes e a próxima ferramenta recomendada para processamento real.
-
-## Scripts
-
-- `scripts/inspector.py --path <arquivo>`: relatório JSON de schema de CSV,
-  Parquet ou Excel. Requer `polars` no ambiente; sem ele, sai com código 2 e
-  diz o que instalar. Nesse caso, use os comandos acima. As estatísticas vêm de
-  uma amostra (o arquivo inteiro até 2.000 linhas; acima disso, as 1.000
-  primeiras e as 1.000 últimas), indicada em `sample_rows` e
-  `source_is_sample`. Sugestões `CHECK` valem só para a amostra: confirme na
-  coluna inteira antes de converter tipos. Sai com código 1 quando o relatório
-  traz `error`.
-
 ## Exemplos
 
 ### Caso positivo
 
-**Entrada:** Usuário entrega arquivo/dataset desconhecido, grande ou suspeito de encoding/formato.
-**Saída esperada:** Fazer byte-sniffing, amostragem streaming e identificar schema/otimização sem carregar tudo em memória.
+**Entrada:** "chegou um `dump_2024.dat` de 8 GB sem documentação; descobre o
+formato antes de eu escolher como ler"
+**Saída esperada:** Identificar o tipo real pelos bytes iniciais, não pela
+extensão. Se for texto, conferir numa amostra BOM, quebras de linha e as linhas
+que não decodificam, e contar os campos por registro com um parser em
+streaming. Fechar com o formato detectado, as ambiguidades restantes e a
+ferramenta recomendada para a leitura completa, sem carregar o arquivo inteiro.
 
 ### Caso negativo
 
-**Entrada:** Usuário pede interpretar regra de negócio no código.
-**Por quê não:** Não é inspeção estrutural de arquivo/dados.
+**Entrada:** "o `pedidos.csv` já foi validado (UTF-8, `;`, cabeçalho fixo); como
+modelo as tabelas e os índices no Postgres?"
+**Por quê não:** A estrutura do arquivo já é confiável e a decisão é de
+modelagem do banco. Use `database-design`; se ela não estiver instalada, trate
+o pedido como modelagem de schema, constraints e índices, sem refazer a
+inspeção do arquivo.

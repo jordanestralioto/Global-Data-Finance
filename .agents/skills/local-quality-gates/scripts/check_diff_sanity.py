@@ -95,13 +95,27 @@ BYPASS_PATTERNS = [
         re.compile(r'(?://|/\*)\s*eslint-disable(?:-next-line|-line)?\b'),
         'ESLint bypass comment added',
     ),
+    (
+        re.compile(
+            r'#\s*(?:pyright:\s*(?:ignore|basic|report\w+\s*='
+            r'\s*["\']?(?:false|none|information|warning))'
+            r'|pylint:\s*(?:disable|skip-file)'
+            r'|mypy:\s*(?:ignore-errors|disable-error-code))\b'
+        ),
+        'Python checker suppression comment added',
+    ),
+    (
+        re.compile(r'(?://|/\*)\s*(?:biome-ignore|nolint)\b'),
+        'Biome or golangci-lint suppression comment added',
+    ),
 ]
 
 DEBUG_ALLOW_RE = re.compile(r'allow-debug:\s*\S+.*', re.IGNORECASE)
 STUB_ALLOW_RE = re.compile(
     r'(?:allow-stub|stub-reason|todo-reason):\s*\S+.*', re.IGNORECASE
 )
-NOQA_PATTERN = re.compile(r'#\s*noqa\b', re.IGNORECASE)
+# Also the file-level exemptions that Ruff and flake8 read from any line.
+NOQA_PATTERN = re.compile(r'#\s*(?:(?:ruff|flake8)\s*:\s*)?noqa\b', re.I)
 NOQA_DESCRIPTION = 'Linter bypass (noqa) is never permitted'
 
 DOCUMENTATION_EXTENSIONS = frozenset({'.md', '.markdown', '.rst', '.txt'})

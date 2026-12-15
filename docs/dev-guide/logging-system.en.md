@@ -79,7 +79,7 @@ setup_logging(LoggingSettings(level="DEBUG", log_file="app-debug.log"))
 ### Primary Subsystem Components
 
 ```text
-src/core/logging_config.py
+src/globaldatafinance/core/logging_config.py
 ├── setup_logging()           # Subsystem configuration entrypoint
 ├── get_logger()              # Module logger registry retrieval
 ├── log_execution_time()      # Latency tracking performance context manager

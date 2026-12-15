@@ -15,13 +15,13 @@
     },
     {
       "hasScripts": true,
-      "hash": "sha256:cdcfb9a6bbbc45803d63c5ecebffaa7ee041064842bb35362674a517b5eb4da0",
+      "hash": "sha256:3a764257e31d43a85d57f7f449ae646af030d013e42dec1ca9215961ee911ec3",
       "id": "runtime/review",
       "selectedBy": "manifest"
     },
     {
       "hasScripts": true,
-      "hash": "sha256:6051af36835b69e09f8923a6ff90866fe75aaacd44f12131ea961af241280b6a",
+      "hash": "sha256:1944145f5c9986d62cd747a45983c15c294a96a7ba48c6327cbb080ef305f7be",
       "id": "skills/agents-md-author",
       "selectedBy": "manifest"
     },
@@ -39,7 +39,7 @@
     },
     {
       "hasScripts": true,
-      "hash": "sha256:f55a4d0cd3482f27556bf411a873b09bee920ccee581ab9d7dcf03ecba59fa13",
+      "hash": "sha256:77eb9291b6e3286bd2d8a847e6d3a9a38ebc5df988446de9b9dfa1a70d655e4a",
       "id": "skills/local-quality-gates",
       "selectedBy": "manifest"
     },
@@ -75,13 +75,13 @@
     },
     {
       "hasScripts": true,
-      "hash": "sha256:f252923f1c7117134f1ac140cf54917c5f8519c5b7d65db52eaadbc9f2e73100",
+      "hash": "sha256:28a3652aa596d0268d264d85c607695cbcbe1923644264b445adc1203ed14a11",
       "id": "skills/review-workflow",
       "selectedBy": "manifest"
     },
     {
-      "hasScripts": true,
-      "hash": "sha256:fadab2bf17f2cbef26702eff348c609b64a113f453af64d1dbb3b1d24479297d",
+      "hasScripts": false,
+      "hash": "sha256:8adfdd3caec523f7d20b098c8077ad6c3882c373d717cc6cda830093fe8e9748",
       "id": "skills/structural-inspector",
       "selectedBy": "manifest"
     },
@@ -92,26 +92,26 @@
       "selectedBy": "manifest"
     },
     {
-      "hasScripts": true,
-      "hash": "sha256:45de4e44ac33c16c02b62554a0a837b6cec3cd2ec3aed73ae294e3bc16b95aba",
+      "hasScripts": false,
+      "hash": "sha256:d999faef89e2f9510912ba1a0359148ebf59bb91973afb6890c1b374537d00df",
       "id": "skills/testing-patterns",
       "selectedBy": "manifest"
     },
     {
       "hasScripts": true,
-      "hash": "sha256:79ea58ec8d61e47ef19eb8221be65f183ff2e8b96fceabe63fdab2dcaa911977",
+      "hash": "sha256:339f19b125339d7839e47600a05d6bb172de390b2f814d5d9f75e85adbe10013",
       "id": "skills/vulnerability-scanner",
       "selectedBy": "manifest"
     },
     {
       "hasScripts": true,
-      "hash": "sha256:a5bda3c1ecc98576b25697db0de21a8c0ce316a78b53e48e1582064be62203c5",
+      "hash": "sha256:0b97cc1dd56692de6d0771de5e5353119679a6406e785718db7208b113d278a5",
       "id": "tools/check-max-lines",
       "selectedBy": "manifest"
     },
     {
       "hasScripts": true,
-      "hash": "sha256:ed1664697b8ea9d88390ffb4f02c582218227d7f7a912475a6e56c6329376efc",
+      "hash": "sha256:a9fdfe9bf9b124f2533197cbf9cc69642fdb8bb1e7715bfae037033ef3b7a7c0",
       "id": "tools/harness-verify",
       "selectedBy": "manifest"
     },
@@ -186,6 +186,12 @@
       "hash": "sha256:534557df2a7f06bd6c6ef149c22fbc0f30f67a12058db6f943922234a500ac81",
       "id": "workflows/pre-commit-fix",
       "selectedBy": "manifest"
+    },
+    {
+      "hasScripts": false,
+      "hash": "sha256:c045a886c64cdbd6353e443b2b5922e3c201a66155342704ba531fd473f749da",
+      "id": "workflows/setup-quality-gates",
+      "selectedBy": "manifest"
     }
   ],
   "managedPaths": [
@@ -220,7 +226,8 @@
     ".agents/workflows/opsx-review.prompt.md",
     ".agents/workflows/opsx-sync.prompt.md",
     ".agents/workflows/opsx-verify.prompt.md",
-    ".agents/workflows/pre-commit-fix.prompt.md"
+    ".agents/workflows/pre-commit-fix.prompt.md",
+    ".agents/workflows/setup-quality-gates.prompt.md"
   ],
   "replacements": []
 }

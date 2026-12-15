@@ -7,6 +7,7 @@ import json
 from typing import TYPE_CHECKING
 
 from ..layout import (
+    B3_DECIMAL_PRECISION,
     B3_FIELD_NAMES,
     B3_LAYOUT_VERSION,
     B3_QUOTATION_LAYOUT,
@@ -18,11 +19,8 @@ if TYPE_CHECKING:
 
 B3_SCHEMA_VERSION = B3_LAYOUT_VERSION
 B3_COLUMNS = B3_FIELD_NAMES
-B3_STRING_COLUMNS = tuple(
-    field.name
-    for field in B3_QUOTATION_LAYOUT
-    if field.kind
-    in {
+_STRING_KINDS = frozenset(
+    {
         'string',
         'required_text',
         'market_code',
@@ -32,6 +30,9 @@ B3_STRING_COLUMNS = tuple(
         'source_filename',
         'source_member',
     }
+)
+B3_STRING_COLUMNS = tuple(
+    field.name for field in B3_QUOTATION_LAYOUT if field.kind in _STRING_KINDS
 )
 
 
@@ -43,16 +44,7 @@ def build_b3_schema(
 
     fields = []
     for definition in B3_QUOTATION_LAYOUT:
-        if definition.kind in {
-            'string',
-            'required_text',
-            'market_code',
-            'numeric_code',
-            'record_type',
-            'sha256',
-            'source_filename',
-            'source_member',
-        }:
+        if definition.kind in _STRING_KINDS:
             data_type = pa.large_string()
         elif definition.kind in {'date', 'optional_date'}:
             data_type = pa.date32()
@@ -61,7 +53,7 @@ def build_b3_schema(
                 raise RuntimeError(
                     f'Missing decimal scale for {definition.name}'
                 )
-            data_type = pa.decimal128(38, definition.scale)
+            data_type = pa.decimal128(B3_DECIMAL_PRECISION, definition.scale)
         elif definition.kind in {'integer', 'source_year', 'source_line'}:
             data_type = pa.int64()
         elif definition.kind == 'original_record':

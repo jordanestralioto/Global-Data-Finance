@@ -87,6 +87,9 @@ globally.
 - `scripts/process_runner.py` is the sole subprocess boundary; its scoped `S603`
   exception is not precedent. Do not broaden Ruff selections or ignores
   casually.
+- In `src/`, import PyArrow inside the functions that use it. The Ruff
+  `TID253` check in the `base` profile blocks module-level imports, except in
+  the boundary modules listed in `scripts/check-ruff-policy.py`.
 - After a clean cutover, remove dead code, compatibility paths, duplicated
   ownership, and stale documentation unless compatibility is an explicit
   requirement.

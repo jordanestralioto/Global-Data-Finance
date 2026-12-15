@@ -9,6 +9,7 @@ from typing import Any
 from .....core.archive_safety import ArchiveSafetyLimits
 from ..cotahist_parser import CotahistParserB3
 from ..models import ValidatedCotahistSource
+from ..parquet_writer.session import RECORD_BATCH_LIMIT
 from ..zip_reader import ZipFileReaderB3
 from .retry import retry_unpublished_io
 from .types import SourceExtractionResult
@@ -43,7 +44,7 @@ def process_source_worker(
     target_tpmerc_codes: set[str],
     temp_output_path: str,
     *,
-    python_record_limit: int = 25_000,
+    python_record_limit: int = RECORD_BATCH_LIMIT,
     archive_safety_limits: ArchiveSafetyLimits | None = None,
     source_descriptor: ValidatedCotahistSource | None = None,
     all_markets: bool = False,

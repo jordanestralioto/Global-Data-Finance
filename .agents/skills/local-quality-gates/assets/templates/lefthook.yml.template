@@ -8,6 +8,13 @@
 #   git add -- <exact-modified-files>
 # Do NOT use stage_fixed or broad git add.
 
+# Optional [COMMIT_MSG]: Lefthook passes the message file as {1}. The harness
+# tool accepts a fixed list of Conventional Commits types; confirm it fits.
+# commit-msg:
+#   commands:
+#     commit-message:
+#       run: bash .agents/scripts/validate-commit-msg.sh {1}
+
 pre-commit:
   parallel: false
   commands:
@@ -23,6 +30,15 @@ pre-commit:
     # in the working tree. Claim staged coverage only with unstaged isolation.
     # check-max-lines:
     #   run: python .agents/scripts/check-max-lines.py
+
+    # Optional [HARNESS_SYNC]: only with .agents/harness.json. A clean checkout
+    # runs harness-sync first; drop consumer-validation without a request file.
+    # harness-sync-check:
+    #   run: harness-sync --check
+    # consumer-validation:
+    #   run: >-
+    #     harness-validate --request .agents/validation/request.json
+    #     --check-result
 
     # Optional [DEAD_CODE]: assess all capabilities for full setups/audits or
     # unused-code requests. Unrelated targeted maintenance may leave it outside
@@ -82,13 +98,28 @@ pre-commit:
     # MANUAL or UNSUPPORTED instead of claiming complete coverage.
     # Prefer read-only diagnostics. Safe structural fixes require explicit
     # project policy and review before staging; never enable unsafe fixes.
+    # Make inline suppressions inert (ruff --ignore-noqa, eslint
+    # --no-inline-config) and freeze the effective policy with lint-policy:
+    # raising a limit or ignoring a rule in the configuration must fail.
     # [PYTHON EXAMPLE]
     # ruff-format-check:
     #   glob: "*.py"
     #   run: uv run ruff format --check {staged_files}
     # ruff-lint:
     #   glob: "*.py"
-    #   run: uv run ruff check {staged_files}
+    #   run: uv run ruff check --ignore-noqa {staged_files}
+    # The two commands above see only staged files. A configuration or
+    # locked-version change re-checks the whole tree, read-only.
+    # ruff-config-scope:
+    #   glob: "{pyproject.toml,ruff.toml,.ruff.toml,uv.lock}"
+    #   run: >-
+    #     uv run ruff check --no-fix --ignore-noqa . &&
+    #     uv run ruff format --check .
+    # lint-policy:
+    #   run: >-
+    #     python scripts/check_lint_policy.py --snapshot .lint-policy.snapshot
+    #     --drop "^cache_dir = " -- uv run ruff check --show-settings
+    #     REPLACE_WITH_ANCHOR_FILE
     #
     # [NODE / TS EXAMPLE]
     # prettier-check:
@@ -96,14 +127,107 @@ pre-commit:
     #   run: pnpm prettier --check {staged_files}
     # eslint:
     #   glob: "*.{ts,tsx,js,jsx}"
-    #   run: pnpm eslint {staged_files}
+    #   run: pnpm eslint --no-inline-config {staged_files}
+    # The two commands above see only staged files. A configuration or
+    # lockfile change re-checks the whole tree, read-only.
+    # eslint-config-scope:
+    #   glob: "{eslint.config.*,.eslintrc*,.prettierrc*,prettier.config.*,package.json,pnpm-lock.yaml}"
+    #   run: >-
+    #     pnpm exec eslint --no-inline-config . &&
+    #     pnpm exec prettier --check .
+    # Without Python, diff compares the policy: exit 1 when it changed, 2 when
+    # the print command or diff fails. As in check_lint_policy.py, the
+    # repository path becomes <root>; create the snapshot once with the same
+    # pipeline, writing the policy to the file instead of to diff.
+    # eslint-policy:
+    #   run: >-
+    #     bash -c 'policy=$(pnpm exec eslint --print-config
+    #     REPLACE_WITH_ANCHOR_FILE) || exit 2;
+    #     policy=${policy//"$(pwd -P)"/<root>}; policy=${policy//"$PWD"/<root>};
+    #     printf "%s\n" "$policy" | diff -u .lint-policy.snapshot -;
+    #     status=$?; [ "$status" -le 1 ] || exit 2; exit "$status"'
+    #
+    # [TYPE_CHECK] AND [SAST] EXAMPLES (WHOLE TREE, NOT ONLY STAGED FILES)
+    # mypy:
+    #   glob: "*.py"
+    #   run: uv run mypy REPLACE_WITH_SOURCE_DIRS
+    # bandit:
+    #   run: uv run bandit -q -c pyproject.toml -r REPLACE_WITH_SOURCE_DIRS
+    # tsc:
+    #   glob: "*.{ts,tsx}"
+    #   run: pnpm exec tsc --noEmit
 
+    # =========================================================================
+    # 05. [CI_SECURITY] AND [DOCS] (WHEN THOSE FILES EXIST)
+    # =========================================================================
+    # --offline keeps zizmor deterministic when a GitHub token is set.
+    # actionlint:
+    #   glob: ".github/workflows/*.{yml,yaml}"
+    #   run: actionlint {staged_files}
+    # zizmor:
+    #   glob: ".github/workflows/*.{yml,yaml}"
+    #   run: zizmor --offline {staged_files}
+    # [DOCS] needs both a Markdown linter and a spelling check. Both stay
+    # read-only and skip the generated harness projection and client mirrors;
+    # add every other generated path the project tracks to both lists.
+    # markdownlint:
+    #   glob: "*.md"
+    #   exclude:
+    #     - ".agents/**"
+    #     - ".claude/agents/**"
+    #     - ".claude/commands/**"
+    #     - ".claude/skills/**"
+    #     - ".codex/agents/**"
+    #     - ".github/agents/**"
+    #     - ".github/prompts/**"
+    #     - ".opencode/commands/**"
+    #   run: markdownlint-cli2 {staged_files}
+    # codespell:
+    #   glob: "*.md"
+    #   exclude:
+    #     - ".agents/**"
+    #     - ".claude/agents/**"
+    #     - ".claude/commands/**"
+    #     - ".claude/skills/**"
+    #     - ".codex/agents/**"
+    #     - ".github/agents/**"
+    #     - ".github/prompts/**"
+    #     - ".opencode/commands/**"
+    #   run: codespell {staged_files}
+
+# piped runs the commands in priority order and stops at the first failure.
 pre-push:
-  parallel: false
+  piped: true
   commands:
+    # Optional [PUSH_SNAPSHOT]: Lefthook passes the pushed refs on stdin to
+    # only one command per hook, so only this command sets use_stdin. It
+    # fails unless the working tree, untracked files included, equals every
+    # pushed commit. Without priority 1, piped would run it in name order.
+    # push-snapshot:
+    #   priority: 1
+    #   use_stdin: true
+    #   run: >-
+    #     bash -c 'status=0; refs=0; while read -r _ sha _ _; do
+    #     case $sha in *[!0]*) ;; *) continue ;; esac; refs=$((refs + 1));
+    #     drift=$(git diff --name-only "$sha" --
+    #     && git ls-files --others --exclude-standard) || exit 2;
+    #     if [ -n "$drift" ]; then
+    #     printf "FAIL [PUSH_SNAPSHOT]: working tree differs from %s\n%s\n"
+    #     "$sha" "$drift" >&2; status=1; fi; done;
+    #     if [ "$refs" -eq 0 ]; then echo "SKIP [PUSH_SNAPSHOT]: no pushed commit";
+    #     elif [ "$status" -eq 0 ]; then echo "PASS [PUSH_SNAPSHOT]: $refs ref(s)"; fi;
+    #     exit "$status"'
+    # Optional [SECRETS_HISTORY]: stdin goes to push-snapshot, so scan the
+    # history of every local ref; that includes each pushed commit.
+    # secrets-history:
+    #   run: gitleaks git --redact --no-banner --log-opts="--all"
     # Run the full practical local tier against the declared snapshot.
     project-tests:
       run: REPLACE_WITH_PROJECT_PRE_PUSH_COMMAND
+    # Optional [COVERAGE]: enforce the floor on the full suite; never lower it
+    # to make a change pass.
+    # coverage-floor:
+    #   run: REPLACE_WITH_PROJECT_COVERAGE_COMMAND
     # Optional [DEPENDENCY_AUDIT]: pinned, read-only resolved-package scan.
     # Declare advisory source, severity policy, outage handling and snapshot.
     # dependency-audit:

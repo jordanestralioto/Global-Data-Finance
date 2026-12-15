@@ -1,15 +1,8 @@
 {
   "components": {
-    "agents": [
-      "developer-engineer",
-      "security-engineer"
-    ],
-    "review": [
-      "review-workflow"
-    ],
-    "runtime": [
-      "review"
-    ],
+    "agents": ["developer-engineer", "security-engineer"],
+    "review": ["review-workflow"],
+    "runtime": ["review"],
     "skills": [
       "agents-md-author",
       "architecture",
@@ -26,11 +19,7 @@
       "testing-patterns",
       "vulnerability-scanner"
     ],
-    "tools": [
-      "check-max-lines",
-      "harness-verify",
-      "validate-commit-msg"
-    ],
+    "tools": ["check-max-lines", "harness-verify", "validate-commit-msg"],
     "workflows": [
       "audit",
       "opsx-apply",
@@ -42,7 +31,8 @@
       "opsx-review",
       "opsx-sync",
       "opsx-verify",
-      "pre-commit-fix"
+      "pre-commit-fix",
+      "setup-quality-gates"
     ]
   },
   "version": "0.2.0"
