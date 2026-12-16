@@ -237,8 +237,8 @@ def _structural_findings(path: str, tree: ast.Module) -> list[Finding]:
                         path,
                         node,
                         'RAW_PRINT',
-                        'Remove print() from tests; use assertions, caplog, '
-                        'pytest failure output.',
+                        'Remove raw print calls from tests; use assertions, '
+                        'caplog, or pytest failure output.',
                     )
                 )
         mangled = _name_mangling_message(node)
