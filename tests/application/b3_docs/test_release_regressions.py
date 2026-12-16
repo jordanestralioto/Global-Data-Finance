@@ -70,7 +70,8 @@ def test_native_public_extraction_preserves_sources_and_publishes_rows(
     expected = {source.name, output.name, caller.name}
     if os.name == 'nt':
         guard = tmp_path / '.globaldatafinance-publication.guard'
-        assert guard.is_file() and guard.read_bytes() == b''
+        assert guard.is_file()
+        assert guard.read_bytes() == b''
         expected.add(guard.name)
     assert {path.name for path in tmp_path.iterdir()} == expected
 

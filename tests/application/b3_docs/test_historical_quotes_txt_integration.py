@@ -140,7 +140,8 @@ def test_fast_and_slow_modes_are_logically_equivalent(tmp_path: Path) -> None:
         processing_mode='slow',
     )
 
-    assert fast['success'] and slow['success']
+    assert fast['success']
+    assert slow['success']
     assert (
         pq.ParquetFile(fast['output_file']).read()
         == pq.ParquetFile(slow['output_file']).read()

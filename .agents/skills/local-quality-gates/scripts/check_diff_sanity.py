@@ -2,7 +2,8 @@
 """Portable sanity checker for git diffs to detect AI coding agent traps.
 
 Detects common issues introduced on added/modified lines (+):
-  - Leftover debug statements (console.log, breakpoint, debugger, raw print)
+  - Leftover debug statements (console logging, Python breakpoints,
+    JavaScript debug statements, raw prints)
   - Stubbed implementations / unfulfilled placeholders (TODO throws, pass stubs)
   - Newly added type/lint bypasses in executable or configuration files
   - Operational hook and shell bypasses in every textual file
@@ -35,6 +36,10 @@ TS_NOCHECK_LABEL = '@ts-' + 'nocheck'
 TS_EXPECT_ERROR_LABEL = '@ts-' + 'expect-error'
 PYTHON_TYPE_IGNORE_LABEL = '#' + ' type: ignore'
 
+# Compared by identity in _check_debug_violations: quoting the call name
+# there would make this scanner flag its own source.
+PRINT_PATTERN = re.compile(r'(?<![a-zA-Z0-9_])print\(')
+
 DEBUG_PATTERNS = [
     (
         re.compile(r'\b' + r'break' + r'point\(\)'),
@@ -49,7 +54,7 @@ DEBUG_PATTERNS = [
         'console.log/debug statement detected',
     ),
     (
-        re.compile(r'(?<![a-zA-Z0-9_])print\('),
+        PRINT_PATTERN,
         f'raw {PRINT_LABEL} call detected (use logger or allow in CLI files)',
     ),
 ]
@@ -90,13 +95,27 @@ BYPASS_PATTERNS = [
         re.compile(r'(?://|/\*)\s*eslint-disable(?:-next-line|-line)?\b'),
         'ESLint bypass comment added',
     ),
+    (
+        re.compile(
+            r'#\s*(?:pyright:\s*(?:ignore|basic|report\w+\s*='
+            r'\s*["\']?(?:false|none|information|warning))'
+            r'|pylint:\s*(?:disable|skip-file)'
+            r'|mypy:\s*(?:ignore-errors|disable-error-code))\b'
+        ),
+        'Python checker suppression comment added',
+    ),
+    (
+        re.compile(r'(?://|/\*)\s*(?:biome-ignore|nolint)\b'),
+        'Biome or golangci-lint suppression comment added',
+    ),
 ]
 
 DEBUG_ALLOW_RE = re.compile(r'allow-debug:\s*\S+.*', re.IGNORECASE)
 STUB_ALLOW_RE = re.compile(
     r'(?:allow-stub|stub-reason|todo-reason):\s*\S+.*', re.IGNORECASE
 )
-NOQA_PATTERN = re.compile(r'#\s*noqa\b', re.IGNORECASE)
+# Also the file-level exemptions that Ruff and flake8 read from any line.
+NOQA_PATTERN = re.compile(r'#\s*(?:(?:ruff|flake8)\s*:\s*)?noqa\b', re.I)
 NOQA_DESCRIPTION = 'Linter bypass (noqa) is never permitted'
 
 DOCUMENTATION_EXTENSIONS = frozenset({'.md', '.markdown', '.rst', '.txt'})
@@ -184,7 +203,15 @@ def get_staged_diff(target_files: list[str] | None = None) -> str:
     if target_files:
         cmd.extend(target_files)
     try:
-        res = subprocess.run(cmd, capture_output=True, text=True, check=True)
+        # Staged files may hold bytes that are not UTF-8, such as a Latin-1
+        # fixture. They become U+FFFD; every pattern matches ASCII text.
+        res = subprocess.run(
+            cmd,
+            capture_output=True,
+            encoding='utf-8',
+            errors='replace',
+            check=True,
+        )
         return res.stdout
     except (
         subprocess.CalledProcessError,
@@ -203,7 +230,7 @@ def _check_debug_violations(
     errors: list[str] = []
     allow_print = file_path in allow_print_files
     for pattern, desc in DEBUG_PATTERNS:
-        if 'print(' in desc and allow_print:
+        if pattern is PRINT_PATTERN and allow_print:
             continue
         if pattern.search(content) and not DEBUG_ALLOW_RE.search(content):
             errors.append(f'{file_path}:{line_num}: [DEBUG] {desc}')

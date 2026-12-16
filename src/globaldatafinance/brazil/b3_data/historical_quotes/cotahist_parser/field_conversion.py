@@ -1,16 +1,34 @@
-"""Convert canonical B3 fields and materialize typed quotation rows."""
+"""Convert canonical B3 quotation fields into normalized scalar rows."""
 
 from __future__ import annotations
 
 from collections.abc import Callable
 from datetime import date
-from decimal import Decimal
 from functools import partial
-from typing import Any, cast
 
 from .....macro_exceptions import ExtractionError
 from ..integrity import B3RecordContext
-from ..layout import B3_QUOTATION_LAYOUT, B3FieldDefinition
+from ..layout import (
+    B3_DECIMAL_PRECISION,
+    B3_QUOTATION_LAYOUT,
+    B3FieldDefinition,
+)
+
+CsvValue = str | bytes | None
+CsvRow = tuple[CsvValue, ...]
+FieldNormalizer = Callable[[str, B3RecordContext], CsvValue]
+
+MAX_INT64_TEXT = str(2**63 - 1)
+_PROVENANCE_KINDS = frozenset(
+    {
+        'sha256',
+        'source_filename',
+        'source_member',
+        'source_year',
+        'source_line',
+        'original_record',
+    }
+)
 
 
 def canonical_row(
@@ -79,27 +97,6 @@ def normalize_numeric_code(
     return raw_value
 
 
-def typed_record(row: CsvRow) -> dict[str, Any]:
-    """Materialize typed Python values from canonical normalized values."""
-    if len(row) != len(B3_QUOTATION_LAYOUT):
-        raise ValueError('Canonical B3 row has an incompatible width')
-    values: dict[str, Any] = {}
-    for definition, value in zip(B3_QUOTATION_LAYOUT, row, strict=True):
-        if definition.kind in {'date', 'optional_date'}:
-            values[definition.name] = (
-                date.fromisoformat(cast(str, value))
-                if value is not None
-                else None
-            )
-        elif definition.kind == 'decimal':
-            values[definition.name] = Decimal(cast(str, value))
-        elif definition.kind in {'integer', 'source_year', 'source_line'}:
-            values[definition.name] = int(cast(str, value))
-        else:
-            values[definition.name] = value
-    return values
-
-
 def field_error(
     context: B3RecordContext | None,
     field_name: str,
@@ -120,17 +117,17 @@ def normalize_required_date(
 ) -> str:
     """Validate a required date and return ISO format."""
     value = raw_value.strip(' ')
-    if len(value) != 8 or not is_ascii_digits(value) or value == '00000000':
+    try:
+        parsed = None if value == '00000000' else parse_yyyymmdd_date(value)
+    except ValueError as error:
+        raise field_error(context, field_name, raw_value, error) from error
+    if parsed is None:
         raise field_error(
             context,
             field_name,
             raw_value,
             'Required date is invalid or empty',
         )
-    try:
-        date(int(value[:4]), int(value[4:6]), int(value[6:]))
-    except ValueError as error:
-        raise field_error(context, field_name, raw_value, error) from error
     return f'{value[:4]}-{value[4:6]}-{value[6:]}'
 
 
@@ -144,17 +141,17 @@ def normalize_optional_date(
     value = raw_value.strip(' ')
     if not value or value == '00000000':
         return None
-    if len(value) != 8 or not is_ascii_digits(value):
+    try:
+        parsed = parse_yyyymmdd_date(value)
+    except ValueError as error:
+        raise field_error(context, field_name, raw_value, error) from error
+    if parsed is None:
         raise field_error(
             context,
             field_name,
             raw_value,
             'Optional date is invalid',
         )
-    try:
-        date(int(value[:4]), int(value[4:6]), int(value[6:]))
-    except ValueError as error:
-        raise field_error(context, field_name, raw_value, error) from error
     return f'{value[:4]}-{value[4:6]}-{value[6:]}'
 
 
@@ -174,14 +171,14 @@ def normalize_decimal(
             raw_value,
             'Required implied-decimal field is empty or non-numeric',
         )
-    max_integer_digits = 38 - scale
+    max_integer_digits = B3_DECIMAL_PRECISION - scale
     normalized = value.lstrip('0') or '0'
     if len(normalized) > max_integer_digits:
         raise field_error(
             context,
             field_name,
             raw_value,
-            f'Value exceeds decimal128(38, {scale})',
+            f'Value exceeds decimal128({B3_DECIMAL_PRECISION}, {scale})',
         )
     padded = normalized.zfill(scale + 1)
     return f'{padded[:-scale]}.{padded[-scale:]}'
@@ -230,19 +227,23 @@ def normalize_required_text(
     return value
 
 
-MAX_INT64_TEXT = str(2**63 - 1)
-
-CsvValue = str | bytes | None
-
-CsvRow = tuple[CsvValue, ...]
-
-
 def is_ascii_digits(value: str) -> bool:
     """Accept only decimal ASCII digits in fixed-width numeric fields."""
     return value.isascii() and value.isdecimal()
 
 
-FieldNormalizer = Callable[[str, B3RecordContext], CsvValue]
+def parse_yyyymmdd_date(value: str) -> date | None:
+    """Parse a calendar date written as eight ASCII digits.
+
+    Returns:
+        The parsed date, or ``None`` when ``value`` is not eight ASCII digits.
+
+    Raises:
+        ValueError: If the digits do not form a valid calendar date.
+    """
+    if len(value) != 8 or not is_ascii_digits(value):
+        return None
+    return date(int(value[:4]), int(value[4:6]), int(value[6:]))
 
 
 def _string_value(
@@ -296,16 +297,6 @@ def _field_normalizer(
     return partial(normalizer, field_name=definition.name)
 
 
-_PROVENANCE_KINDS = frozenset(
-    {
-        'sha256',
-        'source_filename',
-        'source_member',
-        'source_year',
-        'source_line',
-        'original_record',
-    }
-)
 FIELD_PLAN = tuple(
     (
         definition,

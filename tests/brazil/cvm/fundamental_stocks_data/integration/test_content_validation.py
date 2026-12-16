@@ -10,6 +10,9 @@ import pyarrow as pa
 import pyarrow.parquet as pq
 import pytest
 
+from globaldatafinance.brazil.cvm.ingestion.content_defects import (
+    CvmContentError,
+)
 from globaldatafinance.brazil.cvm.ingestion.csv_pipeline import (
     records,
     writer,
@@ -112,9 +115,9 @@ def test_wide_rows_use_a_byte_budget_for_row_groups(
 def test_every_supported_line_ending_preserves_fields_and_empty_records(
     tmp_path: Path, ending: str
 ) -> None:
-    """LF, CRLF, and CR remain record separators without dropping blanks."""
+    """LF, CRLF, and CR separate records; explicit empty fields survive."""
     source = _source(
-        tmp_path, ending.join(['id;value', '0001;N/A', '', '']).encode()
+        tmp_path, ending.join(['id;value', '0001;N/A', ';', '']).encode()
     )
 
     CvmParquetExtractor().extract(str(source), str(tmp_path))
@@ -123,6 +126,23 @@ def test_every_supported_line_ending_preserves_fields_and_empty_records(
         {'id': '0001', 'value': 'N/A'},
         {'id': '', 'value': ''},
     ]
+
+
+@pytest.mark.parametrize('ending', ['\n', '\r\n', '\r'])
+def test_every_supported_line_ending_rejects_a_blank_record(
+    tmp_path: Path, ending: str
+) -> None:
+    """A blank line is a short record under every terminator, never padded."""
+    source = _source(
+        tmp_path, ending.join(['id;value', '0001;N/A', '', '']).encode()
+    )
+
+    with pytest.raises(CvmContentError, match='CSV blank line') as raised:
+        CvmParquetExtractor().extract(str(source), str(tmp_path))
+
+    assert 'record=2; line=3; expected_fields=2' in raised.value.message
+    assert raised.value.member == 'data.csv'
+    assert not (tmp_path / 'data.parquet').exists()
 
 
 def test_final_record_without_line_ending_preserves_its_fields(

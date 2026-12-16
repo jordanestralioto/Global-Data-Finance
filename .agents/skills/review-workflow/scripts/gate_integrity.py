@@ -12,7 +12,8 @@ import sys
 from pathlib import Path
 from typing import Any
 
-from runtime_support import REPO_ROOT, ArtifactError, normalize_repo_path
+from review_contract import ArtifactError
+from runtime_support import REPO_ROOT, normalize_repo_path
 
 CHANGE_NAME = re.compile(r'^[A-Za-z0-9._-]+$')
 HOOK_ID = re.compile(r'^\s*-\s+id:\s*[A-Za-z0-9._-]+\s*$', re.M)
@@ -126,13 +127,20 @@ def declared_contract(change: str | None, session_dir: Path) -> dict[str, Any]:
     if HOOK_ID.search(config):
         if HOOK_STAGES.search(config):
             raise ArtifactError(
-                'stage-specific hooks require a structured validation contract'
+                'stage-specific hooks require a declared validation contract: '
+                'add .review-validation.json with an aggregate '
+                'validationCommand covering every required stage, '
+                'or openspec/handoff.json'
             )
         return {
             'mode': 'pre-commit',
             'command': ['pre-commit', 'run', '--all-files'],
         }
-    raise ArtifactError('no declared validation contract was found')
+    raise ArtifactError(
+        'no declared validation contract was found: add '
+        '.review-validation.json with an aggregate validationCommand, '
+        'openspec/handoff.json, or .pre-commit-config.yaml'
+    )
 
 
 def _git(*args: str) -> bytes:

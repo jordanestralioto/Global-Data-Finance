@@ -241,7 +241,7 @@ class TestVerifyPathsUseCasesExecute:
             if (tmp_path / doc / str(year)).exists()
         )
 
-        # Expected: DFP(15) + ITR(14) + FRE(15) + FCA(15) + CGVN(7) = 66.
+        # 15 DFP, 14 ITR, 15 FRE, 15 FCA and 7 CGVN directories: 66 in total.
         expected_total = 66
         assert created_dirs == expected_total
         assert len(docs_paths) == len(new_set_docs)

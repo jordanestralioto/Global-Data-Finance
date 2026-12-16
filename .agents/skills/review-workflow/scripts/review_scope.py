@@ -7,7 +7,8 @@ import subprocess
 from pathlib import Path
 from typing import Any
 
-from runtime_support import REPO_ROOT, ArtifactError, normalize_paths
+from review_contract import ArtifactError
+from runtime_support import REPO_ROOT, normalize_paths
 
 
 def git_output(*args: str) -> bytes:

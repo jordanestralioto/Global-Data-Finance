@@ -5,8 +5,9 @@ from __future__ import annotations
 import io
 import os
 import zipfile
+from collections.abc import Callable
 from pathlib import Path
-from typing import Any
+from typing import IO, Any
 
 import pyarrow.parquet as pq
 import pytest
@@ -34,11 +35,11 @@ def non_traversable_descriptors(
     """Model macOS descriptor entries that cannot resolve child paths."""
     if not destination_io._supports_directory_descriptors():
         return
-    original_stat = os.stat
-    original_open = io.open
-    original_descriptor_open = os.open
+    original_stat: Callable[..., os.stat_result] = os.stat
+    original_open: Callable[..., IO[Any]] = io.open
+    original_descriptor_open: Callable[..., int] = os.open
 
-    def reject_descriptor_children(path: Any) -> None:
+    def reject_descriptor_children(path: object) -> None:
         if not isinstance(path, (str, os.PathLike)):
             return
         value = os.fspath(path)
@@ -48,7 +49,7 @@ def non_traversable_descriptors(
         ):
             raise FileNotFoundError(2, 'Descriptor child lookup failed', value)
 
-    def stat(path: Any, *args: Any, **kwargs: Any) -> os.stat_result:
+    def stat(path: object, *args: object, **kwargs: object) -> os.stat_result:
         reject_descriptor_children(path)
         if isinstance(path, (str, os.PathLike)):
             entry = Path(path)
@@ -58,11 +59,11 @@ def non_traversable_descriptors(
                 return os.stat_result(attributes)
         return original_stat(path, *args, **kwargs)
 
-    def open_file(path: Any, *args: Any, **kwargs: Any) -> Any:
+    def open_file(path: object, *args: object, **kwargs: object) -> IO[Any]:
         reject_descriptor_children(path)
         return original_open(path, *args, **kwargs)
 
-    def open_descriptor(path: Any, *args: Any, **kwargs: Any) -> int:
+    def open_descriptor(path: object, *args: object, **kwargs: object) -> int:
         reject_descriptor_children(path)
         return original_descriptor_open(path, *args, **kwargs)
 

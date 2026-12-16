@@ -1,3 +1,3 @@
-from .processor import ProcessingCancelled, ZipProcessorB3
+from .processor import ProcessingCancelledError, ZipProcessorB3
 
-__all__ = ['ProcessingCancelled', 'ZipProcessorB3']
+__all__ = ['ProcessingCancelledError', 'ZipProcessorB3']

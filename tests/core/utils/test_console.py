@@ -1,18 +1,81 @@
 """Console text degrades instead of failing on a legacy code page."""
 
 import io
+import sys
+from collections.abc import Callable
 from unittest.mock import patch
 
 import pytest
 
 from globaldatafinance.core.utils.console import (
     console_supports,
+    console_supports_color,
     console_text,
     print_console,
 )
-from tests.support.console import legacy_code_page_stdout
+from tests.support.console import TerminalStream, legacy_code_page_stdout
 
 pytestmark = pytest.mark.unit
+
+
+class _KernelStream(io.StringIO):
+    """Stand-in for ``ipykernel.iostream.OutStream``, which is not a TTY."""
+
+    __module__ = 'ipykernel.iostream'
+
+
+def _closed_stream() -> io.StringIO:
+    stream = io.StringIO()
+    stream.close()
+    return stream
+
+
+@pytest.mark.parametrize(
+    ('stream', 'environment', 'expected'),
+    [
+        pytest.param(TerminalStream, {}, True, id='terminal'),
+        pytest.param(
+            TerminalStream,
+            {'TERM': 'xterm-256color'},
+            True,
+            id='capable-terminal',
+        ),
+        pytest.param(
+            TerminalStream, {'TERM': 'dumb'}, False, id='dumb-terminal'
+        ),
+        pytest.param(
+            TerminalStream,
+            {'NO_COLOR': ''},
+            True,
+            id='empty-no-color-is-ignored',
+        ),
+        pytest.param(TerminalStream, {'NO_COLOR': '1'}, False, id='no-color'),
+        pytest.param(io.StringIO, {}, False, id='redirected'),
+        pytest.param(_KernelStream, {}, True, id='jupyter-kernel'),
+        pytest.param(
+            _KernelStream, {'TERM': 'dumb'}, True, id='jupyter-ignores-term'
+        ),
+        pytest.param(
+            _KernelStream, {'NO_COLOR': '1'}, False, id='jupyter-with-no-color'
+        ),
+        pytest.param(_closed_stream, {}, False, id='closed-stream'),
+        pytest.param(lambda: None, {}, False, id='no-stdout'),
+    ],
+)
+def test_color_follows_the_output_and_environment(
+    monkeypatch: pytest.MonkeyPatch,
+    stream: Callable[[], object],
+    environment: dict[str, str],
+    expected: bool,
+) -> None:
+    """Only output that renders ANSI codes receives them."""
+    monkeypatch.setattr(sys, 'stdout', stream())
+    for variable in ('NO_COLOR', 'TERM'):
+        monkeypatch.delenv(variable, raising=False)
+    for variable, value in environment.items():
+        monkeypatch.setenv(variable, value)
+
+    assert console_supports_color() is expected
 
 
 def test_legacy_code_page_replaces_only_unencodable_characters() -> None:

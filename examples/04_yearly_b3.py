@@ -30,7 +30,9 @@ def main() -> None:
 
     b3 = HistoricalQuotesB3()
     for year in range(INITIAL_YEAR, LAST_YEAR + 1):
-        print(f'Starting B3 stock quotes extraction for {year}...')
+        support.print_status(
+            f'Starting B3 stock quotes extraction for {year}...'
+        )
         result = b3.extract(
             path_of_docs=PATH_OF_DOCS,
             assets_list=ASSETS,

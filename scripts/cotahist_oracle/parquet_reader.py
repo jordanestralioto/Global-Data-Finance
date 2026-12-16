@@ -8,7 +8,7 @@ from typing import Any
 
 import pyarrow.parquet as pq
 
-from scripts.cotahist_oracle.errors import OracleMismatch
+from scripts.cotahist_oracle.errors import OracleMismatchError
 from scripts.cotahist_oracle.manifest_validation import (
     SCHEMA_FINGERPRINT_KEY,
     SCHEMA_VERSION_KEY,
@@ -34,10 +34,12 @@ def open_oracle_parquet(
     validate_manifest_identity(manifest, source_facts)
     metadata = parquet.schema_arrow.metadata or {}
     if metadata.get(SCHEMA_VERSION_KEY) != b'2':
-        raise OracleMismatch('schema version metadata is not 2')
+        raise OracleMismatchError('schema version metadata is not 2')
     expected_fingerprint = schema_fingerprint(independent_schema())
     if metadata.get(SCHEMA_FINGERPRINT_KEY) != expected_fingerprint.encode():
-        raise OracleMismatch('logical schema fingerprint differs from oracle')
+        raise OracleMismatchError(
+            'logical schema fingerprint differs from oracle'
+        )
     return parquet, manifest
 
 
@@ -49,7 +51,7 @@ def iter_parquet_rows(
     for batch in parquet.iter_batches(batch_size=batch_size):
         for index, schema_field in enumerate(schema):
             if not schema_field.nullable and batch.column(index).null_count:
-                raise OracleMismatch(
+                raise OracleMismatchError(
                     'non-nullable output field contains nulls: '
                     f'{schema_field.name}'
                 )

@@ -19,7 +19,7 @@ Paths below are relative to `src/globaldatafinance/`.
 
 | Responsibility                            | Location                                                                              |
 | ----------------------------------------- | ------------------------------------------------------------------------------------- |
-| Public exports                            | `__init__.py`: `FundamentalStocksDataCVM`, `HistoricalQuotesB3`, `ExtractionResultB3` |
+| Public exports                            | `__init__.py`: facades and public result types                                        |
 | Facade validation and orchestration       | `application/cvm_docs/` and `application/b3_docs/`                                    |
 | CVM company selection and policies        | `brazil/cvm/fundamental_stocks_data/`                                                 |
 | CVM archive downloads and preservation    | `brazil/cvm/ingestion/`                                                               |
@@ -90,7 +90,14 @@ to make sources uniform.
 A new source needs a complete delivery: source implementation, a facade in
 `application/`, a public export, behavior tests, and documentation in Portuguese
 and English. Keep dependencies acyclic and restrict `__init__.py` to explicit
-exports.
+exports of names defined inside its own package; a type owned elsewhere is
+exported by the `__init__.py` of a package that contains its defining module, as
+the root does with `DownloadResultCVM`. The `init-imports` hook
+(`scripts/check_init_imports.py`) blocks both the direct import and a re-export
+through a submodule. Sources under `brazil/` stay mutually independent through
+the import-linter contract, including new ones. A new top-level area in
+`globaldatafinance` must join the layered contract in `pyproject.toml`; the
+tooling tests fail until it is classified.
 
 Tests mirror public, source, and shared boundaries. Their subdirectories
 organize topics; they do not create runtime layers. See [testing](testing.md)

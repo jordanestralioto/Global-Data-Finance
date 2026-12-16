@@ -27,6 +27,9 @@ from ....brazil.b3_data.historical_quotes.integrity_report import (
 from ....brazil.b3_data.historical_quotes.models import (
     CotahistCatalogResolution,
 )
+from ....brazil.b3_data.historical_quotes.parquet_writer.schema import (
+    B3_SCHEMA_VERSION,
+)
 from ....brazil.b3_data.historical_quotes.processing import (
     ProcessingModeEnumB3,
 )
@@ -58,7 +61,7 @@ class ExtractionFlowB3:
         self._settings = settings
         self._allowed_unc_roots = allowed_unc_roots
         self._validate_config_use_case = ValidateExtractionConfigUseCaseB3()
-        self._result_formatter = ExtractionResultFormatter(use_colors=True)
+        self._result_formatter = ExtractionResultFormatter()
 
     async def execute(
         self,
@@ -154,7 +157,7 @@ class ExtractionFlowB3:
             'total_records': 0,
             'errors': {filename: f'{error_type}: {error}'},
             'output_file': '',
-            'schema_version': 2,
+            'schema_version': B3_SCHEMA_VERSION,
             'integrity': cast(
                 B3IntegrityReport,
                 build_integrity_report(
@@ -254,7 +257,7 @@ class ExtractionFlowB3:
             f'{result["total_records"]} records extracted'
         )
         if verbose:
-            self._result_formatter.print_result(result)
+            self._result_formatter.print_result(enriched)
         return enriched
 
     def _resolve_initial_year(self, initial_year: int | None) -> int:

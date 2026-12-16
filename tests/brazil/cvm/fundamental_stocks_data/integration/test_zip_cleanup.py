@@ -5,6 +5,7 @@ import pytest
 
 from globaldatafinance.brazil.cvm.ingestion import download_extraction
 from globaldatafinance.brazil.cvm.ingestion.extract import CvmParquetExtractor
+from globaldatafinance.brazil.cvm.ingestion.models import FailureKind
 from globaldatafinance.macro_exceptions import (
     CorruptedZipError,
     DiskFullError,
@@ -87,8 +88,9 @@ class TestOriginalArchiveRetention:
             'corrupted_zip': 'CorruptedZIP:',
             'parquet_write': 'ParquetWrite:',
         }[failure_kind]
-        assert expected_marker in error_message
-        assert str(failure) in error_message
+        assert error_message.kind is FailureKind.LOCAL
+        assert expected_marker in error_message.message
+        assert str(failure) in error_message.message
         assert archive_path.read_bytes() == original_bytes
         repository.extract.assert_called_once_with(
             str(archive_path), str(tmp_path)

@@ -1,0 +1,28 @@
+extend = "pyproject.toml"
+
+[lint]
+preview = true
+explicit-preview-rules = true
+extend-select = [
+  "PLR1702",
+  "PLR0915",
+  "RET505",
+  "RET506",
+  "RET507",
+  "RET508",
+  "PLR5501",
+  "N",
+  "ERA001",
+  "T100",
+  "T20",
+  "FIX",
+  "TD",
+  "PGH003",
+  "PGH004",
+  "RUF100",
+  "ANN401",
+]
+
+[lint.pylint]
+max-nested-blocks = 4
+max-statements = 50

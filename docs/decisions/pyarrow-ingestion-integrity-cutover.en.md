@@ -65,13 +65,18 @@ Parquets because multiple names cannot be replaced by one operation.
 
 ### Q4 — Per-source integrity rules
 
-The CVM inference and types in this historical decision were superseded by the [CVM exact text preservation contract](../user-guide/migration-cvm-exact-text.en.md), authorized on 2026-10-12. The other decisions remain applicable.
+The CVM inference and types in this historical decision were superseded by the [CVM exact text preservation contract](../user-guide/migration-cvm-exact-text.en.md), authorized on 2026-10-12. The short-row padding rule was superseded by the [CVM failure classification](cvm-download-failure-classification.en.md), authorized on 2026-12-11: short rows and blank lines are now rejected. The other decisions remain applicable.
 
 CVM performs a global text validation/inference pass followed by a second pass
 with an explicit schema. Short rows are padded at the end only; extra rows,
 missing headers, and ambiguous structures fail without publishing. A
 header-only CSV produces an empty Parquet with null fields, header order, and
 no pandas metadata.
+
+After release 0.2.0, the [quotation encoding contract](../user-guide/b3-docs.en.md#quotation-encoding)
+replaced the requirement for exactly 245 physical bytes in `01` records.
+The reader gained support for UTF-8 quotations that convert strictly and
+losslessly to the 245-byte Latin-1 layout. The other B3 rules in Q4 still apply.
 
 B3 accepts only blank lines, 00/99 controls, and type-01 records that are
 exactly 245 bytes. Every quotation field is validated before TPMERC filtering;

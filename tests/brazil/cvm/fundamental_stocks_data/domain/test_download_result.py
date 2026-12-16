@@ -1,6 +1,14 @@
+import math
+import pickle
+import re
+
 import pytest
 
-from globaldatafinance.brazil.cvm.ingestion.models import DownloadResultCVM
+from globaldatafinance.brazil.cvm.ingestion.models import (
+    DownloadFailureCVM,
+    DownloadResultCVM,
+    FailureKind,
+)
 
 
 @pytest.mark.unit
@@ -523,3 +531,244 @@ class TestDownloadResultIntegration:
             f'ITR_{year}' in result.failed_downloads
             for year in range(2010, 2015)
         )
+
+
+@pytest.mark.unit
+class TestDownloadFailureContract:
+    def test_kind_values_are_the_documented_strings(self):
+        assert [kind.value for kind in FailureKind] == [
+            'network',
+            'content',
+            'local',
+        ]
+        assert FailureKind('content') is FailureKind.CONTENT
+
+    def test_network_failure_keeps_status_and_server_wait(self):
+        failure = DownloadFailureCVM(
+            kind=FailureKind.NETWORK,
+            message='NetworkError: busy',
+            retry_after_seconds=120,
+            http_status=429,
+        )
+
+        assert failure.retry_after_seconds == 120.0
+        assert isinstance(failure.retry_after_seconds, float)
+        assert failure.http_status == 429
+        assert failure.member is None
+
+    def test_string_kind_is_normalized_to_the_enum(self):
+        failure = DownloadFailureCVM(kind='content', message='x', member='a')
+
+        assert failure.kind is FailureKind.CONTENT
+
+    def test_failure_is_immutable_and_comparable(self):
+        failure = DownloadFailureCVM(kind=FailureKind.LOCAL, message='disk')
+
+        with pytest.raises(AttributeError):
+            failure.message = 'changed'
+        assert failure == DownloadFailureCVM(
+            kind=FailureKind.LOCAL, message='disk'
+        )
+
+    @pytest.mark.parametrize(
+        ('options', 'message'),
+        [
+            (
+                {'kind': 'unknown', 'message': 'x'},
+                "'unknown' is not a valid FailureKind",
+            ),
+            (
+                {'kind': FailureKind.NETWORK, 'message': 'x', 'member': 'a'},
+                'member is only valid for content failures',
+            ),
+            (
+                {
+                    'kind': FailureKind.LOCAL,
+                    'message': 'x',
+                    'http_status': 500,
+                },
+                'retry_after_seconds and http_status are only valid for '
+                'network failures',
+            ),
+            (
+                {
+                    'kind': FailureKind.CONTENT,
+                    'message': 'x',
+                    'retry_after_seconds': 1,
+                },
+                'retry_after_seconds and http_status are only valid for '
+                'network failures',
+            ),
+            (
+                {
+                    'kind': FailureKind.NETWORK,
+                    'message': 'x',
+                    'retry_after_seconds': -1,
+                },
+                'retry_after_seconds must be finite and >= 0',
+            ),
+            (
+                {
+                    'kind': FailureKind.NETWORK,
+                    'message': 'x',
+                    'retry_after_seconds': math.inf,
+                },
+                'retry_after_seconds must be finite and >= 0',
+            ),
+            (
+                {
+                    'kind': FailureKind.NETWORK,
+                    'message': 'x',
+                    'retry_after_seconds': True,
+                },
+                'retry_after_seconds must be a number',
+            ),
+            (
+                {
+                    'kind': FailureKind.NETWORK,
+                    'message': 'x',
+                    'http_status': 99,
+                },
+                'http_status must be an HTTP status code',
+            ),
+            (
+                {
+                    'kind': FailureKind.NETWORK,
+                    'message': 'x',
+                    'http_status': True,
+                },
+                'http_status must be an HTTP status code',
+            ),
+            (
+                {'kind': FailureKind.CONTENT, 'message': 'x', 'member': ''},
+                'member must be a non-empty string or None',
+            ),
+        ],
+    )
+    def test_contradictory_values_are_rejected(self, options, message):
+        with pytest.raises(ValueError, match=re.escape(message)):
+            DownloadFailureCVM(**options)
+
+    def test_non_text_message_is_rejected(self):
+        with pytest.raises(TypeError):
+            DownloadFailureCVM(kind=FailureKind.LOCAL, message=None)
+
+
+@pytest.mark.unit
+class TestDownloadResultFailureViews:
+    def test_text_only_failures_are_reported_as_local(self):
+        result = DownloadResultCVM(failed_downloads={'DFP_2024': 'Error'})
+
+        assert result.failures == {
+            'DFP_2024': DownloadFailureCVM(
+                kind=FailureKind.LOCAL, message='Error'
+            )
+        }
+
+    def test_classified_failures_fill_the_text_view_without_mutation(self):
+        failure = DownloadFailureCVM(
+            kind=FailureKind.NETWORK, message='NetworkError: busy'
+        )
+        texts = {'ITR_2024': 'Error'}
+        failures = {'DFP_2024': failure}
+
+        result = DownloadResultCVM(failed_downloads=texts, failures=failures)
+
+        assert result.failed_downloads == {
+            'ITR_2024': 'Error',
+            'DFP_2024': 'NetworkError: busy',
+        }
+        assert result.failures['ITR_2024'].kind is FailureKind.LOCAL
+        assert texts == {'ITR_2024': 'Error'}
+        assert failures == {'DFP_2024': failure}
+
+    def test_conflicting_failure_views_are_rejected(self):
+        failure = DownloadFailureCVM(kind=FailureKind.LOCAL, message='disk')
+
+        with pytest.raises(ValueError, match='differs'):
+            DownloadResultCVM(
+                failed_downloads={'DFP_2024': 'other text'},
+                failures={'DFP_2024': failure},
+            )
+
+    def test_failure_values_must_be_classified_failures(self):
+        with pytest.raises(TypeError):
+            DownloadResultCVM(failures={'DFP_2024': 'text'})
+
+    def test_add_failure_updates_both_views(self):
+        result = DownloadResultCVM()
+        failure = DownloadFailureCVM(
+            kind=FailureKind.CONTENT, message='defect', member='m.csv'
+        )
+
+        result.add_failure('DFP_2024', failure)
+
+        assert result.failed_downloads == {'DFP_2024': 'defect'}
+        assert result.failures == {'DFP_2024': failure}
+        assert result.has_errors() is True
+
+    def test_results_built_from_one_dictionary_stay_independent(self):
+        shared = {
+            'DFP_2024': DownloadFailureCVM(
+                kind=FailureKind.LOCAL, message='disk'
+            )
+        }
+        first = DownloadResultCVM(failures=shared)
+        second = DownloadResultCVM(failures=shared)
+
+        first.add_failure(
+            'DFP_2023',
+            DownloadFailureCVM(kind=FailureKind.NETWORK, message='busy'),
+        )
+
+        assert list(first.failures) == list(first.failed_downloads)
+        assert list(second.failures) == ['DFP_2024']
+        assert list(second.failed_downloads) == ['DFP_2024']
+        assert list(shared) == ['DFP_2024']
+
+    def test_recording_outcomes_never_mutates_caller_collections(self):
+        successes = ['DFP_2022']
+        texts = {'ITR_2024': 'Error'}
+
+        result = DownloadResultCVM(
+            successful_downloads=successes, failed_downloads=texts
+        )
+        result.add_success_downloads('DFP_2023')
+        result.add_error_downloads('FRE_2024', 'disk')
+
+        assert successes == ['DFP_2022']
+        assert texts == {'ITR_2024': 'Error'}
+        assert result.successful_downloads == ['DFP_2022', 'DFP_2023']
+        assert list(result.failures) == ['ITR_2024', 'FRE_2024']
+
+    def test_add_failure_rejects_unclassified_values(self):
+        with pytest.raises(TypeError):
+            DownloadResultCVM().add_failure('DFP_2024', 'text')
+
+    def test_add_error_downloads_records_a_local_failure(self):
+        result = DownloadResultCVM()
+
+        result.add_error_downloads('DFP_2024', 'legacy text')
+
+        assert result.failures['DFP_2024'] == DownloadFailureCVM(
+            kind=FailureKind.LOCAL, message='legacy text'
+        )
+
+    def test_result_round_trips_through_pickle(self):
+        result = DownloadResultCVM(
+            successful_downloads=['DFP_2023'],
+            failures={
+                'DFP_2024': DownloadFailureCVM(
+                    kind=FailureKind.NETWORK,
+                    message='NetworkError: busy',
+                    retry_after_seconds=5.0,
+                    http_status=503,
+                )
+            },
+        )
+
+        attr = 'loads'
+        restored = getattr(pickle, attr)(pickle.dumps(result))
+
+        assert restored == result
+        assert restored.failures['DFP_2024'].http_status == 503

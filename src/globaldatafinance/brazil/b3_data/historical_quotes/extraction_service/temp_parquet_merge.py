@@ -5,15 +5,20 @@ from __future__ import annotations
 import contextlib
 from collections.abc import Iterator, Sequence
 from pathlib import Path
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING
 
 from .....macro_exceptions import ExtractionError, ParquetWriteError
 from ..async_execution import check_phase_cancellation
 from ..parquet_writer.metadata_verification import open_verified_parquet
-from ..parquet_writer.session import ROW_GROUP_LIMIT, B3ParquetWriterSession
+from ..parquet_writer.session import (
+    ROW_GROUP_LIMIT,
+    B3ParquetWriterSession,
+    discard_unpublished_artifact,
+)
 
 if TYPE_CHECKING:
-    from pyarrow import Schema
+    from pyarrow import RecordBatch, Schema
+    from pyarrow.parquet import ParquetFile
 
 
 def merge_temp_files_streaming(
@@ -48,8 +53,7 @@ def merge_temp_files_streaming(
     except Exception as error:
         with contextlib.suppress(Exception):
             session.close()
-        with contextlib.suppress(OSError):
-            final_output.unlink(missing_ok=True)
+        discard_unpublished_artifact(final_output)
         if isinstance(error, ExtractionError):
             raise
         raise ParquetWriteError(
@@ -75,14 +79,14 @@ def _validate_temporary_row_count(
     )
 
 
-def _cancellable_batches(source: Any) -> Iterator[Any]:
+def _cancellable_batches(source: ParquetFile) -> Iterator[RecordBatch]:
     for batch in source.iter_batches(batch_size=ROW_GROUP_LIMIT):
         check_phase_cancellation()
         yield batch
 
 
 def _copy_source_batches(
-    session: B3ParquetWriterSession, source: Any, path: Path
+    session: B3ParquetWriterSession, source: ParquetFile, path: Path
 ) -> None:
     """Check consumed source rows independently of the writer's flushes."""
     consumed = 0
@@ -116,7 +120,7 @@ def _open_validated_temporary(
     temp_file: Path,
     expected_schema: Schema,
     expected_rows: int | None,
-) -> Any:
+) -> ParquetFile:
     """Open a private source artifact only after its invariants hold."""
     if not temp_file.is_file():
         raise ExtractionError(

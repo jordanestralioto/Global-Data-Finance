@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import sys
 import time
 from pathlib import Path
 
@@ -16,27 +17,26 @@ BASELINE_RSS_MIB = 333.91
 
 
 def main(output_dir: Path) -> int:
-    """Measure the complete 2010-2026 CVM workflow on live source data."""
+    """Measure the full archive history of each supported CVM document."""
     if (
         not output_dir.is_dir()
         or output_dir.is_symlink()
         or any(output_dir.iterdir())
     ):
-        print('Output directory must exist and be empty')
+        sys.stdout.write('Output directory must exist and be empty\n')
         return 2
     client = FundamentalStocksDataCVM()
 
-    print('Running live CVM download and extraction for 2010-2026')
-    print(f'Output directory: {output_dir.resolve()}')
+    sys.stdout.write(
+        'Downloading and extracting the full history of each CVM document\n'
+    )
+    sys.stdout.write(f'Output directory: {output_dir.resolve()}\n')
     sampler = RssSampler()
     sampler.start()
     started = time.perf_counter()
     try:
         result = client.download(
             destination_path=str(output_dir),
-            list_docs=[],
-            initial_year=2010,
-            last_year=2026,
             automatic_extractor=True,
         )
     finally:
@@ -49,21 +49,20 @@ def main(output_dir: Path) -> int:
     )
     total_bytes = sum(path.stat().st_size for path in parquet_files)
     peak_rss_mib = sampler.parent_peak_bytes / (1024 * 1024)
-    difference_percent = (
-        (elapsed_seconds - BASELINE_SECONDS) / BASELINE_SECONDS * 100
-    )
 
-    print(f'Elapsed time: {elapsed_seconds:.2f} s')
-    print(f'Peak parent RSS: {peak_rss_mib:.2f} MiB')
-    print(f'Successful ZIPs: {result.success_count_downloads}')
-    print(f'Parquet files: {len(parquet_files)}')
-    print(f'Rows extracted: {total_rows:,}')
-    print(f'Parquet size: {total_bytes / (1024 * 1024):.2f} MiB')
-    print(f'Failed downloads: {result.error_count_downloads}')
-    print(f'Time versus baseline: {difference_percent:+.1f}%')
-    print(f'Historical baseline peak RSS: {BASELINE_RSS_MIB:.2f} MiB')
+    sys.stdout.write(f'Elapsed time: {elapsed_seconds:.2f} s\n')
+    sys.stdout.write(f'Peak parent RSS: {peak_rss_mib:.2f} MiB\n')
+    sys.stdout.write(f'Successful ZIPs: {result.success_count_downloads}\n')
+    sys.stdout.write(f'Parquet files: {len(parquet_files)}\n')
+    sys.stdout.write(f'Rows extracted: {total_rows:,}\n')
+    sys.stdout.write(f'Parquet size: {total_bytes / (1024 * 1024):.2f} MiB\n')
+    sys.stdout.write(f'Failed downloads: {result.error_count_downloads}\n')
+    sys.stdout.write(
+        f'Historical 2010-2026 baseline: {BASELINE_SECONDS:.2f} s, '
+        f'{BASELINE_RSS_MIB:.2f} MiB peak RSS\n'
+    )
     for document_key, error in result.failed_downloads.items():
-        print(f'  {document_key}: {error}')
+        sys.stdout.write(f'  {document_key}: {error}\n')
     return 1 if result.error_count_downloads else 0
 
 

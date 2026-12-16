@@ -88,8 +88,9 @@ def test_success_preserves_all_original_archive_members(
     ]
 
 
+@pytest.mark.parametrize('initial_year', [None, 2003])
 def test_ipe_download_includes_all_historical_years(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, initial_year: int | None
 ) -> None:
     """The facade accepts the official IPE history starting in 2003."""
     client = FundamentalStocksDataCVM()
@@ -110,7 +111,7 @@ def test_ipe_download_includes_all_historical_years(
     client.download(
         str(tmp_path / 'output'),
         list_docs=['IPE', 'DFP'],
-        initial_year=2003,
+        initial_year=initial_year,
         last_year=2010,
     )
 

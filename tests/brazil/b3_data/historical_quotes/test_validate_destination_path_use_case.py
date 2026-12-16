@@ -195,7 +195,9 @@ class TestVerifyDestinationPathsUseCaseB3:
         test_dir = tmp_path / 'os_error'
         mock_mkdir.side_effect = OSError('Generic OS error')
 
-        with pytest.raises(OSError) as exc_info:
+        with pytest.raises(
+            OSError, match='Failed to create directory'
+        ) as exc_info:
             VerifyDestinationPathsUseCaseB3.execute(str(test_dir))
 
         assert 'Failed to create directory' in str(exc_info.value)

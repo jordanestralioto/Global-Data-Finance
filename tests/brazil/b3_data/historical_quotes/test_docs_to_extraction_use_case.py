@@ -94,9 +94,6 @@ class TestCreateDocsToExtractUseCaseExecute:
         )
 
     @patch(
-        'globaldatafinance.brazil.b3_data.historical_quotes.client.ValidateCotahistInputUseCaseB3'
-    )
-    @patch(
         'globaldatafinance.brazil.b3_data.historical_quotes.client.CreateSetAssetsUseCaseB3'
     )
     @patch(
@@ -110,7 +107,6 @@ class TestCreateDocsToExtractUseCaseExecute:
         mock_verify_path,
         mock_range_years,
         mock_set_assets,
-        _mock_validate_input,
     ):
         mock_set_assets.execute.return_value = {'ações', 'etf'}
         mock_range_years.execute.return_value = range(2020, 2025)
@@ -253,9 +249,6 @@ class TestCreateDocsToExtractUseCaseExecute:
         )
 
     @patch(
-        'globaldatafinance.brazil.b3_data.historical_quotes.client.ValidateCotahistInputUseCaseB3'
-    )
-    @patch(
         'globaldatafinance.brazil.b3_data.historical_quotes.client.CreateSetAssetsUseCaseB3'
     )
     @patch(
@@ -269,7 +262,6 @@ class TestCreateDocsToExtractUseCaseExecute:
         mock_verify_path,
         mock_range_years,
         mock_set_assets,
-        _mock_validate_input,
     ):
         mock_set_assets.execute.return_value = {'ações', 'etf'}
         mock_range_years.execute.return_value = range(2020, 2025)
@@ -365,9 +357,6 @@ class TestCreateDocsToExtractUseCaseExecute:
             use_case.execute()
 
     @patch(
-        'globaldatafinance.brazil.b3_data.historical_quotes.client.ValidateCotahistInputUseCaseB3'
-    )
-    @patch(
         'globaldatafinance.brazil.b3_data.historical_quotes.client.CreateSetAssetsUseCaseB3'
     )
     @patch(
@@ -381,7 +370,6 @@ class TestCreateDocsToExtractUseCaseExecute:
         mock_verify_path,
         mock_range_years,
         mock_set_assets,
-        _mock_validate_input,
     ):
         mock_set_assets.execute.return_value = {'ações'}
         mock_range_years.execute.return_value = range(2020, 2021)
@@ -399,9 +387,6 @@ class TestCreateDocsToExtractUseCaseExecute:
         self.catalog_resolver.assert_called_once()
 
     @patch(
-        'globaldatafinance.brazil.b3_data.historical_quotes.client.ValidateCotahistInputUseCaseB3'
-    )
-    @patch(
         'globaldatafinance.brazil.b3_data.historical_quotes.client.CreateSetAssetsUseCaseB3'
     )
     @patch(
@@ -415,7 +400,6 @@ class TestCreateDocsToExtractUseCaseExecute:
         mock_verify_path,
         mock_range_years,
         mock_set_assets,
-        _mock_validate_input,
     ):
         call_order = []
         mock_set_assets.execute.return_value = {'ações'}

@@ -37,6 +37,8 @@ CVM_DOCUMENT_WINDOWS: dict[str, tuple[int, int]] = {
 
 _CVM_DOCUMENT_ORDER = tuple(CVM_DOCUMENT_WINDOWS)
 
+_SINGLE_YEAR_MODES: tuple[Literal['fast', 'parity'], ...] = ('fast', 'parity')
+
 
 def build_cases(
     *,
@@ -136,17 +138,9 @@ def _build_cotahist_cases(
 ) -> list[ValidationCase]:
     if not raw_path:
         raise ValueError('--cotahist-path is required for COTAHIST cases')
-    if initial_year is None or last_year is None:
-        discovered = index_cotahist_catalog(raw_path)
-        if not discovered:
-            raise CotahistCatalogError(
-                'COTAHIST catalog contains no annual source files'
-            )
-        start = min(discovered) if initial_year is None else initial_year
-        end = max(discovered) if last_year is None else last_year
-    else:
-        start, end = initial_year, last_year
-        discovered = {}
+    start, end, discovered = _cotahist_year_window(
+        raw_path, initial_year, last_year
+    )
     if start < COTAHIST_START or end > COTAHIST_END or start > end:
         raise ValueError(
             f'COTAHIST years must be within {COTAHIST_START}..{COTAHIST_END}'
@@ -174,42 +168,15 @@ def _build_cotahist_cases(
         )
         for path in selected_by_year.values()
     )
-    cases: list[ValidationCase] = []
     snapshot_by_year = dict(zip(selected_by_year, snapshots, strict=True))
-    for year, path in selected_by_year.items():
-        snapshot = snapshot_by_year[year]
-        if modes in {'fast', 'all'}:
-            cases.append(
-                ValidationCase(
-                    case_id=f'cotahist-fast-{year}',
-                    source='cotahist',
-                    year=year,
-                    input_path=str(path),
-                    output_root='',
-                    mode='fast',
-                    input_size_bytes=snapshot.size_bytes,
-                    input_sha256=snapshot.sha256,
-                    initial_year=year,
-                    last_year=year,
-                    input_files=(snapshot,),
-                )
-            )
-        if modes in {'parity', 'all'}:
-            cases.append(
-                ValidationCase(
-                    case_id=f'cotahist-parity-{year}',
-                    source='cotahist',
-                    year=year,
-                    input_path=str(path),
-                    output_root='',
-                    mode='parity',
-                    input_size_bytes=snapshot.size_bytes,
-                    input_sha256=snapshot.sha256,
-                    initial_year=year,
-                    last_year=year,
-                    input_files=(snapshot,),
-                )
-            )
+    single_modes = [
+        mode for mode in _SINGLE_YEAR_MODES if modes in {mode, 'all'}
+    ]
+    cases = [
+        _single_year_case(year, path, snapshot_by_year[year], mode)
+        for year, path in selected_by_year.items()
+        for mode in single_modes
+    ]
     if modes == 'all':
         first_path = selected_by_year[start]
         first_snapshot = snapshot_by_year[start]
@@ -230,6 +197,44 @@ def _build_cotahist_cases(
             )
         )
     return cases
+
+
+def _cotahist_year_window(
+    raw_path: str, initial_year: int | None, last_year: int | None
+) -> tuple[int, int, dict[int, list[Path]]]:
+    """Resolve the requested years, indexing the catalog for an open bound."""
+    if initial_year is not None and last_year is not None:
+        return initial_year, last_year, {}
+    discovered = index_cotahist_catalog(raw_path)
+    if not discovered:
+        raise CotahistCatalogError(
+            'COTAHIST catalog contains no annual source files'
+        )
+    start = min(discovered) if initial_year is None else initial_year
+    end = max(discovered) if last_year is None else last_year
+    return start, end, discovered
+
+
+def _single_year_case(
+    year: int,
+    path: Path,
+    snapshot: ValidationInputSnapshot,
+    mode: Literal['fast', 'parity'],
+) -> ValidationCase:
+    """Build one fast or parity case for a single annual source."""
+    return ValidationCase(
+        case_id=f'cotahist-{mode}-{year}',
+        source='cotahist',
+        year=year,
+        input_path=str(path),
+        output_root='',
+        mode=mode,
+        input_size_bytes=snapshot.size_bytes,
+        input_sha256=snapshot.sha256,
+        initial_year=year,
+        last_year=year,
+        input_files=(snapshot,),
+    )
 
 
 def _build_cvm_cases(

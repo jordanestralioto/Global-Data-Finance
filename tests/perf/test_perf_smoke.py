@@ -13,17 +13,21 @@ Compare with the baseline::
 
 from __future__ import annotations
 
-from typing import Any
-
 import pytest
 
-from globaldatafinance.brazil.b3_data.historical_quotes import CotahistParserB3
+from globaldatafinance.brazil.b3_data.historical_quotes import (
+    CotahistParserB3,
+    cotahist_parser,
+)
 from globaldatafinance.brazil.cvm.fundamental_stocks_data.client import (
     generate_urls,
 )
 from tests.support.builders import build_cotahist_record
 
-pytestmark = [pytest.mark.perf, pytest.mark.slow]
+pytestmark = [
+    pytest.mark.perf,  # skip-reason: opt-in benchmark tier
+    pytest.mark.slow,  # skip-reason: opt-in benchmark tier
+]
 
 
 def test_benchmark_cvm_url_generation(benchmark) -> None:
@@ -54,9 +58,9 @@ def test_benchmark_b3_cotahist_parse_line(benchmark) -> None:
     line = build_cotahist_record(year=2024, ticker='PETR4', market='010')
     target_codes = {'010', '020'}
 
-    def _run() -> dict[str, Any] | None:
-        return parser.parse_line(line, target_codes)
+    def _run() -> cotahist_parser.CsvRow | None:
+        return parser.parse_line_to_csv_row(line, target_codes)
 
     parsed = benchmark(_run)
     assert parsed is not None
-    assert parsed['ticker'] == 'PETR4'
+    assert parsed[2] == 'PETR4'

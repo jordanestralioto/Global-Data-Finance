@@ -33,11 +33,11 @@ class ValidationInputSnapshot:
         }
 
 
-class ExternalFailure(RuntimeError):
+class ExternalFailureError(RuntimeError):
     """Indicate that a case could not be evaluated at its external boundary."""
 
 
-class NotPublished(RuntimeError):
+class NotPublishedError(RuntimeError):
     """Indicate that the official CVM endpoint has no published archive."""
 
 

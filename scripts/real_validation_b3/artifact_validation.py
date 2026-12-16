@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Mapping
+from datetime import date
 from pathlib import Path
 from typing import Any
 
@@ -137,29 +138,16 @@ def _validate_frame(
 ) -> dict[str, Any]:
     parquet = pq.ParquetFile(output_path)
     row_count = 0
-    first_date = None
-    last_date = None
+    first_date: date | None = None
+    last_date: date | None = None
     for batch in parquet.iter_batches(batch_size=BATCH_SIZE):
         dates = batch.column('data_pregao').to_pylist()
         markets = batch.column('tipo_mercado').to_pylist()
         if not dates or not markets:
             continue
         row_count += batch.num_rows
-        batch_first = min(dates)
-        batch_last = max(dates)
-        first_date = (
-            batch_first if first_date is None else min(first_date, batch_first)
-        )
-        last_date = (
-            batch_last if last_date is None else max(last_date, batch_last)
-        )
-        if any(
-            not isinstance(code, str)
-            or len(code) != 3
-            or not code.isascii()
-            or not code.isdecimal()
-            for code in markets
-        ):
+        first_date, last_date = _widen_range(first_date, last_date, dates)
+        if not all(_is_market_code(code) for code in markets):
             return {
                 'error': 'output contains an invalid TPMERC',
                 'date_range': None,
@@ -177,6 +165,28 @@ def _validate_frame(
         'error': None,
         'date_range': (first_date.isoformat(), last_date.isoformat()),
     }
+
+
+def _widen_range(
+    first: date | None, last: date | None, dates: list[date]
+) -> tuple[date, date]:
+    """Widen the observed trading-date range with one non-empty batch."""
+    batch_first = min(dates)
+    batch_last = max(dates)
+    return (
+        batch_first if first is None else min(first, batch_first),
+        batch_last if last is None else max(last, batch_last),
+    )
+
+
+def _is_market_code(code: object) -> bool:
+    """Return whether one TPMERC value is a three-digit ASCII code."""
+    return (
+        isinstance(code, str)
+        and len(code) == 3
+        and code.isascii()
+        and code.isdecimal()
+    )
 
 
 def validate_schema(output_path: Path) -> str | None:

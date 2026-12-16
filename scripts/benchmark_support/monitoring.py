@@ -4,7 +4,10 @@ from __future__ import annotations
 
 import importlib
 import threading
+from collections.abc import Callable
 from typing import Any, Protocol, cast
+
+MEBIBYTE = 1024**2
 
 
 class _MemoryInfo(Protocol):
@@ -36,14 +39,12 @@ class _PsutilModule(Protocol):
     NoSuchProcess: type[Exception]
     AccessDenied: type[Exception]
 
-    def Process(self) -> _Process: ...
+    Process: Callable[[], _Process]
 
     def virtual_memory(self) -> _VirtualMemory: ...
 
 
 psutil = cast(_PsutilModule, importlib.import_module('psutil'))
-
-MEBIBYTE = 1024**2
 
 
 class RssSampler:

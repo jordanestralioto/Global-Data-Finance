@@ -13,18 +13,20 @@ sys.path.append(
     str(Path(__file__).resolve().parents[3] / 'runtime' / 'review')
 )
 
-from review_scope import git_commit, scoped_files
-from runtime_support import (
+from review_contract import (
     CURRENT_SCHEMA_VERSION,
     build_default_verdict,
     build_empty_gate_report,
     build_empty_plan,
+    make_review_id,
+    now_iso,
+)
+from review_scope import git_commit, scoped_files
+from runtime_support import (
     ensure_session_layout,
     list_findings,
     load_or_migrate_artifact,
-    make_review_id,
     normalize_paths,
-    now_iso,
     resolve_session_dir,
     save_artifact,
 )

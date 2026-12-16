@@ -7,26 +7,46 @@ from _thread import LockType
 from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import nullcontext
-from contextvars import ContextVar, Token, copy_context
+from contextvars import ContextVar, copy_context
 from functools import partial
 from threading import Event, Lock
+from typing import Protocol
 
 from ....core import get_logger
 
-_phase_stop: ContextVar[Event | None] = ContextVar(
+
+class CancellationSignal(Protocol):
+    """Thread or spawn-process event that a phase polls for cancellation."""
+
+    def is_set(self) -> bool:
+        """Return whether cancellation was requested."""
+        ...
+
+
+class CancellationTrigger(Protocol):
+    """Thread or spawn-process event that its owner sets to cancel work."""
+
+    def set(self) -> None:
+        """Request cancellation."""
+        ...
+
+
+class CancellationEvent(CancellationSignal, CancellationTrigger, Protocol):
+    """Event created by an executor owner, polled by its workers."""
+
+
+_phase_stop: ContextVar[CancellationSignal | None] = ContextVar(
     'b3_phase_stop', default=None
 )
 logger = get_logger(__name__)
 
 
-def set_phase_cancellation(stop: Event | None) -> Token[Event | None]:
-    """Bind cooperative cancellation to the current execution context."""
-    return _phase_stop.set(stop)
+def set_phase_cancellation(stop: CancellationSignal | None) -> None:
+    """Bind cooperative cancellation for the rest of this execution context.
 
-
-def reset_phase_cancellation(token: Token[Event | None]) -> None:
-    """Restore the cancellation context that preceded the binding."""
-    _phase_stop.reset(token)
+    A worker binds once at startup; scoped bindings use :func:`run_phase`.
+    """
+    _phase_stop.set(stop)
 
 
 def check_phase_cancellation() -> None:

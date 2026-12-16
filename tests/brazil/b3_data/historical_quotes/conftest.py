@@ -9,11 +9,11 @@ import pytest
 
 from globaldatafinance.brazil.b3_data.historical_quotes.catalog import (
     select_cotahist_file,
-    validate_cotahist_catalog,
 )
 from globaldatafinance.brazil.b3_data.historical_quotes.errors import (
     CotahistCatalogError,
 )
+from tests.support.cotahist_catalog import validate_cotahist_catalog
 
 _LOCAL_DATA_COMMAND = (
     'COTAHIST_PATH=./cotahist_b3_local COTAHIST_TEST_YEAR=2023 '
@@ -29,7 +29,7 @@ def configured_dataset_path() -> Path:
     """Return the configured dataset directory or skip the opt-in suite."""
     configured_path = os.environ.get('COTAHIST_PATH')
     if not configured_path:
-        pytest.skip(
+        pytest.skip(  # skip-reason: opt-in suite without COTAHIST_PATH
             'COTAHIST_PATH is not set. Run the opt-in suite with: '
             f'{_LOCAL_DATA_COMMAND}'
         )

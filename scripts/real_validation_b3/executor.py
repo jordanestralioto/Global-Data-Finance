@@ -14,7 +14,7 @@ from globaldatafinance.brazil.b3_data.historical_quotes.errors import (
 )
 from globaldatafinance.macro_exceptions import ExtractionError
 
-from ..cotahist_oracle import OracleMismatch, reconcile_sources
+from ..cotahist_oracle import OracleMismatchError, reconcile_sources
 from ..real_validation_types import ValidationCase
 from ..real_validation_utils import emit_progress, failed_details
 from .artifact_validation import (
@@ -104,7 +104,7 @@ def execute_mode(
         )
         if expected_checksums is not None:
             validate_frozen_baseline(reconciliation)
-    except (OracleMismatch, OSError, RuntimeError, ValueError) as error:
+    except (OracleMismatchError, OSError, RuntimeError, ValueError) as error:
         return result, {
             'valid': False,
             'message': f'independent raw reconciliation failed: {error}',

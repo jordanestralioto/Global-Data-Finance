@@ -70,31 +70,8 @@ def _write_b3_parquet(
     """Write a small Parquet using the independent v2 contract."""
     values: dict[str, list[object]] = {}
     for field in independent_schema():
-        if pa.types.is_date32(field.type):
-            values[field.name] = [date(year, 1, 15)] * rows
-        elif pa.types.is_large_string(field.type):
-            if field.name == 'tipo_mercado':
-                value = market
-            elif field.name == 'ticker':
-                value = ticker
-            elif field.name == 'ano_origem':
-                value = str(year)
-            else:
-                value = 'fixture'
-            values[field.name] = [value] * rows
-        elif pa.types.is_decimal(field.type):
-            decimal_value = Decimal(
-                '1.000000' if field.type.scale == 6 else '1.00'
-            )
-            values[field.name] = [decimal_value] * rows
-        elif pa.types.is_binary(field.type) or pa.types.is_fixed_size_binary(
-            field.type
-        ):
-            values[field.name] = [bytes(245)] * rows
-        else:
-            values[field.name] = [
-                year if field.name == 'ano_origem' else 1
-            ] * rows
+        value = _fixture_value(field, year=year, ticker=ticker, market=market)
+        values[field.name] = [value] * rows
     schema = independent_schema().with_metadata(
         {
             b'globaldatafinance.b3.schema_version': b'2',
@@ -102,6 +79,28 @@ def _write_b3_parquet(
         }
     )
     pq.write_table(pa.Table.from_pydict(values, schema=schema), path)
+
+
+def _fixture_value(
+    field: pa.Field, *, year: int, ticker: str, market: str
+) -> object:
+    """Return the value every fixture row stores in one v2 field."""
+    if pa.types.is_date32(field.type):
+        return date(year, 1, 15)
+    if pa.types.is_large_string(field.type):
+        text = {
+            'tipo_mercado': market,
+            'ticker': ticker,
+            'ano_origem': str(year),
+        }
+        return text.get(field.name, 'fixture')
+    if pa.types.is_decimal(field.type):
+        return Decimal('1.000000' if field.type.scale == 6 else '1.00')
+    if pa.types.is_binary(field.type) or pa.types.is_fixed_size_binary(
+        field.type
+    ):
+        return bytes(245)
+    return year if field.name == 'ano_origem' else 1
 
 
 def _b3_result(output_path: Path, *, records: int = 1) -> dict[str, Any]:

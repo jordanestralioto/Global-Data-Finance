@@ -9,6 +9,7 @@ from contextlib import ExitStack
 from pathlib import Path
 
 from ...macro_exceptions import ExtractionError
+from .ownership import OWNER_RECORD_NAME
 
 
 def remove_owned_tree(
@@ -21,7 +22,7 @@ def remove_owned_tree(
     if os.open not in os.supports_dir_fd:
         _require_identity(path.lstat(), expected_identity, path)
         for child_path in sorted(
-            path.iterdir(), key=lambda entry: entry.name == 'owner.json'
+            path.iterdir(), key=lambda entry: entry.name == OWNER_RECORD_NAME
         ):
             if child_path.is_dir() and not child_path.is_symlink():
                 shutil.rmtree(child_path)
@@ -40,7 +41,7 @@ def remove_owned_tree(
         _require_identity(os.fstat(descriptor), expected_identity, path)
         with os.scandir(descriptor) as children:
             ordered = sorted(
-                children, key=lambda entry: entry.name == 'owner.json'
+                children, key=lambda entry: entry.name == OWNER_RECORD_NAME
             )
             for child in ordered:
                 if child.is_dir(follow_symlinks=False):

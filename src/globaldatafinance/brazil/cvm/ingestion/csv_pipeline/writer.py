@@ -4,9 +4,10 @@ from __future__ import annotations
 
 import errno
 import hashlib
+from collections.abc import Iterable, Iterator
 from contextlib import suppress
 from pathlib import Path
-from typing import Any, NoReturn
+from typing import NoReturn
 
 import pyarrow as pa
 import pyarrow.csv as pacsv
@@ -19,6 +20,7 @@ from .....macro_exceptions import (
 )
 from .....macro_infra.transactional_publication import FileOperations
 from .....macro_infra.transactional_publication.durability import sync_file
+from ..parquet_metadata import CONTENT_SHA256_KEY
 from ..parquet_validation import validate_parquet_data
 from .constants import ROW_GROUP_BYTES, ROW_GROUP_SIZE
 from .models import CsvAnalysis, CsvPipelineResult, EncodingPlan
@@ -101,7 +103,7 @@ def _write_arrow_batches(
     source: ReopenableCsvSource,
     utf8_source: Path | None,
     plan: EncodingPlan,
-    writer: Any,
+    writer: pq.ParquetWriter,
     schema: pa.Schema,
     output_path: Path,
     *,
@@ -110,8 +112,6 @@ def _write_arrow_batches(
     """Stream explicitly typed Arrow CSV batches into fixed row groups."""
     rows_written = 0
     row_groups: list[int] = []
-    pending_batches: list[Any] = []
-    pending_rows = 0
     row_group_size = min(
         ROW_GROUP_SIZE,
         max(1, ROW_GROUP_BYTES // (max_record_bytes + 8 * len(schema))),
@@ -136,28 +136,11 @@ def _write_arrow_batches(
                     strings_can_be_null=False,
                 ),
             )
-            for batch in reader:
-                offset = 0
-                while offset < batch.num_rows:
-                    size = min(
-                        row_group_size - pending_rows,
-                        batch.num_rows - offset,
-                    )
-                    pending_batches.append(batch.slice(offset, size))
-                    pending_rows += size
-                    offset += size
-                    if pending_rows == row_group_size:
-                        _write_row_group(
-                            writer, pending_batches, schema, output_path
-                        )
-                        rows_written += pending_rows
-                        row_groups.append(pending_rows)
-                        pending_batches.clear()
-                        pending_rows = 0
-            if pending_rows:
-                _write_row_group(writer, pending_batches, schema, output_path)
-                rows_written += pending_rows
-                row_groups.append(pending_rows)
+            for group in _row_group_slices(reader, row_group_size):
+                group_rows = sum(batch.num_rows for batch in group)
+                _write_row_group(writer, group, schema, output_path)
+                rows_written += group_rows
+                row_groups.append(group_rows)
     except (ExtractionError, ParquetWriteError, DiskFullError):
         raise
     except OSError as error:
@@ -168,9 +151,30 @@ def _write_arrow_batches(
     return rows_written, row_groups
 
 
+def _row_group_slices(
+    batches: Iterable[pa.RecordBatch], size: int
+) -> Iterator[list[pa.RecordBatch]]:
+    """Regroup Arrow batches into consecutive slices of ``size`` rows."""
+    pending: list[pa.RecordBatch] = []
+    pending_rows = 0
+    for batch in batches:
+        offset = 0
+        while offset < batch.num_rows:
+            taken = min(size - pending_rows, batch.num_rows - offset)
+            pending.append(batch.slice(offset, taken))
+            pending_rows += taken
+            offset += taken
+            if pending_rows == size:
+                yield pending
+                pending = []
+                pending_rows = 0
+    if pending_rows:
+        yield pending
+
+
 def _write_row_group(
-    writer: Any,
-    batches: list[Any],
+    writer: pq.ParquetWriter,
+    batches: list[pa.RecordBatch],
     schema: pa.Schema,
     output_path: Path,
 ) -> None:
@@ -199,7 +203,7 @@ def validate_parquet(
                 parquet,
                 rows,
                 expected_content_sha256=(schema.metadata or {})[
-                    b'cvm.content-sha256'
+                    CONTENT_SHA256_KEY
                 ].decode('ascii'),
             )
     except (pa.ArrowException, ValueError) as error:
@@ -213,7 +217,7 @@ def validate_parquet(
 
 def _validate_parquet_metadata(
     source: ReopenableCsvSource,
-    parquet: Any,
+    parquet: pq.ParquetFile,
     schema: pa.Schema,
     rows: int,
     row_groups: list[int],

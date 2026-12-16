@@ -5,9 +5,17 @@ from .application import (
     FundamentalStocksDataCVM,
     HistoricalQuotesB3,
 )
+from .brazil.cvm.ingestion.models import (
+    DownloadFailureCVM,
+    DownloadResultCVM,
+    FailureKind,
+)
 
 __all__ = [
+    'DownloadFailureCVM',
+    'DownloadResultCVM',
     'ExtractionResultB3',
+    'FailureKind',
     'FundamentalStocksDataCVM',
     'HistoricalQuotesB3',
 ]

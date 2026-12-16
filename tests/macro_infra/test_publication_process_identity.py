@@ -12,6 +12,7 @@ import pytest
 
 from globaldatafinance.macro_exceptions import ExtractionError
 from globaldatafinance.macro_infra.transactional_publication import (
+    PublicationPhase,
     TransactionalPublisher,
 )
 from globaldatafinance.macro_infra.transactional_publication.ownership import (
@@ -40,7 +41,7 @@ def test_live_pid_start_mismatch_preserves_interrupted_publication(
     )
     interrupted.mark_validated()
     interrupted._prepare_backups()
-    interrupted.manifest.phase = 'PUBLISHING'
+    interrupted.manifest.phase = PublicationPhase.PUBLISHING
     publisher._write_manifest(interrupted.manifest, interrupted.manifest_path)
     publisher.operations.replace(staged, final)
     interrupted.manifest.artifacts[0].published = True

@@ -35,7 +35,7 @@ jobs:
         run: uv sync --locked --all-extras --dev
 
       - name: Validate documentation contracts
-        run: uv run --locked --no-sync python scripts/check-docs-contracts.py
+        run: uv run --locked --no-sync python scripts/check_docs_contracts.py
 
       - name: Build documentation
         run: uv run --locked --no-sync mkdocs build --strict

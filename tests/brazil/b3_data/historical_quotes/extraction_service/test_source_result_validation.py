@@ -204,6 +204,7 @@ async def test_rejected_worker_results_preserve_output_and_clean_staging(
     expected = {path, output}
     if os.name == 'nt':
         guard = tmp_path / WINDOWS_GUARD_NAME
-        assert guard.is_file() and guard.read_bytes() == b''
+        assert guard.is_file()
+        assert guard.read_bytes() == b''
         expected.add(guard)
     assert set(tmp_path.iterdir()) == expected

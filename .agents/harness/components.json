@@ -46,7 +46,7 @@
       "source": "skills/i18n-localization"
     },
     "skills/lint-and-validate": {
-      "hasScripts": true,
+      "hasScripts": false,
       "requires": [
         "tools/check-max-lines"
       ],
@@ -99,18 +99,20 @@
     },
     "skills/review-workflow": {
       "hasScripts": true,
+      "optionalRequires": [
+        "skills/agents-md-author",
+        "skills/api-patterns",
+        "skills/architecture",
+        "skills/database-design",
+        "skills/red-team-tactics",
+        "skills/structural-inspector"
+      ],
       "requires": [
         "runtime/review",
         "skills/lint-and-validate",
         "skills/vulnerability-scanner",
-        "skills/red-team-tactics",
-        "skills/architecture",
-        "skills/api-patterns",
-        "skills/database-design",
-        "skills/structural-inspector",
         "skills/systematic-debugging",
-        "skills/testing-patterns",
-        "skills/agents-md-author"
+        "skills/testing-patterns"
       ],
       "source": "skills/review-workflow"
     },
@@ -120,19 +122,14 @@
       "source": "skills/server-management"
     },
     "skills/skill-governance": {
-      "hasScripts": false,
+      "hasScripts": true,
       "requires": [],
       "source": "skills/skill-governance"
     },
     "skills/structural-inspector": {
-      "hasScripts": true,
-      "requires": [],
-      "source": "skills/structural-inspector"
-    },
-    "skills/supabase": {
       "hasScripts": false,
       "requires": [],
-      "source": "skills/supabase"
+      "source": "skills/structural-inspector"
     },
     "skills/systematic-debugging": {
       "hasScripts": false,
@@ -140,14 +137,9 @@
       "source": "skills/systematic-debugging"
     },
     "skills/testing-patterns": {
-      "hasScripts": true,
+      "hasScripts": false,
       "requires": [],
       "source": "skills/testing-patterns"
-    },
-    "skills/ui-ux": {
-      "hasScripts": true,
-      "requires": [],
-      "source": "skills/ui-ux"
     },
     "skills/vulnerability-scanner": {
       "hasScripts": true,
@@ -228,6 +220,13 @@
       "hasScripts": false,
       "requires": [],
       "source": "workflows/pre-commit-fix.prompt.md"
+    },
+    "workflows/setup-quality-gates": {
+      "hasScripts": false,
+      "requires": [
+        "skills/local-quality-gates"
+      ],
+      "source": "workflows/setup-quality-gates.prompt.md"
     }
   }
 }

@@ -29,7 +29,7 @@ pytestmark = pytest.mark.unit
             'initial_backoff=1.0, max_backoff=120.0, '
             'backoff_multiplier=2.0, http2=True, automatic_extractor=False, '
             'user_agent=None, follow_redirects=True, archive_limits=None, '
-            'allowed_unc_roots=None)',
+            'allowed_unc_roots=None, max_retry_after=300.0)',
         ),
         (
             CvmDownloadAdapter.download_docs,

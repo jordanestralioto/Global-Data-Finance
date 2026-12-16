@@ -38,8 +38,8 @@ from .real_validation_b3 import execute_cotahist_case
 from .real_validation_cvm import execute_cvm_case
 from .real_validation_report import build_case_result
 from .real_validation_types import (
-    ExternalFailure,
-    NotPublished,
+    ExternalFailureError,
+    NotPublishedError,
     ValidationCase,
 )
 from .real_validation_utils import temporary_paths
@@ -100,9 +100,9 @@ def execute_case(
             else:
                 details = execute_cvm_case(case, workspace, timeout)
             result.update(details)
-    except NotPublished as error:
+    except NotPublishedError as error:
         result.update({'status': 'not_published', 'message': str(error)})
-    except ExternalFailure as error:
+    except ExternalFailureError as error:
         result.update({'status': 'external_failure', 'message': str(error)})
     except _CASE_FAILURES as error:
         with log_path.open('a', encoding='utf-8') as log_handle:

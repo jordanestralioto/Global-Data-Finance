@@ -59,21 +59,56 @@ additional backoff. Diagnostics retain the original status. Status selection
 takes precedence over keywords in the message or URL; timeouts and connection
 failures continue to use the shared strategy.
 
+A `SecurityError`, such as a rejected redirect or a download above the byte
+limit, also ends the attempt without retry. Message-fallback keywords in the
+host or path do not change that decision.
+
+An HTTP 200 response whose body does not start with the ZIP signature, such as
+a maintenance page, is a network failure: the temporary file is removed and
+the retry policy decides whether to try again.
+
+### Retry-After in CVM Downloads
+
+Every HTTP error response, at least `429` and `503`, has its `Retry-After`
+header read in both forms: seconds, written with ASCII digits alone and allowing
+leading zeros, and an HTTP-date in one of the three RFC 9110 forms (IMF-fixdate,
+RFC 850, or asctime), always in GMT and with the weekday matching the date. An
+RFC 850 date, whose year has two digits, that lies more than 50 years ahead,
+compared to the second, belongs to the previous century. A date in the past
+means `0`; any other form, such as a negative, signed, or fractional value,
+another time zone, or more than 18 significant digits, is ignored. The status
+and wait are kept in `NetworkError.status_code` and
+`NetworkError.retry_after_seconds` and reach the result as
+`DownloadFailureCVM.http_status` and `DownloadFailureCVM.retry_after_seconds`.
+
+- With `max_retries=0` (`DATAFINANCE_NETWORK_MAX_RETRIES=0`), the library never
+  waits: the failure returns with the value requested by the server, without a
+  cap, so the caller reschedules through its own queue.
+- With `max_retries > 0`, the next attempt waits the larger of `Retry-After`
+  and the exponential backoff.
+- When the server asks for more than the internal 300-second limit
+  (`CvmDownloadAdapter(max_retry_after=...)`), the library never retries early:
+  it ends the attempts and returns the failure with the requested value.
+
 ### HTTP Limits and Redirects
 
 The download byte limit requires `Accept-Encoding: identity`. Responses with
 other HTTP content encodings are rejected before reading, including redirect
 responses; internal ZIP compression remains supported and is checked against
-extraction limits. The byte counter also limits intermediate redirect bodies
-without `Content-Length`. Calls to the shared adapter without a byte limit
-retain existing HTTP content decoding.
+extraction limits. An HTTP error response (4xx or 5xx) with a compressed or
+oversized body keeps its status and `Retry-After` for classification: its body
+is never read, and any read of it is refused. The byte counter also limits
+intermediate redirect bodies without `Content-Length`. Calls to the shared
+adapter without a byte limit retain existing HTTP content decoding.
 
 Downloads with HTTP `identity` encoding compare received bytes with the valid
-`Content-Length` from that same GET response. A mismatch rejects and removes
-only the attempt's staging file; CVM applies its transport-failure retry policy.
-Missing or invalid metadata does not bypass byte limits or complete ZIP
-validation. CVM does not issue HEAD after downloading, avoiding comparisons
-between different representations when the source republishes a file.
+`Content-Length` from that same GET response, written with ASCII decimal digits
+alone; a sign, separator, space, or other digit declares no length. A mismatch
+rejects and removes only the attempt's staging file; CVM applies its
+transport-failure retry policy. Missing or invalid metadata does not bypass
+byte limits or complete ZIP validation. CVM does not issue HEAD after
+downloading, avoiding comparisons between different representations when the
+source republishes a file.
 
 HEAD also requests `identity` and closes bodies without reading or decoding,
 including redirect bodies. The `Content-Length` header is preserved as
@@ -83,6 +118,13 @@ In the shared HTTP adapter, redirects changing scheme, host, or port retain
 only `Accept`, `Accept-Encoding`, `Accept-Language`, `Connection`, `Host`, and
 `User-Agent`. Credentials and custom headers are confined to the initial
 origin. CVM header configuration supplies `User-Agent` when provided.
+
+Every redirect hop is checked before it is sent. A request that starts on
+HTTPS never continues on another scheme, including on the same host. CVM also
+confines redirects to the requested origin, `https://dados.cvm.gov.br`; another
+host or port is rejected. The shared adapter raises `SecurityError` reporting
+only the target origin. In CVM, the failure is recorded in `failed_downloads`
+and the caller's previous ZIP is preserved.
 
 ______________________________________________________________________
 

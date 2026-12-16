@@ -22,8 +22,8 @@ from globaldatafinance.brazil.cvm.fundamental_stocks_data.errors import (
 )
 from globaldatafinance.brazil.cvm.ingestion.models import DownloadResultCVM
 from scripts.real_validation_types import (
-    ExternalFailure,
-    NotPublished,
+    ExternalFailureError,
+    NotPublishedError,
     ValidationCase,
 )
 
@@ -150,7 +150,7 @@ def test_probe_classifies_unpublished_cvm_archives(
     case = _cvm_case()
     _patch_probe_client(monkeypatch, _Response(status_code))
 
-    with pytest.raises(NotPublished, match=str(status_code)):
+    with pytest.raises(NotPublishedError, match=str(status_code)):
         cvm.probe_official_endpoint(case, 4.0)
 
 
@@ -161,7 +161,7 @@ def test_probe_classifies_other_http_status_as_external_failure(
     case = _cvm_case()
     clients = _patch_probe_client(monkeypatch, _Response(302))
 
-    with pytest.raises(ExternalFailure, match='302'):
+    with pytest.raises(ExternalFailureError, match='302'):
         cvm.probe_official_endpoint(case, 4.0)
 
     assert len(clients) == 1
@@ -194,7 +194,7 @@ def test_probe_classifies_network_and_timeout_failures(
 
     monkeypatch.setattr(cvm.httpx, 'Client', FailingClient)
 
-    with pytest.raises(ExternalFailure, match='endpoint unavailable'):
+    with pytest.raises(ExternalFailureError, match='endpoint unavailable'):
         cvm.probe_official_endpoint(case, 4.0)
 
 

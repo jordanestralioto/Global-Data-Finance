@@ -43,7 +43,7 @@ def test_distribution_without_implemented_safety_module_is_rejected(
 
 
 @pytest.mark.parametrize(
-    'wheel_version,source_version,expected',
+    ('wheel_version', 'source_version', 'expected'),
     [
         ('0.2.0', '0.1.5', '0.2.0'),
         ('0.2.0', '0.1.5', None),

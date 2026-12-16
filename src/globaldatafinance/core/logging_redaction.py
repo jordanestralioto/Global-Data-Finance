@@ -5,7 +5,6 @@ from __future__ import annotations
 import re
 from collections.abc import Mapping
 from logging import LogRecord
-from typing import Any
 from urllib.parse import unquote_plus
 
 REDACTED = '[REDACTED]'
@@ -103,7 +102,7 @@ def _redact_field(match: re.Match[str]) -> str:
     return f'{quote}{REDACTED}{quote}'
 
 
-def redact_log_value(key: str, value: Any) -> str:
+def redact_log_value(key: str, value: object) -> str:
     """Render one context value while redacting sensitive fields."""
     if _SENSITIVE_KEY_RE.search(key):
         return REDACTED
@@ -134,7 +133,7 @@ def format_structured_message(message: str, record: LogRecord) -> str:
     return redact_log_text(message)
 
 
-def _render_value(value: Any) -> str:
+def _render_value(value: object) -> str:
     if isinstance(value, Mapping):
         rendered = ', '.join(
             f'{key}={redact_log_value(str(key), nested)}'

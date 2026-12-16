@@ -50,6 +50,36 @@ The baseline strategy enforces two complementary rules:
   existing file's exact line-count cap; any growth beyond it fails the gate.
   Remove entries when files return below their fixed role limit.
 
+### 2.5 Ruff and Structural Lint Baseline
+
+Ruff has no identity baseline, and its shortcuts defeat the gate:
+`--add-noqa` writes suppression comments that `check_diff_sanity.py` rejects,
+and a `per-file-ignores` entry hides every new finding of that rule in the
+file. Compare identities from Ruff's JSON instead:
+
+1. Run `ruff check --ignore-noqa --output-format json --exit-zero <scope>`
+   read-only, without `--fix`.
+2. Identify each finding by repository-relative path, rule code, qualified
+   name of the innermost function or class that encloses the reported row
+   (from Python's `ast`; `<module>` outside one), and the message with its
+   numbers removed. Count repeated identities.
+3. Fail when an identity occurs more often than the baseline records. A fixed
+   finding leaves a stale entry that also fails until it is removed, so the
+   baseline only shrinks.
+
+Neither the message nor the row identifies a structural finding by itself.
+`C901` names the routine, but `PLR0915` reports `Too many statements (55 > 50)`
+and `PLR1702` `Too many nested blocks (6 > 4)`, with no routine name and with a
+measured value that changes on every edit; `PLR1702` reports the row of the
+block where the deep nesting starts, not of the `def`.
+
+### 2.6 Clippy and golangci-lint
+
+Neither keeps an identity baseline. golangci-lint `new-from-merge-base` limits
+reports to changed lines, which is partial coverage, not identity. Normalize
+their JSON output with the identity rule of section 2.5, or report partial
+coverage.
+
 ## 3. Ratchet Workflow
 
 1. When cleaning up a file, remove resolved finding IDs from the baseline.

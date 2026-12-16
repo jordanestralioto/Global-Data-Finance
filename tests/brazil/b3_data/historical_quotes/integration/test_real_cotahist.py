@@ -21,7 +21,10 @@ from globaldatafinance.brazil.b3_data.historical_quotes.zip_reader import (
 from globaldatafinance.macro_exceptions import ExtractionError
 from tests.support.builders import write_cotahist_zip
 
-pytestmark = [pytest.mark.integration, pytest.mark.real_data]
+pytestmark = [
+    pytest.mark.integration,
+    pytest.mark.real_data,  # skip-reason: caller-provided COTAHIST files
+]
 
 _SAMPLE_RECORD_COUNT = 20_000
 _FULL_TABLE_COMPARE_LIMIT_BYTES = 256 * 1024 * 1024
@@ -74,15 +77,14 @@ async def test_real_cotahist_catalog_resolves_one_line_per_available_input(
     for year, paths in sorted(local_cotahist_catalog.items()):
         for path in paths:
             assert path.name.casefold().startswith(f'cotahist_a{year}')
-            iterator = reader.iter_lines(str(path))
-            _line, context = next(iterator)
-            assert context.source_basename == path.name
+            raw = next(reader.iter_raw_lines(str(path)))
+            assert raw.context.source_basename == path.name
             inspected += 1
     assert inspected >= 1
 
 
 @pytest.mark.asyncio
-@pytest.mark.slow
+@pytest.mark.slow  # skip-reason: extracts a real COTAHIST sample twice
 async def test_real_cotahist_limited_sample_has_fast_slow_arrow_parity(
     local_cotahist: tuple[Path, int], tmp_path: Path
 ) -> None:
@@ -113,7 +115,7 @@ async def test_real_cotahist_limited_sample_has_fast_slow_arrow_parity(
 
 
 @pytest.mark.asyncio
-@pytest.mark.slow
+@pytest.mark.slow  # skip-reason: extracts a full real COTAHIST year
 async def test_real_cotahist_full_year_fast_has_stable_arrow_contract(
     local_cotahist: tuple[Path, int], tmp_path: Path
 ) -> None:
@@ -135,7 +137,7 @@ async def test_real_cotahist_full_year_fast_has_stable_arrow_contract(
 
 
 @pytest.mark.asyncio
-@pytest.mark.slow
+@pytest.mark.slow  # skip-reason: runs both modes over a full real year
 async def test_real_cotahist_full_year_fast_slow_have_same_digest(
     local_cotahist: tuple[Path, int], tmp_path: Path
 ) -> None:
@@ -166,9 +168,9 @@ async def test_real_cotahist_full_year_fast_slow_have_same_digest(
 def collect_quote_sample(input_file: Path) -> list[str]:
     """Read a bounded collection of real type-01 lines for parity."""
     records: list[str] = []
-    for line, _context in ZipFileReaderB3().iter_lines(str(input_file)):
-        if line.startswith('01'):
-            records.append(line)
+    for raw in ZipFileReaderB3().iter_raw_lines(str(input_file)):
+        if raw.layout_bytes.startswith(b'01'):
+            records.append(raw.layout_bytes.decode('latin-1'))
             if len(records) == _SAMPLE_RECORD_COUNT:
                 break
     if not records:
@@ -196,7 +198,8 @@ def _summary(parquet: pq.ParquetFile) -> dict[str, Any]:
         last_date = (
             current_last if last_date is None else max(last_date, current_last)
         )
-    assert first_date is not None and last_date is not None
+    assert first_date is not None
+    assert last_date is not None
     return {
         'row_count': row_count,
         'first_date': first_date,

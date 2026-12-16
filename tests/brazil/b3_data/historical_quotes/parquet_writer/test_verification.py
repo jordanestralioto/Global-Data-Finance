@@ -13,12 +13,16 @@ import pytest
 
 from globaldatafinance.brazil.b3_data.historical_quotes import (
     CotahistParserB3,
+    parquet_writer,
 )
 from globaldatafinance.brazil.b3_data.historical_quotes.catalog import (
     resolve_cotahist_sources,
 )
 from globaldatafinance.brazil.b3_data.historical_quotes.integrity import (
     B3RecordContext,
+)
+from globaldatafinance.brazil.b3_data.historical_quotes.layout import (
+    B3_FIELD_NAMES,
 )
 from globaldatafinance.brazil.b3_data.historical_quotes.models import (
     ValidatedCotahistSource,
@@ -65,20 +69,26 @@ def verified_input(
         all_markets=True,
     )
     parser = CotahistParserB3()
+    schema = b3_schema.build_b3_schema(metadata)
     rows = [
-        parser.parse_line(
-            record,
-            set(),
-            B3RecordContext(source.path.name, '', index + 2, index + 1),
-            all_markets=True,
-            source_year=source.year,
-            source_sha256=source.content_sha256,
-        )
+        row
         for index, record in enumerate(records)
+        if (
+            row := parser.parse_line_to_csv_row(
+                record,
+                set(),
+                B3RecordContext(source.path.name, '', index + 2, index + 1),
+                all_markets=True,
+                source_year=source.year,
+                source_sha256=source.content_sha256,
+            )
+        )
+        is not None
     ]
-    return pa.Table.from_pylist(
-        rows, schema=b3_schema.build_b3_schema(metadata)
-    ), source
+    batches = parquet_writer.B3ParquetWriterSession._csv_rows_to_batches(
+        rows, schema
+    )
+    return pa.Table.from_batches(batches, schema=schema), source
 
 
 def test_readback_proves_source_rows_and_dates(
@@ -280,7 +290,7 @@ def test_metadata_verification_does_not_read_rows_but_full_readback_does(
         )
 
 
-@pytest.mark.parametrize('column', b3_schema.B3_COLUMNS)
+@pytest.mark.parametrize('column', B3_FIELD_NAMES)
 def test_readback_rejects_a_mutation_in_every_schema_field(
     tmp_path: Path,
     verified_input: tuple[pa.Table, ValidatedCotahistSource],
@@ -358,7 +368,7 @@ def test_readback_preserves_source_segments_across_batch_boundaries(
     for source in sources:
         parser = CotahistParserB3()
         for index, record in enumerate(records_by_year[source.year]):
-            parsed = parser.parse_line(
+            parsed = parser.parse_line_to_csv_row(
                 record,
                 {'010'},
                 B3RecordContext(source.path.name, '', index + 2, index + 1),
@@ -368,9 +378,11 @@ def test_readback_preserves_source_segments_across_batch_boundaries(
             )
             if parsed is not None:
                 rows.append(parsed)
-    table = pa.Table.from_pylist(
-        rows, schema=b3_schema.build_b3_schema(metadata)
+    schema = b3_schema.build_b3_schema(metadata)
+    batches = parquet_writer.B3ParquetWriterSession._csv_rows_to_batches(
+        rows, schema
     )
+    table = pa.Table.from_batches(batches, schema=schema)
     output = tmp_path / 'segments.parquet'
     pq.write_table(table, output)
     monkeypatch.setattr(b3_verification, 'RECORD_BATCH_LIMIT', batch_size)

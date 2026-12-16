@@ -24,7 +24,7 @@ def main() -> None:
     """Run the advanced B3 options example."""
     b3 = HistoricalQuotesB3()
     years = support.year_label(INITIAL_YEAR, LAST_YEAR)
-    print('Starting B3 extraction...')
+    support.print_status('Starting B3 extraction...')
     result = b3.extract(
         path_of_docs=PATH_OF_DOCS,
         assets_list=ASSETS,

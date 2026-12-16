@@ -14,9 +14,6 @@ import pyarrow.parquet as pq
 import pytest
 
 from globaldatafinance import FundamentalStocksDataCVM
-from globaldatafinance.brazil.cvm.fundamental_stocks_data.core import (
-    AvailableYearsCVM,
-)
 from globaldatafinance.brazil.cvm.ingestion import (
     download_finalization,
     download_paths,
@@ -26,7 +23,10 @@ from globaldatafinance.brazil.cvm.ingestion import (
 )
 from globaldatafinance.brazil.cvm.ingestion.extract import CvmParquetExtractor
 from globaldatafinance.brazil.cvm.ingestion.http import CvmDownloadAdapter
-from globaldatafinance.brazil.cvm.ingestion.models import DownloadResultCVM
+from globaldatafinance.brazil.cvm.ingestion.models import (
+    DownloadResultCVM,
+    FailureKind,
+)
 from globaldatafinance.core.archive_safety import ArchiveSafetyLimits
 from globaldatafinance.macro_exceptions import (
     CorruptedZipError,
@@ -54,7 +54,12 @@ def test_year_summary_exposes_the_complete_ipe_history() -> None:
     """IPE history is discoverable with the established namedtuple fields."""
     years = FundamentalStocksDataCVM().get_available_years()
     assert years.ipe_min_year == 2003
-    assert AvailableYearsCVM().get_minimal_ipe_year() == 2003
+    assert years._fields == (
+        'general_min_year',
+        'itr_min_year',
+        'cgvn_vlmo_min_year',
+        'current_year',
+    )
     assert len(years) == 4
     assert years._asdict()['general_min_year'] == 2010
 
@@ -87,12 +92,14 @@ def test_malformed_url_preserves_its_parse_failure_as_a_cause(
     assert list(tmp_path.iterdir()) == []
 
 
-def test_unreadable_source_stat_is_reported_as_failed_validation(
+def test_unreadable_source_stat_is_a_local_failure_not_a_valid_zip(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """A filesystem inspection failure cannot be accepted as a valid ZIP."""
+    """A filesystem inspection failure is local, not valid or content."""
     path = tmp_path / 'source.zip'
-    path.write_bytes(b'original')
+    with zipfile.ZipFile(path, 'w') as archive:
+        archive.writestr('data.csv', b'id\n1\n')
+    original = path.read_bytes()
     original_stat = Path.stat
 
     def fail_source_stat(candidate, *args, **kwargs):
@@ -101,8 +108,10 @@ def test_unreadable_source_stat_is_reported_as_failed_validation(
         return original_stat(candidate, *args, **kwargs)
 
     monkeypatch.setattr(Path, 'stat', fail_source_stat)
-    assert download_validation.validate_downloaded_file(str(path)) is False
-    assert path.read_bytes() == b'original'
+    with pytest.raises(CorruptedZipError, match='could not inspect') as raised:
+        download_validation.inspect_downloaded_archive(str(path))
+    assert isinstance(raised.value.__cause__, OSError)
+    assert path.read_bytes() == original
 
 
 @pytest.mark.parametrize('kind', ['null', 'count'])
@@ -160,7 +169,9 @@ def test_readable_parquet_from_another_source_cannot_confirm_extraction(
     result = download_extraction.extract_downloaded_file(
         StaleExtractor(), str(path), str(tmp_path), 'DFP', '2024'
     )
-    assert result is not None and 'Parquet validation failed' in result
+    assert result is not None
+    assert 'Parquet validation failed' in result.message
+    assert result.kind is FailureKind.LOCAL
     assert (tmp_path / 'data.parquet').read_bytes() == previous
     assert path.read_bytes() == new_bytes
 
@@ -205,7 +216,7 @@ def test_missing_extractor_fails_before_promoting_the_source(
             '2024',
             automatic_extractor=True,
             file_extractor_repository=None,
-            validate_file=download_validation.validate_downloaded_file,
+            inspect_file=download_validation.inspect_downloaded_archive,
             cleanup_file=lambda path: Path(path).unlink(missing_ok=True),
         )
     assert final.read_bytes() == b'previous source'

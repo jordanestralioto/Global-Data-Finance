@@ -21,6 +21,11 @@ def _fail_result(message: str, errors: dict[str, str]) -> Never:
     raise SystemExit(1)
 
 
+def print_status(message: str) -> None:
+    """Show one progress message before a long-running example step."""
+    sys.stdout.write(message + '\n')
+
+
 def year_label(initial_year: int, last_year: int) -> str:
     """Return a single year or range for a Parquet output basename."""
     if initial_year == last_year:

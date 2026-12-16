@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import hashlib
+import tracemalloc
 import zipfile
 from pathlib import Path
 
@@ -9,11 +11,24 @@ import pyarrow as pa
 import pyarrow.parquet as pq
 import pytest
 
+from globaldatafinance.brazil.cvm.ingestion.content_defects import (
+    CvmContentError,
+)
+from globaldatafinance.brazil.cvm.ingestion.content_fingerprint import (
+    RecordDigest,
+)
 from globaldatafinance.brazil.cvm.ingestion.csv_pipeline import (
     CvmCsvParquetPipeline,
+    inference,
 )
 from globaldatafinance.brazil.cvm.ingestion.csv_pipeline import (
     models as csv_models,
+)
+from globaldatafinance.brazil.cvm.ingestion.csv_pipeline import (
+    records as csv_records,
+)
+from globaldatafinance.brazil.cvm.ingestion.csv_pipeline.source import (
+    ReopenableCsvSource,
 )
 from globaldatafinance.macro_exceptions import ExtractionError
 
@@ -62,10 +77,10 @@ def test_exact_text_preserves_decimals_after_the_first_row_group(
     ]
 
 
-def test_exact_text_preserves_mixed_tokens_and_short_rows(
+def test_exact_text_preserves_mixed_tokens_and_explicit_empty_fields(
     tmp_path: Path,
 ) -> None:
-    """Mixed scalar spellings and short rows preserve every field."""
+    """Mixed scalar spellings and explicit empty fields keep every field."""
     output, result = _convert(
         tmp_path,
         b'late_text;late_unsigned;late_signed;short\n'
@@ -76,7 +91,7 @@ def test_exact_text_preserves_mixed_tokens_and_short_rows(
         b'word;word;word;14\n'
         b'18446744073709551616;1.5;false;15\n'
         b'-9223372036854775809;;;16\n'
-        b'17;18\n',
+        b'17;18;;\n',
     )
 
     parquet = pq.ParquetFile(output)
@@ -193,17 +208,113 @@ def test_boolean_spelling_preserves_all_case_variants(
     ]
 
 
-def test_short_and_blank_rows_are_padded_only_at_the_tail(
-    tmp_path: Path,
+@pytest.mark.parametrize(
+    ('contents', 'message'),
+    [
+        (
+            b'first;second;third\n1;2;3\n4;5\n',
+            'CSV structure error source=source.zip; member=source.csv; '
+            'record=2; line=3; expected_fields=3; observed_fields=2; '
+            "value='4;5'",
+        ),
+        (
+            b'first;second;third\n1;2;3\n\n',
+            'CSV blank line source=source.zip; member=source.csv; '
+            'record=2; line=3; expected_fields=3; observed_fields=1; '
+            "value=''",
+        ),
+        (
+            b'first;second;third\r\n\r\n1;2;3\r\n',
+            'CSV blank line source=source.zip; member=source.csv; '
+            'record=1; line=2; expected_fields=3; observed_fields=1; '
+            "value=''",
+        ),
+        (
+            b'first;second\r1;2\r\r',
+            'CSV blank line source=source.zip; member=source.csv; '
+            'record=2; line=3; expected_fields=2; observed_fields=1; '
+            "value=''",
+        ),
+    ],
+)
+def test_short_and_blank_rows_are_rejected_without_output(
+    tmp_path: Path, contents: bytes, message: str
 ) -> None:
-    """Missing final fields become empty text and blank records survive."""
-    output, result = _convert(tmp_path, b'first;second;third\n1;2\n\n')
+    """A record missing fields is a located content defect, never padded."""
+    with pytest.raises(CvmContentError) as raised:
+        _convert(tmp_path, contents)
 
-    assert result.rows == 2
+    assert raised.value.message == message
+    assert raised.value.member == 'source.csv'
+    assert not (tmp_path / 'staging' / 'source.parquet').exists()
+
+
+@pytest.mark.parametrize(
+    'contents',
+    [b'a;b\n1;2\n', b'a;b\r\n1;2\r\n', b'a;b\r1;2\r', b'a;b\n1;2'],
+)
+def test_single_final_terminator_is_not_a_blank_line(
+    tmp_path: Path, contents: bytes
+) -> None:
+    """LF, CRLF, CR, or no final terminator keeps exactly one record."""
+    output, result = _convert(tmp_path, contents)
+
+    assert result.rows == 1
+    assert pq.read_table(output).to_pylist() == [{'a': '1', 'b': '2'}]
+
+
+def test_short_row_after_many_complete_rows_reports_its_record(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A late short record is located after bounded reads of earlier rows."""
+    monkeypatch.setattr(csv_records, 'READ_BYTES', 64)
+    contents = b'id;value\n' + b'1;2\n' * 20_000 + b'3\n'
+
+    with pytest.raises(
+        CvmContentError,
+        match=r'record=20001; line=20002; expected_fields=2; '
+        r"observed_fields=1; value='3'$",
+    ):
+        _convert(tmp_path, contents)
+
+
+@pytest.mark.parametrize('read_bytes', [1, 5, 1024 * 1024])
+def test_mixed_terminators_keep_the_exact_text_digest(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, read_bytes: int
+) -> None:
+    """Records split across reads hash exactly like the decoded text."""
+    monkeypatch.setattr(csv_records, 'READ_BYTES', read_bytes)
+    output, result = _convert(
+        tmp_path, 'id;nome;valor\r\n1;ação;\r2;;\n;;\r\n3;€;9'.encode()
+    )
+    expected_digest = hashlib.sha256(
+        'exact-text-v1\x00id;nome;valor\n1;ação;\n2;;\n;;\n3;€;9\n'.encode()
+    ).hexdigest()
+
+    assert result.rows == 4
+    assert result.schema.metadata[b'cvm.content-sha256'] == (
+        expected_digest.encode()
+    )
     assert pq.read_table(output).to_pylist() == [
-        {'first': '1', 'second': '2', 'third': ''},
-        {'first': '', 'second': '', 'third': ''},
+        {'id': '1', 'nome': 'ação', 'valor': ''},
+        {'id': '2', 'nome': '', 'valor': ''},
+        {'id': '', 'nome': '', 'valor': ''},
+        {'id': '3', 'nome': '€', 'valor': '9'},
     ]
+
+
+def test_excess_field_reports_its_record_after_earlier_read_blocks(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Record numbering continues across bounded reads of the member."""
+    monkeypatch.setattr(csv_records, 'READ_BYTES', 4)
+
+    with pytest.raises(
+        ExtractionError,
+        match=r'record=3; line=4; expected_fields=2; observed_fields=3; '
+        r"value='5;6;7'",
+    ):
+        _convert(tmp_path, b'id;value\n1;2\n3;4\n5;6;7\n8;9\n')
 
 
 def test_one_column_blank_physical_row_is_preserved_as_empty_text(
@@ -334,3 +445,47 @@ def test_signed_decimals_and_scientific_notation_remain_exact_text(
         {'value': '1e5'},
         {'value': '-3.2e-2'},
     ]
+
+
+def test_complete_rows_keep_bounded_python_allocations_and_exact_digest(
+    tmp_path: Path,
+) -> None:
+    """Hashing many wide records streams without materializing the block."""
+    row_count = 20_000
+    columns = tuple(f'c{index}' for index in range(32))
+    row = ('1', 'val', *([''] * 30))
+    payload = (
+        ';'.join(columns) + '\n' + (';'.join(row) + '\n') * row_count
+    ).encode()
+    archive = tmp_path / 'complete.zip'
+    with zipfile.ZipFile(archive, 'w') as zip_file:
+        zip_file.writestr('complete.csv', payload)
+
+    expected_digest = RecordDigest(columns)
+    for _ in range(row_count):
+        expected_digest.update(row)
+
+    source = ReopenableCsvSource(archive, 'complete.csv')
+    plan = csv_models.EncodingPlan(
+        encoding='utf-8',
+        has_utf8_bom=False,
+        needs_utf8_spool=False,
+        source_member='complete.csv',
+    )
+    tracemalloc.start()
+    try:
+        analysis = inference.analyse_csv(source, None, plan)
+        _, analyse_peak = tracemalloc.get_traced_memory()
+    finally:
+        tracemalloc.stop()
+
+    assert analysis.rows == row_count
+    assert analysis.header == columns
+    assert analysis.content_sha256 == expected_digest.hexdigest()
+    assert analyse_peak < 1_500_000
+
+    e2e_dir = tmp_path / 'e2e'
+    e2e_dir.mkdir()
+    output, result = _convert(e2e_dir, payload)
+    assert result.rows == row_count
+    assert pq.ParquetFile(output).metadata.num_rows == row_count

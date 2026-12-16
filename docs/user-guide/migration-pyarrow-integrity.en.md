@@ -32,7 +32,9 @@ from globaldatafinance import (
 
 The current CVM contract is `exact-text-v1`: string columns, empty fields as
 `""`, original values preserved, and ZIP retention after extraction.
-`QUOTE_NONE` keeps literal quotes and short rows receive trailing empty fields.
+`QUOTE_NONE` keeps literal quotes. In 0.2.0 short rows received trailing empty
+fields; since 0.3.0 they are rejected as content defects, as described in the
+[0.3.0 migration](migration-cvm-failure-kinds.en.md).
 Multi-Parquet publication remains recoverable as a batch, with all records
 verified before promotion. See the [CVM exact text migration](migration-cvm-exact-text.en.md)
 for regeneration, explicit conversions, and lock inspection after interruption.
@@ -111,11 +113,11 @@ verified 6,604,374 quotations through 2026-11-06 with exact `fast`/`slow`
 equality, using the Latin-1 copy explicitly recorded below.
 
 **Official 2026 source and disk space:** a November version of
-`COTAHIST_A2026.ZIP` contains one UTF-8 record occupying 246 bytes instead of
-the required 245. Strict validation rejects that file and preserves the
-previous output. Retain the original and follow the
-[explicit conversion to a Latin-1 copy](b3-docs.en.md#diagnose-utf-8-text-in-records-with-an-invalid-width);
-the extraction hashes and `registro_original` identify that converted copy.
+`COTAHIST_A2026.ZIP` contains a UTF-8 record that occupies 246 bytes, while
+0.2.0 requires 245 bytes. Strict validation in that release rejects the file
+and preserves the previous output. Retain the original and follow the
+[explicit conversion to a Latin-1 copy](b3-docs.en.md#diagnose-utf-8-text-in-records-with-an-invalid-width).
+The extraction hashes and `registro_original` identify the converted copy.
 The [free-space rule](b3-docs.en.md#free-space-before-extraction) conservatively
 estimates staging and publication needs and can substantially exceed the
 final Parquet size.
@@ -134,6 +136,38 @@ progress and summaries no longer abort with `UnicodeEncodeError` there: bars
 use `#` and `-`, and unsupported symbols become `?`. The 0.1.4 release had
 this failure.
 
+## Changes after 0.2.0
+
+The reader gained support for original ZIP or TXT sources with UTF-8 quotations
+that convert losslessly to the 245-byte Latin-1 layout. The hashes identify the
+original source, and the manifest records the `UTF8_QUOTATIONS` warning.
+See [Quotation encoding](b3-docs.en.md#quotation-encoding).
+
+### Breaking removals since 0.2.0
+
+The names below existed in 0.2.0 and were removed without compatibility
+aliases. Imports of these names now raise `ImportError`, and access to the
+removed attributes raises `AttributeError`. These removals do not change the
+root facades, their signatures, results, persisted schemas, or output names.
+
+| Removed name | Required action |
+| --- | --- |
+| `ExtractHistoricalQuotesUseCaseB3.execute_sync()` | Use `HistoricalQuotesB3`, or await `ExtractHistoricalQuotesUseCaseB3.execute()` from asynchronous code. |
+| `CreateSetToDownloadUseCaseB3`, `ValidateCotahistInputUseCaseB3`, `FileSystemServiceB3.find_files_by_years()`, and `validate_and_resolve_cotahist_input()` | Use `HistoricalQuotesB3`, which validates the directory and resolves the sources for each requested year. |
+| `ParquetWriterB3`, `B3ParquetWriterSession.write_records()`, and `B3ParquetWriterSession.write_csv_rows()` | Use `HistoricalQuotesB3` to produce the Parquet output. |
+| `ZipFileReaderB3.iter_lines()` and `ZipFileReaderB3.read_lines_from_zip()` | Use `ZipFileReaderB3.iter_raw_lines()`, which preserves the physical bytes of each record. |
+| `CotahistParserB3.parse_line()` and `cotahist_parser.field_conversion.typed_record()` | Use `CotahistParserB3.parse_line_to_csv_row()` with a record whose physical line terminator was already removed. |
+| `CotahistParserB3.EXPECTED_LINE_LENGTH` | Do not depend on internal constants; a COTAHIST record has a fixed width of 245 bytes. |
+| `extraction_service.types.ParsedRecord` and `extraction_service.types.ExtractionSummary` | Use the public `ExtractionResultB3` result. |
+| `EmptyDirectoryError` in `globaldatafinance.macro_exceptions` | Remove the import and `except` clauses. Release 0.2.0 did not raise this exception: for an empty directory, the B3 facade returns `success=False` and the years in `integrity.missing_years`. |
+| `DATAFIN_LOG_LOG_FILE` variable | Rename it to `DATAFIN_LOG_FILE`. The old name raises `ValidationError` when `LoggingSettings()` is created, including through `setup_logging()` without arguments. |
+| Reading unprefixed `LOG_FILE` | Use `DATAFIN_LOG_FILE`. The generic variable is no longer read and is ignored without an error. |
+
+Unused internal helpers were also removed, including
+`RequestsAdapter.async_head()`, `RequestsAdapter.async_download_file()`,
+`discard_head_body()`, and `AvailableYearsCVM.get_minimal_ipe_year()`. CVM
+downloads remain available through the `FundamentalStocksDataCVM` facade.
+
 ## B3
 
 Every `01` record is validated and converted before market selection. Blank
@@ -149,8 +183,8 @@ The persisted COTAHIST contract changed incompatibly to versioned schema `2`.
 The default is now `assets_list=None`, equivalent to `assets_list=["todos"]`:
 all type-`01` quotations with numeric TPMERC codes are preserved, including
 `021` and codes that are not yet known. The output has 32 columns, adding the
-five previously omitted official fields, source coordinates, and the original
-245 bytes of each quote. Financial values use exact decimals;
+five previously omitted official fields, source coordinates, and all
+245 Latin-1 bytes of each quote. Financial values use exact decimals;
 `preco_exercicio_pontos` has scale 6.
 
 Version 1 Parquets do not contain TPMERC `021` rows, all official fields, or
@@ -228,7 +262,9 @@ to preserve existing integrations in their current internal namespaces:
 
 New integrations should use `HistoricalQuotesB3` and the public
 `ExtractionResultB3` contract. Retaining these names in this migration does not
-expand root exports.
+expand root exports. These names, the text-reading interfaces, and
+`ParquetWriterB3` were removed after 0.2.0; see
+[Breaking removals since 0.2.0](#breaking-removals-since-020).
 
 ## Dependencies and measurement
 

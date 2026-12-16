@@ -10,7 +10,7 @@ import httpx
 import pyarrow as pa
 import pyarrow.parquet as pq
 
-from globaldatafinance import FundamentalStocksDataCVM
+from globaldatafinance import DownloadResultCVM, FundamentalStocksDataCVM
 from globaldatafinance.brazil.cvm.fundamental_stocks_data.errors import (
     CvmError,
 )
@@ -20,8 +20,8 @@ from globaldatafinance.macro_exceptions import SecurityError
 from .cvm_archive_oracle import reconcile_archive
 from .real_validation_matrix.cases import canonical_cvm_case
 from .real_validation_types import (
-    ExternalFailure,
-    NotPublished,
+    ExternalFailureError,
+    NotPublishedError,
     ValidationCase,
 )
 from .real_validation_utils import (
@@ -198,17 +198,19 @@ def probe_official_endpoint(case: ValidationCase, timeout: float) -> None:
             client.stream('GET', url) as response,
         ):
             if response.status_code in {404, 410}:
-                raise NotPublished(
+                raise NotPublishedError(
                     f'official endpoint returned HTTP {response.status_code}'
                 )
             if response.status_code != 200:
-                raise ExternalFailure(
+                raise ExternalFailureError(
                     f'official endpoint returned HTTP {response.status_code}'
                 )
-    except NotPublished:
+    except NotPublishedError:
         raise
     except (httpx.TimeoutException, httpx.RequestError, OSError) as error:
-        raise ExternalFailure(f'CVM endpoint unavailable: {error}') from error
+        raise ExternalFailureError(
+            f'CVM endpoint unavailable: {error}'
+        ) from error
 
 
 def _validate_official_endpoint(case: ValidationCase) -> None:
@@ -251,7 +253,7 @@ def _evidence_fields(
 
 
 def validate_result(
-    result: Any, output_directory: Path, case: ValidationCase
+    result: DownloadResultCVM, output_directory: Path, case: ValidationCase
 ) -> dict[str, Any]:
     """Reconcile the public CVM result with persisted Parquet artifacts."""
     public_error = validate_public_result(result)
@@ -283,7 +285,7 @@ def validate_result(
     }
 
 
-def validate_public_result(result: Any) -> str | None:
+def validate_public_result(result: DownloadResultCVM) -> str | None:
     """Validate the public CVM counters and failed-download collection."""
     if (
         result.success_count_downloads != 1

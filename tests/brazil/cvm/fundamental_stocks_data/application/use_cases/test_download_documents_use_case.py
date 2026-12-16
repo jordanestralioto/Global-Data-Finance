@@ -391,10 +391,14 @@ class TestDownloadDocumentsUseCaseTaskPreparation:
         assert len(task) == 4
 
         url, doc_name, year, dest_path = task
-        assert isinstance(url, str) and url.startswith('https://')
-        assert isinstance(doc_name, str) and doc_name == 'DFP'
-        assert isinstance(year, str) and year == '2020'
-        assert isinstance(dest_path, str) and Path(dest_path).is_absolute()
+        assert isinstance(url, str)
+        assert url.startswith('https://')
+        assert isinstance(doc_name, str)
+        assert doc_name == 'DFP'
+        assert isinstance(year, str)
+        assert year == '2020'
+        assert isinstance(dest_path, str)
+        assert Path(dest_path).is_absolute()
 
     def test_tasks_match_years_from_docs_paths(self, tmp_path):
         mock_repo = MockRepository()

@@ -29,21 +29,27 @@ def test_campaign_verifier_checks_complete_fault_dimensions() -> None:
 
 
 @pytest.mark.parametrize(
-    'field',
+    ('field', 'message'),
     [
-        'manifest',
-        'cases',
-        'expected',
-        'attempted',
-        'passed',
-        'recovery_events',
-        'initial_events',
-        'status',
-        'failures',
+        ('manifest', 'manifest omits, duplicates, or invents campaign cases'),
+        ('cases', 'cases omits, duplicates, or invents campaign cases'),
+        ('expected', 'campaign execution counts do not match its traces'),
+        ('attempted', 'campaign execution counts do not match its traces'),
+        ('passed', 'campaign execution counts do not match its traces'),
+        (
+            'recovery_events',
+            'not every first crash received a recovery trace',
+        ),
+        (
+            'initial_events',
+            'initial operation trace is empty or discontinuous',
+        ),
+        ('status', 'campaign did not finish successfully'),
+        ('failures', 'campaign did not finish successfully'),
     ],
 )
 def test_campaign_verifier_rejects_incomplete_or_fabricated_evidence(
-    field: str,
+    field: str, message: str
 ) -> None:
     """Counters alone cannot approve a partial or duplicated matrix."""
     report = campaign_report()
@@ -60,7 +66,7 @@ def test_campaign_verifier_rejects_incomplete_or_fabricated_evidence(
     else:
         report[field] = ['injected failure']
 
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError, match=message):
         verify_campaign(report)
 
 
@@ -95,9 +101,16 @@ def test_native_acceptance_requires_all_six_environments(
         verify_native(paths[:-1])
 
 
-@pytest.mark.parametrize('outcome', ['skipped', 'failed', None])
+@pytest.mark.parametrize(
+    ('outcome', 'message'),
+    [
+        ('skipped', 'native case did not pass'),
+        ('failed', 'native case did not pass'),
+        (None, 'native tests were missing or never executed'),
+    ],
+)
 def test_native_acceptance_rejects_skipped_failed_or_unexecuted_critical_cases(
-    tmp_path: Path, outcome: str | None
+    tmp_path: Path, outcome: str | None, message: str
 ) -> None:
     """Every collected critical parameter must genuinely execute and pass."""
     paths = native_reports(tmp_path)
@@ -109,12 +122,12 @@ def test_native_acceptance_rejects_skipped_failed_or_unexecuted_critical_cases(
         report['outcomes'][first] = outcome
     paths[0].write_text(json.dumps(report))
 
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError, match=message):
         verify_native(paths)
 
 
 @pytest.mark.parametrize(
-    'collected,outcomes',
+    ('collected', 'outcomes'),
     [
         ([], {}),
         (['test_a'], {}),

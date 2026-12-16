@@ -39,6 +39,7 @@ class B3FieldDefinition:
 
 B3_LAYOUT_VERSION = 2
 B3_QUOTATION_WIDTH = 245
+B3_DECIMAL_PRECISION = 38
 
 B3_QUOTATION_LAYOUT = (
     B3FieldDefinition('data_pregao', 'date', 2, 10),
@@ -85,3 +86,9 @@ B3_FIELD_NAMES = tuple(field.name for field in B3_QUOTATION_LAYOUT)
 
 if len(B3_FIELD_NAMES) != 32 or len(set(B3_FIELD_NAMES)) != 32:
     raise RuntimeError('The canonical B3 schema must contain 32 unique fields')
+
+B3_TRADING_DATE_SLICE = next(
+    slice(field.start, field.stop)
+    for field in B3_QUOTATION_LAYOUT
+    if field.name == 'data_pregao'
+)

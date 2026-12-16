@@ -2,6 +2,16 @@
 
 > Summary: Heuristics and indicator files for identifying languages, package managers, formatters, linters, typecheckers, and test runners in a workspace.
 
+## Contents
+
+- [1. Package Managers and Language Indicators](#1-package-managers-and-language-indicators)
+- [1.1 Dependency Lifecycle Classification](#11-dependency-lifecycle-classification)
+- [2. Toolchain Discovery Heuristics](#2-toolchain-discovery-heuristics)
+- [3. Structural Lint Capability Discovery](#3-structural-lint-capability-discovery)
+- [4. Existing Hook Runner Detection](#4-existing-hook-runner-detection)
+- [5. Reuse-First Decision Matrix](#5-reuse-first-decision-matrix)
+- [6. Per-Stack Tool and Rule Map](#6-per-stack-tool-and-rule-map)
+
 ## 1. Package Managers and Language Indicators
 
 | Ecosystem           | Manifest File                         | Lockfile                        | Execution Prefix     |
@@ -36,6 +46,18 @@ after explicit setup. Never infer an updater from the presence of a manifest
 and lockfile. When the manager has no safe native check, use the shared
 lockfile-parity gate and document the limitation instead of inventing a
 mutating command.
+
+uv nuance: with `--no-sync`, `uv run --locked` no longer checks the lockfile
+and runs even when `uv.lock` is stale, so keep `uv lock --check` as its own
+gate. `uv sync --check --locked` verifies, without changing files, that the
+lockfile is current and that the environment matches it; drop `--locked` and
+a stale lockfile passes. The check also fails while the project itself awaits
+a reinstall, for example after a `pyproject.toml` edit. When uv must
+build metadata to validate the lockfile, as with `dynamic` dependencies,
+`uv lock --check` needs the build backend from the cache or the network; a
+dynamic version alone did not need it in uv 0.13. Commands that sync, such as
+`uv run` without `--no-sync`, rebuild the editable project after a manifest
+change and need that backend as well. Declare and measure these costs.
 
 Go nuance: `go.sum` records module checksums, not a fully resolved lockfile.
 `go mod verify` audits downloaded module-cache contents and may add missing
@@ -125,3 +147,149 @@ availability. A configuration file alone does not activate a Git hook.
 3. If the repository already has an active runner (e.g. Husky or pre-commit), extend the existing runner instead of replacing it.
 4. With no runner, choose one the project can pin, install and maintain. Do
    not select pre-commit or Lefthook solely from the language name.
+
+## 6. Per-Stack Tool and Rule Map
+
+Candidate tools and rule IDs for each slot of the
+[standard profile](standard-profile.md). Prefer what the project already
+configures, confirm each ID and option in the pinned version, and record the
+exact rule and threshold you enable. A capability the pinned tool lacks is
+`UNSUPPORTED`; do not substitute another metric. Circular dependencies are
+in section 2 and dead code in [dead-code-policy.md](dead-code-policy.md).
+
+### 6.1 Python
+
+- `[FORMATTER]`: `ruff format`; imports with `ruff check --select I --fix`.
+- `[LINTER]` structure: cyclomatic `C901` (`lint.mccabe.max-complexity`). Ruff
+  has no cognitive-complexity rule: use `complexipy` or
+  flake8-cognitive-complexity `CCR001`, or report `UNSUPPORTED`. Nesting
+  `PLR1702` (preview; `lint.pylint.max-nested-blocks`); statements `PLR0915`
+  (`lint.pylint.max-statements`); flow `RET505` to `RET508`, `SIM102`,
+  `PLR5501`; handlers `BLE001`, `E722`, `S110`, `B904`.
+- `PLR1702` activation: set `preview = true` and
+  `explicit-preview-rules = true` under `[tool.ruff.lint]` and select
+  `PLR1702` by its full code. A top-level `preview = true` also switches the
+  formatter to preview style. Without preview, Ruff warns that the selection
+  has no effect and passes, so confirm that each structural rule is listed
+  under `linter.rules.enabled` in `ruff check --show-settings`.
+- `[LINTER]` conventions: naming `N`; docstrings `D` when adopted and the
+  `check-docstring-first` hook; commented-out code `ERA001`; debug `T100` and
+  `T20`; stubs `FIX` and `TD`; suppressions `PGH003`, `PGH004` and `RUF100`;
+  `Any` `ANN401`.
+- `[LINTER]` suppressions and policy: run the lint hook with
+  `--ignore-noqa`. `PGH004` and `RUF100` reject only blanket and unused
+  suppressions; a rule-specific file-level exemption at the top of a file
+  silences that rule for the whole file and passes both. Snapshot the policy
+  with `ruff check --show-settings <anchor file>`.
+- `[SYNTAX]` and `[TYPE_CHECK]`: `mypy` or `pyright`. Ruff and the type
+  checker parse every selected file.
+- `[SAST]`: `bandit` with repository configuration.
+- `[TEST_INTEGRITY]`: `check_test_integrity.py`, Ruff `PT` and `B011`.
+- `[DEPENDENCY_AUDIT]`: `pip-audit` on requirements exported from the
+  lockfile, such as `uv export --frozen --format requirements-txt`.
+- `[COVERAGE]`: `coverage report --fail-under` or `pytest --cov-fail-under`.
+
+### 6.2 JavaScript and TypeScript
+
+- `[FORMATTER]`: Prettier or Biome, with the import order they configure.
+- `[LINTER]` structure: cyclomatic `complexity`; cognitive
+  `sonarjs/cognitive-complexity` or Biome `noExcessiveCognitiveComplexity`;
+  nesting `max-depth`; statements `max-statements`; flow `no-else-return` and
+  `no-lonely-if`; handlers `no-empty`, `@typescript-eslint/only-throw-error`
+  and, from ESLint 9.35, `preserve-caught-error`.
+- `[LINTER]` conventions: naming `@typescript-eslint/naming-convention` or
+  Biome `useNamingConvention`; JSDoc through `eslint-plugin-jsdoc` when
+  adopted; commented-out code `sonarjs/no-commented-code`; debug `no-console`
+  and `no-debugger`; stubs `no-warning-comments`; suppressions
+  `@typescript-eslint/ban-ts-comment`,
+  `@eslint-community/eslint-comments/require-description` and
+  `reportUnusedDisableDirectives`; `any` `@typescript-eslint/no-explicit-any`.
+- `[LINTER]` suppressions and policy: `eslint --no-inline-config` or
+  `linterOptions.noInlineConfig` makes inline disables inert, and
+  `check_diff_sanity.py` rejects added ESLint disables and Biome
+  `biome-ignore` comments. Snapshot the policy with
+  `eslint --print-config <anchor file>`.
+- `[SYNTAX]` and `[TYPE_CHECK]`: `tsc --noEmit` for each `tsconfig`.
+- `[SAST]`: `eslint-plugin-security`, or `semgrep` with local rules.
+- `[TEST_INTEGRITY]`: `check_test_integrity.py` with `jest/no-focused-tests`,
+  `jest/no-disabled-tests` and `jest/expect-expect`, or the Vitest and
+  Playwright plugin equivalents.
+- `[DEPENDENCY_AUDIT]`: `npm audit --audit-level=<level>`,
+  `pnpm audit --audit-level <level>` or `osv-scanner` on the lockfile.
+- `[COVERAGE]`: Vitest `coverage.thresholds`, Jest `coverageThreshold` or
+  `c8 --check-coverage`.
+
+### 6.3 Go
+
+- `[FORMATTER]`: `gofmt` and `goimports`.
+- `[LINTER]` structure (golangci-lint): cyclomatic `gocyclo` or `cyclop`;
+  cognitive `gocognit`. No linter measures nesting depth: `nestif` scores
+  nested `if` statements, so record it under its own metric. Statements
+  `funlen` with `statements`; a negative `lines` turns off its separate line
+  check. Flow `revive` `early-return`, `indent-error-flow` and
+  `superfluous-else`; handlers `errcheck`, `errorlint`, `wrapcheck`, `nilerr`
+  and `revive` `empty-block`.
+- `[LINTER]` conventions: naming `revive` `var-naming` and staticcheck
+  `ST1003`; doc comments `revive` `exported`; debug `forbidigo`, whose default
+  patterns forbid `fmt.Print*`, `print` and `println`; stubs `godox`;
+  suppressions `nolintlint` with `require-explanation` and
+  `require-specific`, while `check_diff_sanity.py` rejects added `//nolint`
+  directives: an explained directive still silences the linter.
+- `[SYNTAX]` and `[TYPE_CHECK]`: `go build ./...` and `go vet ./...`.
+- `[SAST]`: `gosec`.
+- `[TEST_INTEGRITY]`: `thelper`, `tparallel` and `testifylint`; skips and
+  assertion loss need review.
+- `[DEPENDENCY_AUDIT]`: `govulncheck ./...`.
+- `[COVERAGE]`: `go test -coverprofile=<file>` and a pinned check that
+  compares the `go tool cover -func` total with the floor.
+
+### 6.4 Rust
+
+- `[FORMATTER]`: `cargo fmt`.
+- `[LINTER]`: run `cargo clippy --all-targets --locked -- -D warnings` so
+  warnings block.
+- `[LINTER]` structure: Clippy has no cyclomatic lint, so that dimension is
+  `UNSUPPORTED` without an external analyzer. Cognitive
+  `clippy::cognitive_complexity`, an opt-in heuristic whose group changed
+  across versions (`cognitive-complexity-threshold`, default 25); nesting
+  `clippy::excessive_nesting`, inactive until `excessive-nesting-threshold`
+  is set; `clippy::too_many_lines` counts lines, not statements. Flow
+  `clippy::needless_return`, `clippy::collapsible_if`,
+  `clippy::collapsible_else_if` and `clippy::redundant_else`; handlers
+  `unused_must_use`, `clippy::let_underscore_must_use`,
+  `clippy::map_err_ignore`, `clippy::unwrap_used` and `clippy::expect_used`.
+- `[LINTER]` conventions: naming `non_snake_case`, `non_camel_case_types` and
+  `non_upper_case_globals`; docs `missing_docs`, `clippy::missing_errors_doc`
+  and `clippy::missing_panics_doc`; debug `clippy::dbg_macro`,
+  `clippy::print_stdout` and `clippy::print_stderr`; stubs `clippy::todo` and
+  `clippy::unimplemented`; suppressions
+  `clippy::allow_attributes_without_reason`.
+- `[SYNTAX]` and `[TYPE_CHECK]`: `cargo check --all-targets --locked`.
+- `[SAST]`: no common native analyzer. Use `semgrep` with local rules and an
+  `unsafe` policy such as `#![forbid(unsafe_code)]` or
+  `clippy::undocumented_unsafe_blocks`; otherwise `MANUAL`.
+- `[TEST_INTEGRITY]`: native test lint or review.
+- `[DEPENDENCY_AUDIT]`: `cargo audit` or `cargo deny check advisories`.
+- `[COVERAGE]`: `cargo llvm-cov --fail-under-lines` or
+  `cargo tarpaulin --fail-under`.
+
+### 6.5 Any stack
+
+- `[HYGIENE]`: `pre-commit-hooks` for whitespace, end of file, merge
+  conflicts, large files, YAML, JSON, TOML and private keys; `yamllint`,
+  `shellcheck` and `hadolint` when those files exist.
+- `[SECRETS]` and `[SECRETS_HISTORY]`: Gitleaks.
+- `[CI_SECURITY]`: `actionlint` and `zizmor --offline`.
+- `[DOCS]`: `mdformat --check` or `markdownlint-cli2`; `codespell` or
+  `cspell`.
+- `[COMMIT_MSG]`: `commitlint --edit`, `gitlint`,
+  `cz check --commit-msg-file` or `tools/validate-commit-msg`.
+- `[FILE_LINES]`: `tools/check-max-lines`, which needs Python 3.13+. Without
+  it, ESLint `max-lines` covers JavaScript and TypeScript and Pylint `C0302`
+  (`too-many-lines`) covers Python; Go and Rust have no common native per-file
+  rule, so the slot stays `UNSUPPORTED` there.
+- `[LINTER]` policy: `check_lint_policy.py` with the linter's own
+  print-config command, or `diff -u` against the snapshot without Python; see
+  [gate-catalog.md](gate-catalog.md#lint-policy-snapshot).
+- `[DIFF_SANITY]`, `[HARNESS_SYNC]` and `[PUSH_SNAPSHOT]`: see
+  [gate-catalog.md](gate-catalog.md).

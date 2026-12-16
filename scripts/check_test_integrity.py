@@ -22,11 +22,13 @@ from scripts.git_changes import (
     get_diff,
 )
 from scripts.integrity_policy import (
-    file_patch_hashes,
     is_assertion_reduction_approved,
     is_test_deletion_approved,
     test_integrity_policy_errors,
 )
+from scripts.patch_hashes import file_patch_hashes, required_patch_hashes
+from scripts.skip_constructs import LINE_GATE_DECORATOR_RE
+from scripts.skip_signals import ALLOW_SKIP_RE, skip_signal_errors
 
 # Focused tests are strictly prohibited in pre-commit (no bypass allowed)
 STRICT_FOCUS_PATTERNS = [
@@ -42,10 +44,7 @@ STRICT_FOCUS_PATTERNS = [
 ]
 
 SKIPPED_TEST_PATTERNS = [
-    (
-        re.compile(r'@pytest\.mark\.(?:skip|xfail)\b'),
-        'Skipped/xfailed pytest marker added',
-    ),
+    (LINE_GATE_DECORATOR_RE, 'Skipped/xfailed pytest marker added'),
     (
         re.compile(r'\b(?:it|describe|test)\.skip\b'),
         'Skipped test (.skip) detected',
@@ -61,10 +60,6 @@ ASSERTION_PATTERNS = re.compile(
     r'assertIs|assertEqual|assertTrue|assertFalse|pytest\.(?:raises|warns)\()'
 )
 
-# Must include a colon and non-empty reason content.
-ALLOW_SKIP_RE = re.compile(
-    r'(?:allow-skip|skip-reason):\s*\S+.*', re.IGNORECASE
-)
 _ALLOW_DELETED_FLAG = '--allow-' + 'deleted-tests'
 _TEST_EXT_RE = re.compile(r'(_test\.py|\.(test|spec)\.[tj]sx?)$')
 
@@ -233,9 +228,10 @@ def _scan_diff_lines(
     allow_deleted: bool,
     repo_root: Path | None,
     revision_range: str | None,
+    patch_hashes: dict[str, str],
 ) -> tuple[list[str], _FileDiffState]:
     errors: list[str] = []
-    state = _FileDiffState(file_patch_hashes(diff_text))
+    state = _FileDiffState(patch_hashes)
     for line in diff_text.splitlines():
         if state.track_previous_file(line):
             continue
@@ -252,9 +248,9 @@ def _scan_diff_lines(
 
 
 def _resolve_base_state(
-    repo_root: Path | None,
+    repo_root: Path | None, revision_range: str | None
 ) -> tuple[set[str] | None, dict[str, str] | None, set[str] | None]:
-    base_tag = find_base_tag(repo_root)
+    base_tag = find_base_tag(repo_root) if revision_range is None else None
     if not base_tag:
         return None, None, None
     del_paths = {
@@ -270,7 +266,9 @@ def _resolve_base_state(
     )
     if not base_diff.strip():
         return del_paths, None, None
-    _, base_state = _scan_diff_lines(base_diff, False, repo_root, None)
+    _, base_state = _scan_diff_lines(
+        base_diff, False, repo_root, None, file_patch_hashes(base_diff)
+    )
     return del_paths, base_state.patch_hashes, base_state.reduced_paths
 
 
@@ -281,13 +279,13 @@ def scan_test_integrity(
     revision_range: str | None = None,
 ) -> list[str]:
     """Scan diff for test integrity violations."""
+    b_del, b_hashes, b_red = _resolve_base_state(repo_root, revision_range)
     errors, state = _scan_diff_lines(
-        diff_text, allow_deleted, repo_root, revision_range
-    )
-    b_del, b_hashes, b_red = (
-        _resolve_base_state(repo_root)
-        if revision_range is None
-        else (None, None, None)
+        diff_text,
+        allow_deleted,
+        repo_root,
+        revision_range,
+        required_patch_hashes(file_patch_hashes(diff_text), b_hashes, b_red),
     )
     errors.extend(
         test_integrity_policy_errors(
@@ -301,7 +299,25 @@ def scan_test_integrity(
             base_reduced_paths=b_red,
         )
     )
+    errors.extend(
+        skip_signal_errors(
+            diff_text,
+            is_test_file,
+            repo_root=repo_root,
+            revision_range=revision_range,
+        )
+    )
     return errors
+
+
+def _write_patch_hashes(diff_text: str, revision_range: str | None) -> None:
+    """Print the hash each changed test file's reduction entry must carry."""
+    hashes = file_patch_hashes(diff_text)
+    _, b_hashes, b_red = _resolve_base_state(None, revision_range)
+    required = required_patch_hashes(hashes, b_hashes, b_red)
+    for path in sorted(hashes):
+        if is_test_file(path):
+            sys.stdout.write(f'{path} {required[path]}\n')
 
 
 def main() -> int:
@@ -346,9 +362,7 @@ def main() -> int:
             )
             return 0
         if args.print_hash:
-            for path, digest in sorted(file_patch_hashes(diff_text).items()):
-                if is_test_file(path):
-                    sys.stdout.write(f'{path} {digest}\n')
+            _write_patch_hashes(diff_text, args.revision_range)
             return 0
         errors = scan_test_integrity(
             diff_text,

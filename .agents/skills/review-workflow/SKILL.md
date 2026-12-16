@@ -36,7 +36,9 @@ revisor. Revisão isolada é um controle separado.
 2. Crie a sessão ou retome com `--resume --session-dir <sessão>`. Não recrie uma
    sessão existente. Se o plano estiver em `draft`, gere-o após a leitura inicial
    do diff. Os packs sugeridos por caminhos são pistas; use `--risk` para incluir
-   riscos encontrados no conteúdo. Cada arquivo deve aparecer em um item.
+   riscos encontrados no conteúdo. Cada arquivo deve aparecer em um item. Se
+   um item vier com `skills: []`, siga o procedimento de revisão e os checklists
+   do pack.
 3. Revise cada item com a seção `Como revisar` e avalie `Revisão isolada`.
    Registre apenas achados acionáveis com `scripts/append-finding.py`.
    Expanda contexto adjacente com `scripts/expand-review-item-context.py` quando
@@ -150,10 +152,3 @@ parecer formal, entregar a revisão leve sem artefatos.
 
 **Entrada:** "só roda os testes e me diz se passou"
 **Por quê não:** validação mecânica isolada pertence a `lint-and-validate`.
-
-## Evals de trigger
-
-Deve acionar: "review rápido desse diff", "fecha a revisão com parecer", "faz uma
-segunda leitura". Não deve acionar: "só roda os gates", "corrige esse bug" ou
-"explora esse possível IDOR". Casos completos e assertions verificáveis ficam em
-[references/evals.md](references/evals.md); leia ao avaliar ou alterar o workflow.

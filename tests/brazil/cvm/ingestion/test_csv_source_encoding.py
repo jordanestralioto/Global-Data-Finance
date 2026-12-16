@@ -17,7 +17,7 @@ pytestmark = pytest.mark.unit
 
 ReopenableCsvSource = source.ReopenableCsvSource
 detect_encoding = source.detect_encoding
-text_source = source.text_source
+binary_source = source.binary_source
 
 _UNDEFINED_CP1252_BYTES = frozenset({0x81, 0x8D, 0x8F, 0x90, 0x9D})
 
@@ -43,7 +43,7 @@ def test_every_cp1252_control_range_byte_selects_lossless_fallback(
     assert plan.needs_utf8_spool is True
 
 
-def test_utf8_bom_is_reported_and_removed_by_the_text_source(
+def test_utf8_bom_is_reported_and_removed_by_the_binary_source(
     tmp_path: Path,
 ) -> None:
     source = _source(tmp_path, codecs.BOM_UTF8 + 'value\ná\n'.encode())
@@ -53,8 +53,8 @@ def test_utf8_bom_is_reported_and_removed_by_the_text_source(
     assert plan.encoding == 'utf-8'
     assert plan.has_utf8_bom is True
     assert plan.needs_utf8_spool is False
-    with text_source(source, None, plan) as text:
-        assert text.read() == 'value\ná\n'
+    with binary_source(source, None, plan) as raw:
+        assert raw.read() == 'value\ná\n'.encode()
 
 
 def test_invalid_utf8_after_bom_is_rejected(tmp_path: Path) -> None:

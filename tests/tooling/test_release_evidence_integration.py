@@ -14,7 +14,7 @@ REPOSITORY_ROOT = Path(__file__).resolve().parents[2]
 
 
 @pytest.mark.parametrize(
-    'body,required,expected',
+    ('body', 'required', 'expected'),
     [
         ('def helper():\n    return 1\n', '', 1),
         (

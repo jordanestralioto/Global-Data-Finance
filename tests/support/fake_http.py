@@ -32,9 +32,11 @@ class FakeResponse:
         status_code: int = 200,
     ) -> None:
         self.headers = headers or {}
+        self.status_code = status_code
         self._chunks = chunks
         self._status_response = httpx.Response(
             status_code,
+            headers=self.headers,
             request=httpx.Request('GET', url),
         )
         self.iterated = False
@@ -65,11 +67,8 @@ class _FakeStream:
 def install_fake_http_client(
     monkeypatch: pytest.MonkeyPatch,
     response_factory: Callable[[str], FakeResponse],
-    *,
-    head_response_factory: Callable[[str], FakeResponse] | None = None,
 ) -> None:
-    """Install a fake AsyncClient backed by caller-owned response factories."""
-    head_factory = head_response_factory or response_factory
+    """Install a fake AsyncClient backed by a caller-owned response factory."""
 
     class FakeAsyncClient:
         def __init__(self, *_args: object, **_kwargs: object):
@@ -86,8 +85,5 @@ def install_fake_http_client(
         ) -> _FakeStream:
             assert method == 'GET'
             return _FakeStream(response_factory(url))
-
-        async def head(self, url: str, **_kwargs: object) -> FakeResponse:
-            return head_factory(url)
 
     monkeypatch.setattr(httpx, 'AsyncClient', FakeAsyncClient)

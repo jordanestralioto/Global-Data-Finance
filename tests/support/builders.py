@@ -6,7 +6,6 @@ import hashlib
 import zipfile
 from collections.abc import Iterable, Mapping
 from datetime import date
-from decimal import Decimal
 from pathlib import Path
 
 
@@ -49,50 +48,6 @@ def build_cotahist_record(
     record = ''.join(line)
     assert len(record) == 245
     return record + (' ' * trailing_spaces)
-
-
-def build_b3_typed_record(
-    *,
-    ticker: str = 'PETR4',
-    price: Decimal = Decimal('123.45'),
-    original_record: bytes = bytes(245),
-    source_line: int = 1,
-) -> dict[str, object]:
-    """Build one fully populated version 2 logical writer row."""
-    return {
-        'data_pregao': date(2024, 1, 15),
-        'codigo_bdi': '02',
-        'ticker': ticker,
-        'tipo_mercado': '010',
-        'nome_resumido': 'PETROBRAS',
-        'especificacao_papel': 'ON',
-        'preco_abertura': price,
-        'preco_maximo': price,
-        'preco_minimo': price,
-        'preco_medio': price,
-        'preco_fechamento': price,
-        'melhor_oferta_compra': price,
-        'melhor_oferta_venda': price,
-        'numero_negocios': 1,
-        'quantidade_total': 100,
-        'volume_total': Decimal('1234.56'),
-        'data_vencimento': date(2024, 12, 31),
-        'fator_cotacao': 1,
-        'codigo_isin': 'BRPETRACNPR6',
-        'numero_distribuicao': 1,
-        'prazo_termo': '',
-        'moeda_referencia': '',
-        'preco_exercicio': Decimal('0.00'),
-        'indicador_correcao': '0',
-        'preco_exercicio_pontos': Decimal('0.000000'),
-        'tipo_registro': '01',
-        'id_fonte': hashlib.sha256(b'cotahist-test-source').hexdigest(),
-        'arquivo_origem': 'COTAHIST_A2024.TXT',
-        'membro_origem': '',
-        'ano_origem': 2024,
-        'linha_origem': source_line,
-        'registro_original': original_record,
-    }
 
 
 def build_cotahist_header(

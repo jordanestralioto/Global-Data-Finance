@@ -20,6 +20,7 @@ from globaldatafinance.macro_exceptions import (
 )
 from globaldatafinance.macro_infra.transactional_publication import (
     FileOperations,
+    PublicationPhase,
     TransactionalPublication,
     TransactionalPublisher,
     durability,
@@ -235,7 +236,9 @@ def test_repeated_validation_keeps_symlink_destination_canonical(
     try:
         link.symlink_to(first, target_is_directory=True)
     except OSError as error:
-        pytest.skip(f'symlink support is unavailable: {error}')
+        pytest.skip(  # skip-reason: platform without symlink support
+            f'symlink support is unavailable: {error}'
+        )
 
     publisher = TransactionalPublisher(link, owner='test')
     publisher.validate_destination()
@@ -435,7 +438,7 @@ def test_recovery_restores_an_interrupted_publishing_manifest(
     publication, staged = _stage_artifact(publisher, final.name, b'new output')
     publication.mark_validated()
     publication._prepare_backups()
-    publication.manifest.phase = 'PUBLISHING'
+    publication.manifest.phase = PublicationPhase.PUBLISHING
     publisher._write_manifest(publication.manifest, publication.manifest_path)
     publisher.operations.replace(staged, final)
     publication.manifest.artifacts[0].published = True

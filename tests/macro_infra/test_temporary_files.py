@@ -66,7 +66,7 @@ def test_close_failure_removes_only_the_newly_reserved_path(
     monkeypatch.setattr(temporary_files.tempfile, 'mkstemp', fake_mkstemp)
     monkeypatch.setattr(temporary_files.os, 'close', fail_close)
 
-    with pytest.raises(OSError) as exc_info:
+    with pytest.raises(OSError, match='close failed') as exc_info:
         temporary_files.reserve_temporary_path(target, suffix='.part')
 
     assert exc_info.value is original

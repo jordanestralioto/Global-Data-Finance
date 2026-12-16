@@ -155,6 +155,12 @@ that decision starts atomic publication, new cancellation requests wait for
 completion and the API returns the publication outcome. Commit also runs
 outside the event-loop thread.
 
+If the immediate removal of a temporary file fails, the original source, merge,
+or cancellation error remains the reported one. The removal failure is logged
+as a warning (`B3 Parquet temporary cleanup failed`) with its cause, and
+transaction rollback still removes the staging directory and reports its own
+failures.
+
 The final input checksum recheck and publication decision run in the same
 worker, without returning to the event loop between them. Hash reads remain
 cancellable; the worker checks cancellation once more before starting
@@ -342,6 +348,8 @@ Each item in `sources` contains these required keys:
 | `verified_rows_sha256` | `str \| None` | Verified output digest; `None` before verification |
 
 `B3SourceWarningReport` contains `code: str`, `count: int`, and `explanation: str`.
+The `UTF8_QUOTATIONS` code counts quotations losslessly converted from UTF-8
+to the Latin-1 layout, including markets excluded from the output.
 `B3IntegrityWarning` adds `source: str`, the input or published Parquet basename.
 Post-commit cleanup warning codes are described under `extract()`.
 The [B3 v2 schema](b3-schema-v2.md) defines the row-digest framing.

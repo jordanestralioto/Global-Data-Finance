@@ -8,7 +8,7 @@ from collections.abc import Callable
 from pathlib import Path
 
 from scripts.git_changes import read_git_file
-from scripts.patch_hashes import file_patch_hashes
+from scripts.patch_hashes import file_patch_hashes, required_patch_hashes
 from scripts.test_selector import replacement_test_exists
 
 _POLICY_NAMES = ('.test-deletions.json', '.test-integrity-policy.json')
@@ -17,7 +17,7 @@ _DELETED_FILE_RE = re.compile(r'(?m)^--- a/(.+)\n\+\+\+ /dev/null(?:\n|$)')
 _SHA256_RE = re.compile(r'^[0-9a-f]{64}$')
 
 
-class _DuplicatePolicyKey(ValueError):
+class _DuplicatePolicyKeyError(ValueError):
     """Signal duplicate JSON keys instead of silently accepting the last."""
 
 
@@ -26,7 +26,7 @@ def _object_pairs(pairs: list[tuple[str, object]]) -> dict[str, object]:
     result: dict[str, object] = {}
     for key, value in pairs:
         if key in result:
-            raise _DuplicatePolicyKey(f'duplicate key {key!r}')
+            raise _DuplicatePolicyKeyError(f'duplicate key {key!r}')
         result[key] = value
     return result
 
@@ -44,7 +44,7 @@ def _read_policy_document(
         return {}, []
     try:
         parsed = json.loads(content, object_pairs_hook=_object_pairs)
-    except (OSError, json.JSONDecodeError, _DuplicatePolicyKey) as error:
+    except (OSError, json.JSONDecodeError, _DuplicatePolicyKeyError) as error:
         return {}, [
             f'{policy_name}: [TEST_POLICY] invalid JSON policy: {error}'
         ]
@@ -260,8 +260,6 @@ def _assertion_policy_entry_errors(
     is_test_file: Callable[[str], bool],
     repo_root: Path | None,
     revision_range: str | None,
-    base_hashes: dict[str, str] | None = None,
-    base_reduced_paths: set[str] | None = None,
 ) -> list[str]:
     """Validate one structured assertion-reduction policy entry."""
     prefix = f'{_ASSERTION_POLICY}: [TEST_POLICY] entry {index}'
@@ -279,21 +277,10 @@ def _assertion_policy_entry_errors(
             f'authorization for {path!r}'
         )
     seen_paths.add(path)
-    file_reduced = path in reduced_paths
-    if (
-        not file_reduced
-        and base_reduced_paths
-        and path in base_reduced_paths
-        and base_hashes
-    ):
-        expected_hash = base_hashes.get(path)
-        file_reduced = True
-    else:
-        expected_hash = hashes.get(path)
     if not _assertion_entry_is_complete(
         entry,
         path,
-        expected_hash,
+        hashes.get(path),
         is_test_file,
         repo_root=repo_root,
         revision_range=revision_range,
@@ -302,7 +289,7 @@ def _assertion_policy_entry_errors(
             f'{prefix} for {path!r} is incomplete or its '
             'diff_sha256 does not match the inspected patch'
         )
-    if not file_reduced:
+    if path not in reduced_paths:
         errors.append(
             f'{_ASSERTION_POLICY}: [TEST_POLICY] stale assertion '
             f'reduction authorization for {path!r}; the current '
@@ -341,7 +328,12 @@ def assertion_reduction_policy_errors(
         )
         return errors
 
-    hashes = file_patch_hashes(diff_text)
+    hashes = required_patch_hashes(
+        file_patch_hashes(diff_text), base_hashes, base_reduced_paths
+    )
+    authorizable_paths = reduced_paths | (
+        base_reduced_paths if base_hashes and base_reduced_paths else set()
+    )
     seen_paths: set[str] = set()
     for index, entry in enumerate(entries):
         errors.extend(
@@ -349,13 +341,11 @@ def assertion_reduction_policy_errors(
                 entry,
                 index,
                 hashes,
-                reduced_paths,
+                authorizable_paths,
                 seen_paths,
                 is_test_file,
                 repo_root,
                 revision_range,
-                base_hashes=base_hashes,
-                base_reduced_paths=base_reduced_paths,
             )
         )
 

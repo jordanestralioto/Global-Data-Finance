@@ -1,207 +1,142 @@
-"""Download result formatter for user-friendly output.
+"""Console summary of a CVM download run.
 
-This module provides senior-level formatting for download results,
-displaying successful and failed downloads in an organized manner.
-
-Example:
-    >>> from globaldatafinance.application.cvm_docs import \
-    ...     DownloadResultFormatter
-    >>> from globaldatafinance.brazil.cvm.ingestion.models import \
-    ...     DownloadResultCVM
-    >>>
-    >>> result = DownloadResultCVM()
-    >>> result.add_success_downloads("DFP_2023")
-    >>> result.add_error_downloads("ITR_2023", "Network timeout")
-    >>>
-    >>> formatter = DownloadResultFormatter()
-    >>> formatter.print_result(result)
+``FundamentalStocksDataCVM`` prints this summary after each download: the run
+status, the totals, each downloaded document, and each failed document with
+its failure kind and message.
 """
 
 from ...brazil.cvm.ingestion.models import DownloadResultCVM
-from ...core.utils.console import print_console
+from ...core.utils.console import console_supports_color, print_console
+
+
+def _display_name(item: str) -> str:
+    """Show a ``DOC_YEAR`` download key as ``DOC - YEAR``."""
+    document, _, year = item.rpartition('_')
+    return f'{document} - {year}' if document else item
 
 
 class DownloadResultFormatter:
-    """Senior-level formatter for download results.
+    """Render a :class:`DownloadResultCVM` as a console summary."""
 
-    This class provides clean, organized, and easy-to-understand output
-    for displaying download operation results to end users.
-
-    The format automatically adapts based on the result:
-    - If there are failures: Shows only the failures section
-    - If all successful: Shows a success summary
-    """
-
-    # ANSI color codes
     GREEN = '\033[92m'
     RED = '\033[91m'
     YELLOW = '\033[93m'
-    BLUE = '\033[94m'
-    CYAN = '\033[96m'
     BOLD = '\033[1m'
     RESET = '\033[0m'
+    RULE = '━' * 78
 
-    def __init__(self, use_colors: bool = True) -> None:
-        """Initializes the formatter.
+    def __init__(self, use_colors: bool | None = None) -> None:
+        """Initialize the formatter.
 
         Args:
-            use_colors: Whether to use ANSI color codes in the output.
-                        Set to False for plain text output.
+            use_colors: ``True`` or ``False`` turns ANSI colors on or off.
+                ``None`` colors only a Jupyter kernel or a terminal whose
+                ``TERM`` is not ``dumb``, and never while ``NO_COLOR`` is
+                set.
         """
         self.use_colors = use_colors
 
-    def _colorize(self, text: str, color: str) -> str:
-        """Applies color to text if colors are enabled.
-
-        Args:
-            text: The text to colorize.
-            color: The color code.
-
-        Returns:
-            The colorized text or plain text.
-        """
-        if not self.use_colors:
-            return text
-        return f'{color}{text}{self.RESET}'
-
     def format_result(self, result: DownloadResultCVM) -> str:
-        """Formats the download result with a smart layout.
-
-        It shows only relevant sections:
-        - If there are failures, it displays the failures section only.
-        - If all successful, it displays a success summary only.
+        """Return the summary of one download run.
 
         Args:
-            result: The DownloadResultCVM object to format.
+            result: The download run to summarize.
 
         Returns:
-            A formatted output string.
-
-        Example (with failures):
-            >>> result = DownloadResultCVM()
-            >>> result.add_success_downloads("DFP_2023")
-            >>> result.add_success_downloads("FRE_2023")
-            >>> result.add_error_downloads("ITR_2023", "Connection timeout")
-            >>> formatter = DownloadResultFormatter()
-            >>> print(formatter.format_result(result))
-
-            ╔════════════════════════════════════════╗
-            ║    DOWNLOAD OPERATION COMPLETED        ║
-            ╚════════════════════════════════════════╝
-
-            ✗ FAILED DOWNLOADS (1)
-            ────────────────────────────
-              • ITR_2023
-                └─ Error: Connection timeout
-
-            SUMMARY: 2 succeeded, 1 failed out of 3 total
-
-        Example (all successful):
-            >>> result = DownloadResultCVM()
-            >>> result.add_success_downloads("DFP_2023")
-            >>> result.add_success_downloads("FRE_2023")
-            >>> formatter = DownloadResultFormatter()
-            >>> print(formatter.format_result(result))
-
-            ╔════════════════════════════════════════╗
-            ║    DOWNLOAD OPERATION COMPLETED        ║
-            ╚════════════════════════════════════════╝
-
-            ✓ ALL SUCCESSFUL DOWNLOADS (2)
-            ────────────────────────────
-
-            SUMMARY: 2 succeeded out of 2 total
+            The summary, starting with a blank line, with its sections
+            separated by one blank line.
         """
-        lines = []
-
-        # Header
-        lines.append('')
-        lines.append(self._colorize('📥 CVM Documents Download', self.BOLD))
-        lines.append(
-            self._colorize(
-                '━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━',
-                self.BOLD,
-            )
+        sections = (
+            self._header(result),
+            self._summary(result),
+            self._downloaded(result),
+            self._failed(result),
         )
-
-        # Status message
-        if (
-            result.error_count_downloads == 0
-            and result.success_count_downloads > 0
-        ):
-            lines.append(
-                self._colorize(
-                    '✓ Documents downloaded successfully!', self.GREEN
-                )
-            )
-        elif (
-            result.success_count_downloads > 0
-            and result.error_count_downloads > 0
-        ):
-            lines.append(
-                self._colorize(
-                    '⚠ Download completed with some errors.', self.YELLOW
-                )
-            )
-        else:
-            lines.append(
-                self._colorize('✗ Document download failed.', self.RED)
-            )
-
-        lines.append('')
-
-        # Summary Section
-        total = result.success_count_downloads + result.error_count_downloads
-        lines.append(self._colorize('📊 Summary:', self.BOLD))
-        lines.append(f'  • Total files: {total}')
-        success_count = self._colorize(
-            str(result.success_count_downloads), self.GREEN
+        return '\n' + '\n\n'.join(
+            '\n'.join(section) for section in sections if section
         )
-        error_color = (
-            self.RED if result.error_count_downloads > 0 else self.RESET
-        )
-        error_count = self._colorize(
-            str(result.error_count_downloads), error_color
-        )
-        lines.append(f'  • Success: {success_count}')
-        lines.append(f'  • Errors: {error_count}')
-        lines.append(f'  • Elapsed time: {result.elapsed_time:.1f}s')
-
-        lines.append('')
-
-        # Files Section
-        if result.successful_downloads:
-            lines.append(self._colorize('📁 Downloaded files:', self.BOLD))
-            for item in result.successful_downloads:
-                # Item names are usually doc_year, but may include a path.
-                display_name = item.replace('_', ' - ')
-                lines.append(
-                    f'  {self._colorize("✓", self.GREEN)} {display_name}'
-                )
-
-        # Errors Section (if any)
-        if result.failed_downloads:
-            lines.append('')
-            lines.append(self._colorize('❌ Errors:', self.BOLD))
-            for item, error in result.failed_downloads.items():
-                display_name = item.replace('_', ' - ')
-                lines.append(
-                    f'  {self._colorize("✗", self.RED)} {display_name}'
-                )
-                lines.append(f'    └─ Error: {error}')
-
-        return '\n'.join(lines)
 
     def print_result(self, result: DownloadResultCVM) -> None:
-        """A convenience method to directly print the formatted result.
+        """Print the summary of one download run to standard output.
 
         Args:
-            result: The DownloadResultCVM object to print.
-
-        Example:
-            >>> result = DownloadResultCVM()
-            >>> result.add_success_downloads("DFP_2023")
-            >>> formatter = DownloadResultFormatter()
-            >>> formatter.print_result(result)
+            result: The download run to summarize.
         """
         print_console(self.format_result(result))
+
+    def _colorize(self, text: str, color: str) -> str:
+        """Wrap ``text`` in an ANSI color when colors are enabled."""
+        enabled = (
+            console_supports_color()
+            if self.use_colors is None
+            else self.use_colors
+        )
+        return f'{color}{text}{self.RESET}' if enabled else text
+
+    def _count(self, value: int, color: str) -> str:
+        """Color a nonzero count; a zero count stays plain."""
+        return self._colorize(str(value), color) if value else str(value)
+
+    def _header(self, result: DownloadResultCVM) -> list[str]:
+        """Return the title, the rule, and the run status."""
+        return [
+            self._colorize('📥 CVM Documents Download', self.BOLD),
+            self._colorize(self.RULE, self.BOLD),
+            self._status(result),
+        ]
+
+    def _status(self, result: DownloadResultCVM) -> str:
+        """Classify the whole run in one line."""
+        succeeded = result.success_count_downloads
+        failed = result.error_count_downloads
+        if failed and succeeded:
+            return self._colorize(
+                '⚠ Download completed with some errors.', self.YELLOW
+            )
+        if failed:
+            return self._colorize('✗ Document download failed.', self.RED)
+        if succeeded:
+            return self._colorize(
+                '✓ Documents downloaded successfully!', self.GREEN
+            )
+        return self._colorize(
+            '⚠ No files matched the requested documents and years.',
+            self.YELLOW,
+        )
+
+    def _summary(self, result: DownloadResultCVM) -> list[str]:
+        """Return the totals of the run."""
+        succeeded = result.success_count_downloads
+        failed = result.error_count_downloads
+        return [
+            self._colorize('📊 Summary:', self.BOLD),
+            f'  • Total files: {succeeded + failed}',
+            f'  • Success: {self._count(succeeded, self.GREEN)}',
+            f'  • Errors: {self._count(failed, self.RED)}',
+            f'  • Elapsed time: {result.elapsed_time:.1f}s',
+        ]
+
+    def _downloaded(self, result: DownloadResultCVM) -> list[str]:
+        """Return each downloaded document; nothing when none succeeded."""
+        if not result.successful_downloads:
+            return []
+        mark = self._colorize('✓', self.GREEN)
+        return [
+            self._colorize('📁 Downloaded files:', self.BOLD),
+            *(
+                f'  {mark} {_display_name(item)}'
+                for item in result.successful_downloads
+            ),
+        ]
+
+    def _failed(self, result: DownloadResultCVM) -> list[str]:
+        """Return each failed document with its failure kind and message."""
+        if not result.failed_downloads:
+            return []
+        mark = self._colorize('✗', self.RED)
+        lines = [self._colorize('❌ Errors:', self.BOLD)]
+        for item, message in result.failed_downloads.items():
+            kind = result.failures[item].kind.value
+            lines.append(f'  {mark} {_display_name(item)}')
+            lines.append(f'    └─ Error ({kind}): {message}')
+        return lines

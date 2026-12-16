@@ -5,14 +5,12 @@ delegates validation, filesystem access, parsing, and extraction to their
 owning services.
 """
 
-import asyncio
 from collections.abc import Sequence
 from pathlib import Path
 from typing import Any
 
 from ....core.archive_safety import ArchiveSafetyLimits
 from ....core.config import PathSafetySettings
-from ....macro_exceptions import InvalidDestinationPathError
 from .assets import AvailableAssetsServiceB3
 from .cotahist_parser import CotahistParserB3
 from .errors import (
@@ -22,7 +20,6 @@ from .errors import (
 )
 from .extraction_service import ExtractionServiceB3
 from .filesystem import FileSystemServiceB3
-from .input_validation import validate_and_resolve_cotahist_input
 from .models import DocsToExtractorB3
 from .preflight import resolve_extraction_sources
 from .processing import ExtractionConfigServiceB3, ProcessingModeEnumB3
@@ -72,45 +69,6 @@ class CreateSetAssetsUseCaseB3:
         return AvailableAssetsServiceB3.validate_and_create_asset_set(
             assets_list
         )
-
-
-class CreateSetToDownloadUseCaseB3:
-    """Use case for finding COTAHIST ZIP or TXT inputs by year range."""
-
-    @staticmethod
-    def execute(
-        range_years: range,
-        path: str,
-        *,
-        allowed_unc_roots: Sequence[str] | None = None,
-    ) -> set[str]:
-        """Find all document files in the given path for the year range."""
-        if not isinstance(path, str):
-            raise TypeError(
-                f'path_of_docs must be a string, got {type(path).__name__}'
-            )
-
-        if not path or path.isspace():
-            raise InvalidDestinationPathError(
-                'path_of_docs cannot be empty or whitespace'
-            )
-
-        file_system = FileSystemServiceB3(allowed_unc_roots=allowed_unc_roots)
-        validated_path = file_system.validate_directory_path(path)
-        return file_system.find_files_by_years(validated_path, range_years)
-
-
-class ValidateCotahistInputUseCaseB3:
-    """Validate one COTAHIST input before destination creation."""
-
-    @staticmethod
-    def execute(
-        path: str | Path,
-        *,
-        limits: ArchiveSafetyLimits | None = None,
-    ) -> str | None:
-        """Validate an input archive or file and return the member name."""
-        return validate_and_resolve_cotahist_input(path, limits=limits)
 
 
 class VerifyDestinationPathsUseCaseB3:
@@ -344,14 +302,3 @@ class ExtractHistoricalQuotesUseCaseB3:
         )
         self.last_phase_timings = extraction_service.last_phase_timings
         return result
-
-    def execute_sync(
-        self,
-        docs_to_extract: DocsToExtractorB3,
-        processing_mode: str = 'fast',
-        output_filename: str = 'cotahist_extracted.parquet',
-    ) -> dict[str, Any]:
-        """Synchronous wrapper for execute()."""
-        return asyncio.run(
-            self.execute(docs_to_extract, processing_mode, output_filename)
-        )

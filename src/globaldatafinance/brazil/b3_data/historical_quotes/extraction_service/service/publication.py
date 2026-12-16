@@ -12,6 +12,7 @@ from typing import TYPE_CHECKING
 from ......core import get_logger
 from ......macro_exceptions import ExtractionError
 from ......macro_infra.transactional_publication import (
+    PublicationPhase,
     TransactionalPublication,
     TransactionalPublisher,
 )
@@ -49,7 +50,10 @@ def commit_with_cleanup_warning(
     try:
         publication.commit()
     except ExtractionError as error:
-        if publication.manifest.phase not in {'COMMITTED', 'CLEANUP_PENDING'}:
+        if publication.manifest.phase not in {
+            PublicationPhase.COMMITTED,
+            PublicationPhase.CLEANUP_PENDING,
+        }:
             raise
         detail = f'{type(error).__name__}: {error}'
         code = 'PUBLICATION_CLEANUP_RECOVERED'

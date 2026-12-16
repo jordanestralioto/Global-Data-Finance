@@ -213,7 +213,7 @@ class TestLoggingConfiguration:
         side_effect=[10.0, 11.25],
     )
     def test_log_execution_time_failure_emits_error_and_reraises(
-        self, _mock_perf_counter, caplog
+        self, mock_perf_counter, caplog
     ):
         logger = get_logger('test_module')
 
@@ -230,6 +230,7 @@ class TestLoggingConfiguration:
         assert failed.operation == 'Failing operation'
         assert failed.elapsed_seconds == '1.25'
         assert failed.error == 'Test error'
+        assert mock_perf_counter.call_count == 2
 
     def test_different_log_levels_emit_exact_levels(self, caplog):
         logger = get_logger('test_module')
@@ -455,19 +456,36 @@ class TestLoggingConfiguration:
         with pytest.raises(ValidationError):
             LoggingSettings(structured=True)
 
-    @pytest.mark.parametrize(
-        'environment_name',
-        ['DATAFIN_LOG_FILE', 'DATAFIN_LOG_LOG_FILE'],
-    )
-    def test_logging_settings_accepts_documented_and_derived_file_env_names(
-        self, monkeypatch, tmp_path, environment_name
+    def test_logging_settings_accepts_canonical_file_env_and_rejects_alias(
+        self, monkeypatch, tmp_path
     ):
         monkeypatch.delenv('DATAFIN_LOG_FILE', raising=False)
         monkeypatch.delenv('DATAFIN_LOG_LOG_FILE', raising=False)
         log_file = tmp_path / 'environment.log'
-        monkeypatch.setenv(environment_name, str(log_file))
+        monkeypatch.setenv('DATAFIN_LOG_FILE', str(log_file))
 
         assert LoggingSettings().log_file == str(log_file)
+
+        monkeypatch.delenv('DATAFIN_LOG_FILE', raising=False)
+        monkeypatch.setenv('DATAFIN_LOG_LOG_FILE', str(log_file))
+        with pytest.raises(
+            ValidationError, match='unknown_logging_environment'
+        ):
+            LoggingSettings()
+
+    @pytest.mark.parametrize('environment_name', ['LOG_FILE', 'log_file'])
+    def test_logging_settings_ignores_unprefixed_file_environment(
+        self, monkeypatch, tmp_path, environment_name
+    ):
+        monkeypatch.delenv('DATAFIN_LOG_FILE', raising=False)
+        monkeypatch.setenv(environment_name, str(tmp_path / 'generic.log'))
+
+        assert LoggingSettings().log_file is None
+
+        canonical_file = tmp_path / 'canonical.log'
+        monkeypatch.setenv('DATAFIN_LOG_FILE', str(canonical_file))
+
+        assert LoggingSettings().log_file == str(canonical_file)
 
     def test_logging_settings_rejects_unknown_environment_fields(
         self, monkeypatch

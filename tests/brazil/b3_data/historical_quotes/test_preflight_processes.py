@@ -196,7 +196,7 @@ def test_one_worker_preflight_uses_canonical_serial_resolver(
 
 
 @pytest.mark.parametrize(
-    'backend,mode', [('thread', 'fast'), ('process', 'slow')]
+    ('backend', 'mode'), [('thread', 'fast'), ('process', 'slow')]
 )
 def test_serial_profiles_do_not_construct_a_process_executor(
     tmp_path, monkeypatch, backend, mode

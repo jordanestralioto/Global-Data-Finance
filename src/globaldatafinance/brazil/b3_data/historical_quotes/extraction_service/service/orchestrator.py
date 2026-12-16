@@ -32,6 +32,7 @@ from ...parquet_writer.schema import (
     build_b3_schema,
     schema_fingerprint,
 )
+from ...parquet_writer.session import RECORD_BATCH_LIMIT
 from ...parquet_writer.verification import B3ParquetReadback
 from ...processing import ProcessingModeEnumB3
 from ...zip_reader import ZipFileReaderB3
@@ -60,6 +61,8 @@ from .source_resolution import (
 )
 
 logger = get_logger(__name__)
+
+_SLOW_PYTHON_RECORD_LIMIT = 10_000
 
 
 class ExtractionServiceB3:
@@ -92,9 +95,9 @@ class ExtractionServiceB3:
             zip_reader=zip_reader,
             parser_factory=type(parser),
             python_record_limit=(
-                25_000
+                RECORD_BATCH_LIMIT
                 if processing_mode is ProcessingModeEnumB3.FAST
-                else 10_000
+                else _SLOW_PYTHON_RECORD_LIMIT
             ),
         )
         self.last_phase_timings: dict[str, Any] = {}

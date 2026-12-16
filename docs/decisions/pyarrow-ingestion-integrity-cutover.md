@@ -65,13 +65,19 @@ porque múltiplos nomes não podem ser substituídos em uma única operação.
 
 ### Q4 — Regras de integridade por fonte
 
-A inferência e os tipos CVM descritos nesta decisão histórica foram substituídos pelo [contrato CVM de preservação textual exata](../user-guide/migration-cvm-exact-text.md), autorizado em 2026-10-12. As demais decisões continuam aplicáveis.
+A inferência e os tipos CVM descritos nesta decisão histórica foram substituídos pelo [contrato CVM de preservação textual exata](../user-guide/migration-cvm-exact-text.md), autorizado em 2026-10-12. A regra de completar linhas curtas foi substituída pela [classificação das falhas CVM](cvm-download-failure-classification.md), autorizada em 2026-12-11: linhas curtas e linhas em branco passaram a ser recusadas. As demais decisões continuam aplicáveis.
 
 CVM faz uma passagem global de validação/inferência em texto e uma segunda
 passagem com schema explícito. Linhas curtas são completadas somente no final;
 linhas excedentes, cabeçalhos ausentes e estruturas ambíguas falham sem
 publicar. CSV apenas com cabeçalho produz Parquet vazio com campos null, ordem
 do cabeçalho e sem metadata pandas.
+
+Após a versão 0.2.0, a exigência de 245 bytes físicos para cotações `01`
+foi substituída pelo contrato de [codificação das cotações](../user-guide/b3-docs.md#codificacao-das-cotacoes).
+O leitor passou a aceitar cotações em UTF-8 quando a conversão estrita e sem
+perda resulta nos 245 bytes do layout Latin-1. As demais regras B3 de Q4
+continuam aplicáveis.
 
 B3 aceita somente linhas vazias, controles 00/99 e registros 01 de exatamente
 245 bytes. Todos os campos de cada cotação são validados antes do filtro

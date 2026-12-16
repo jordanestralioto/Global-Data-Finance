@@ -41,27 +41,39 @@ class TestYearRangeB3Creation:
 
 class TestYearRangeB3Validation:
     def test_raises_error_for_non_integer_initial_year(self):
-        with pytest.raises(ValueError) as exc_info:
+        with pytest.raises(
+            ValueError, match='Years must be integers'
+        ) as exc_info:
             YearRangeB3('2020', 2024)
         assert 'Years must be integers' in str(exc_info.value)
 
     def test_raises_error_for_non_integer_last_year(self):
-        with pytest.raises(ValueError) as exc_info:
+        with pytest.raises(
+            ValueError, match='Years must be integers'
+        ) as exc_info:
             YearRangeB3(2020, '2024')
         assert 'Years must be integers' in str(exc_info.value)
 
     def test_raises_error_for_float_initial_year(self):
-        with pytest.raises(ValueError) as exc_info:
+        with pytest.raises(
+            ValueError, match='Years must be integers'
+        ) as exc_info:
             YearRangeB3(2020.5, 2024)
         assert 'Years must be integers' in str(exc_info.value)
 
     def test_raises_error_for_float_last_year(self):
-        with pytest.raises(ValueError) as exc_info:
+        with pytest.raises(
+            ValueError, match='Years must be integers'
+        ) as exc_info:
             YearRangeB3(2020, 2024.5)
         assert 'Years must be integers' in str(exc_info.value)
 
     def test_raises_error_for_initial_greater_than_last(self):
-        with pytest.raises(ValueError) as exc_info:
+        with pytest.raises(
+            ValueError,
+            match=r'Initial year \(2024\) cannot be greater than '
+            r'last year \(2020\)',
+        ) as exc_info:
             YearRangeB3(2024, 2020)
         assert 'Initial year' in str(exc_info.value)
         assert 'cannot be greater than' in str(exc_info.value)
@@ -69,7 +81,9 @@ class TestYearRangeB3Validation:
 
     def test_raises_error_for_future_last_year(self):
         future_year = date.today().year + 1
-        with pytest.raises(ValueError) as exc_info:
+        with pytest.raises(
+            ValueError, match='cannot be in the future'
+        ) as exc_info:
             YearRangeB3(2020, future_year)
         assert 'cannot be in the future' in str(exc_info.value)
 
@@ -79,15 +93,15 @@ class TestYearRangeB3Validation:
         assert year_range.last_year == current_year
 
     def test_raises_error_for_none_initial_year(self):
-        with pytest.raises(ValueError):
+        with pytest.raises(ValueError, match='Years must be integers'):
             YearRangeB3(None, 2024)
 
     def test_raises_error_for_none_last_year(self):
-        with pytest.raises(ValueError):
+        with pytest.raises(ValueError, match='Years must be integers'):
             YearRangeB3(2020, None)
 
     def test_raises_error_for_both_none(self):
-        with pytest.raises(ValueError):
+        with pytest.raises(ValueError, match='Years must be integers'):
             YearRangeB3(None, None)
 
     def test_accepts_old_years(self):

@@ -20,39 +20,6 @@ DOCUMENT_START_YEARS: dict[str, int] = {
     'VLMO': 2018,
 }
 
-
-class AvailableYearsInfoCVM(NamedTuple):
-    """Type-safe container for CVM document year ranges.
-
-    Provides attribute access for year information instead of
-    ``dict[str, int]`` with magic string keys.
-
-    Example:
-        >>> years = AvailableYearsInfoCVM(
-        ...     general_min_year=2010,
-        ...     itr_min_year=2011,
-        ...     cgvn_vlmo_min_year=2018,
-        ...     current_year=2026,
-        ... )
-        >>> years.general_min_year
-        2010
-        >>> years.current_year
-        2026
-        >>> years._asdict()  # escape hatch for dict consumers
-        {'general_min_year': 2010, ...}
-    """
-
-    general_min_year: int
-    itr_min_year: int
-    cgvn_vlmo_min_year: int
-    current_year: int
-
-    @property
-    def ipe_min_year(self) -> int:
-        """Return the official IPE minimum without changing tuple fields."""
-        return DOCUMENT_START_YEARS['IPE']
-
-
 _DICT_AVAILABLE_DOCS: dict[str, str] = {
     'CGVN': (
         '(Governance Code Report) a periodic document that records '
@@ -104,6 +71,38 @@ _DICT_AVAILABLE_DOCS: dict[str, str] = {
         'Portal.'
     ),
 }
+
+
+class AvailableYearsInfoCVM(NamedTuple):
+    """Type-safe container for CVM document year ranges.
+
+    Provides attribute access for year information instead of
+    ``dict[str, int]`` with magic string keys.
+
+    Example:
+        >>> years = AvailableYearsInfoCVM(
+        ...     general_min_year=2010,
+        ...     itr_min_year=2011,
+        ...     cgvn_vlmo_min_year=2018,
+        ...     current_year=2026,
+        ... )
+        >>> years.general_min_year
+        2010
+        >>> years.current_year
+        2026
+        >>> years._asdict()  # escape hatch for dict consumers
+        {'general_min_year': 2010, ...}
+    """
+
+    general_min_year: int
+    itr_min_year: int
+    cgvn_vlmo_min_year: int
+    current_year: int
+
+    @property
+    def ipe_min_year(self) -> int:
+        """Return the official IPE minimum without changing tuple fields."""
+        return DOCUMENT_START_YEARS['IPE']
 
 
 def get_available_docs() -> dict[str, str]:
@@ -171,7 +170,7 @@ class AvailableYearsCVM:
         return date.today().year
 
     def get_minimal_general_year(self) -> int:
-        """Return minimum supported year for general documents."""
+        """Return the first archive year for DFP, FCA, and FRE."""
         return DOCUMENT_START_YEARS['DFP']
 
     def get_minimal_itr_year(self) -> int:
@@ -182,39 +181,29 @@ class AvailableYearsCVM:
         """Return minimum supported year for CGVN/VLMO documents."""
         return DOCUMENT_START_YEARS['CGVN']
 
-    def get_minimal_ipe_year(self) -> int:
-        """Return the earliest official IPE metadata archive year."""
-        return DOCUMENT_START_YEARS['IPE']
-
-    def __validate_years(self, initial_year: int, last_year: int) -> None:
-        if (
-            not isinstance(initial_year, int)
-            or initial_year < self.get_minimal_ipe_year()
-            or initial_year > self.get_current_year()
-        ):
-            raise InvalidFirstYear(
-                self.get_minimal_ipe_year(), self.get_current_year()
-            )
-
-        if (
-            not isinstance(last_year, int)
-            or last_year > self.get_current_year()
-            or initial_year > last_year
-        ):
-            raise InvalidLastYear(initial_year, self.get_current_year())
-
     def return_range_years(
         self,
         initial_year: int | None = None,
         last_year: int | None = None,
     ) -> range:
-        """Return inclusive year range; defaults span all supported years."""
+        """Return an inclusive range within the catalog's supported years."""
+        earliest_year = min(DOCUMENT_START_YEARS.values())
+        current_year = self.get_current_year()
         if initial_year is None:
-            initial_year = self.get_minimal_general_year()
+            initial_year = earliest_year
         if last_year is None:
-            last_year = self.get_current_year()
+            last_year = current_year
 
-        self.__validate_years(initial_year, last_year)
+        if not (
+            isinstance(initial_year, int)
+            and earliest_year <= initial_year <= current_year
+        ):
+            raise InvalidFirstYear(earliest_year, current_year)
+        if not (
+            isinstance(last_year, int)
+            and initial_year <= last_year <= current_year
+        ):
+            raise InvalidLastYear(initial_year, current_year)
 
         return range(initial_year, last_year + 1)
 

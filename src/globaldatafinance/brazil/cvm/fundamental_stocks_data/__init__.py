@@ -23,16 +23,13 @@ from .errors import (
 )
 
 __all__ = [
-    # core (domain)
     'AvailableYearsCVM',
     'AvailableYearsInfoCVM',
     'DictZipsToDownloadCVM',
-    # client (use cases)
     'DownloadDocumentsUseCaseCVM',
     'EmptyDocumentListError',
     'InvalidDocumentName',
     'InvalidDocumentType',
-    # errors
     'InvalidFirstYear',
     'InvalidLastYear',
     'MissingDownloadUrlError',

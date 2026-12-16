@@ -36,7 +36,8 @@ def test_zip_corpus_is_deterministic_and_has_no_txt_duplicates(
             assert info.date_time == (1980, 1, 1, 0, 0, 0)
             content = archive.read(info)
             assert len(content.splitlines()[0]) == 245
-            assert content.startswith(b'00') and content[-246:-244] == b'99'
+            assert content.startswith(b'00')
+            assert content[-246:-244] == b'99'
 
 
 @pytest.mark.unit

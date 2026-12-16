@@ -14,8 +14,9 @@ active `develop` branch. Older releases are not guaranteed to receive fixes.
 ## Reporting a Vulnerability
 
 If you discover a potential security vulnerability in Global-Data-Finance,
-please report it privately by email to
-`estraliotojordan@gmail.com`.
+please report it privately through
+[GitHub private vulnerability reporting](https://github.com/jordanestralioto/Global-Data-Finance/security/advisories/new).
+If you cannot use GitHub, email `estraliotojordan@gmail.com` instead.
 
 Do not open a public GitHub Issue, Discussion, or Pull Request for a security
 vulnerability. This is especially important for reports involving path
@@ -38,9 +39,10 @@ files before sending them.
 
 ## Coordinated Disclosure
 
-We follow coordinated vulnerability disclosure. The maintainers will review
-the report and coordinate a fix or mitigation before public disclosure when
-appropriate. We do not promise a fixed response-time SLA.
+We follow coordinated vulnerability disclosure. The maintainer aims to
+acknowledge reports within 7 days, then reviews the report and coordinates a
+fix or mitigation before public disclosure when appropriate. Response times
+are best effort, not a guaranteed SLA.
 
 Credit can be given to the reporter in the release notes or security advisory
 if the reporter wishes to be identified.
@@ -49,4 +51,4 @@ if the reporter wishes to be identified.
 
 For questions, bug reports, and feature suggestions that are not security
 issues, use the [GitHub issue tracker](https://github.com/jordanestralioto/Global-Data-Finance/issues)
-or consult the [documentation](docs/index.en.md).
+or consult the [documentation](https://jordanestralioto.github.io/Global-Data-Finance/en/).

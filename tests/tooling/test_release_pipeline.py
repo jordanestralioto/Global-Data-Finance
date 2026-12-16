@@ -34,7 +34,8 @@ def test_native_matrix_requires_real_tests_and_retained_artifacts() -> None:
     assert 'os: [windows-latest, macos-latest]' in native
     assert 'python: ["3.12", "3.13", "3.14"]' in native
     assert '-p tests.support.release_evidence --release-native' in native
-    assert '--release-evidence=' in native and '--junitxml=' in native
+    assert '--release-evidence=' in native
+    assert '--junitxml=' in native
     assert 'test_transaction_recovery.py' in native
     assert 'tests/core/utils/test_path_safety.py' in native
     assert 'tests/application/b3_docs/test_release_regressions.py' in native
@@ -95,7 +96,8 @@ def test_package_checks_install_both_formats_outside_source_tree() -> None:
     package = _job(_workflow('publish.yml'), 'package-check')
 
     assert 'scripts.check_distributions' in package
-    assert 'dist/*.whl' in package and 'dist/*.tar.gz' in package
+    assert 'dist/*.whl' in package
+    assert 'dist/*.tar.gz' in package
     assert 'uv venv "$gdf_package_environment"' in package
     assert 'cd "$RUNNER_TEMP"' in package
     assert '"$gdf_package_environment/bin/python" -I' in package

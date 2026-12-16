@@ -80,13 +80,20 @@ em um destino novo e confira os dados antes de trocar o consumidor.
 
 ### Limites do contrato textual
 
-Aspas continuam literais no dialeto `QUOTE_NONE`. Linhas curtas recebem campos
-vazios ao final; o ZIP retido preserva a diferença entre campos ausentes e
-campos vazios. Linhas com campos excedentes, cabeçalhos vazios ou duplicados,
-mais de 4.096 colunas ou registros físicos acima de 8 MiB em UTF-8 falham
-explicitamente. Row groups usam até 50.000 linhas, reduzidas para respeitar um
-orçamento estimado de 16 MiB de dados e offsets; esse orçamento não é um limite
-absoluto de RSS do processo.
+Aspas continuam literais no dialeto `QUOTE_NONE`. Cada registro precisa ter
+exatamente os campos do cabeçalho. A partir da versão 0.3.0, uma linha com
+campos a menos, inclusive uma linha em branco no meio ou no fim do arquivo,
+falha como defeito de conteúdo, como a linha com campos excedentes: a mensagem
+informa membro, registro, linha, campos esperados e observados e uma prévia do
+valor, o ZIP fica no destino e nenhum Parquet desse ZIP é publicado. Antes, a
+linha curta recebia campos vazios ao final, sem aviso. Um único terminador no
+fim do arquivo (LF, CRLF ou CR) não é linha em branco, e um CSV só com
+cabeçalho continua gerando Parquet vazio. Num CSV de uma única coluna, uma linha
+vazia não perde campo: é um valor vazio, publicado como `""`. Cabeçalhos vazios
+ou duplicados, mais de 4.096 colunas ou registros físicos acima de 8 MiB em
+UTF-8 também falham explicitamente. Row groups usam até 50.000 linhas, reduzidas
+para respeitar um orçamento estimado de 16 MiB de dados e offsets; esse
+orçamento não é um limite absoluto de RSS do processo.
 
 UTF-8 e BOM UTF-8 são validados integralmente. Fora de UTF-8, a política
 documentada distingue CP1252 de Latin-1 pelos bytes observados. Uma fonte sem

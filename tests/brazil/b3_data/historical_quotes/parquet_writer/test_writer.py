@@ -1,4 +1,6 @@
-"""Public B3 writer compatibility tests using Arrow runtime facilities."""
+"""Canonical Arrow session writer tests for B3 Parquet outputs."""
+
+from __future__ import annotations
 
 from pathlib import Path
 
@@ -7,77 +9,113 @@ import pyarrow.parquet as pq
 import pytest
 
 from globaldatafinance.brazil.b3_data.historical_quotes import (
+    CotahistParserB3,
     parquet_writer,
+)
+from globaldatafinance.brazil.b3_data.historical_quotes.integrity import (
+    B3RecordContext,
 )
 from globaldatafinance.brazil.b3_data.historical_quotes.parquet_writer import (
     session as b3_session,
 )
-from globaldatafinance.macro_exceptions import ParquetWriteError
+from globaldatafinance.macro_exceptions import ExtractionError
 from globaldatafinance.macro_infra.temporary_files import (
     reserve_temporary_path,
 )
-from tests.support.builders import build_b3_typed_record
+from tests.support.builders import build_cotahist_record
 
 pytestmark = pytest.mark.integration
 
 
-def _record(ticker: str) -> dict[str, object]:
-    """Build one B3 record accepted by the stable public writer."""
-    return build_b3_typed_record(ticker=ticker)
-
-
-@pytest.mark.asyncio
-async def test_overwrite_writes_canonical_arrow_schema(tmp_path: Path) -> None:
-    """Overwrite validates Arrow values and publishes only the final file."""
-    output = tmp_path / 'quotes.parquet'
-
-    await parquet_writer.ParquetWriterB3().write_to_parquet(
-        [_record('PETR4')], output
+def _batches(tickers: list[str], schema: pa.Schema) -> list[pa.RecordBatch]:
+    """Convert canonical parser rows into typed B3 Arrow batches."""
+    parser = CotahistParserB3()
+    rows = []
+    for index, ticker in enumerate(tickers, start=1):
+        row = parser.parse_line_to_csv_row(
+            build_cotahist_record(ticker=ticker),
+            {'010'},
+            context=B3RecordContext('COTAHIST_A2024.TXT', '', index, index),
+            source_year=2024,
+            source_sha256='a' * 64,
+        )
+        assert row is not None
+        rows.append(row)
+    return parquet_writer.B3ParquetWriterSession._csv_rows_to_batches(
+        rows, schema
     )
 
-    parquet = pq.ParquetFile(output)
-    assert parquet.schema_arrow == parquet_writer.build_b3_schema()
-    assert parquet.read()['ticker'].to_pylist() == ['PETR4']
-    assert output.with_suffix('.parquet.tmp').exists() is False
 
-
-@pytest.mark.asyncio
-async def test_append_copies_existing_batches_once_then_appends(
+def test_session_writes_canonical_arrow_schema_and_values(
     tmp_path: Path,
 ) -> None:
-    """The public append operation replaces a validated temporary artifact."""
+    """Session persistence validates schema, values, and zstd output."""
     output = tmp_path / 'quotes.parquet'
-    writer = parquet_writer.ParquetWriterB3()
-    await writer.write_to_parquet([_record('PETR4')], output)
+    schema = parquet_writer.build_b3_schema()
+    session = parquet_writer.B3ParquetWriterSession().open(output, schema)
 
-    await writer.write_to_parquet([_record('VALE3')], output, mode='append')
+    session.write_batches(_batches(['PETR4'], schema))
+    session.close()
 
-    assert pq.ParquetFile(output).read()['ticker'].to_pylist() == [
+    parquet = pq.ParquetFile(output)
+    assert parquet.schema_arrow == schema
+    assert parquet.read()['ticker'].to_pylist() == ['PETR4']
+    assert b'pandas' not in (parquet.schema_arrow.metadata or {})
+    assert [path.name for path in tmp_path.iterdir()] == ['quotes.parquet']
+
+
+def test_session_copies_existing_batches_and_appends_new_rows(
+    tmp_path: Path,
+) -> None:
+    """A new session can copy existing canonical batches and add more rows."""
+    first = tmp_path / 'first.parquet'
+    combined = tmp_path / 'combined.parquet'
+    schema = parquet_writer.build_b3_schema()
+
+    initial = parquet_writer.B3ParquetWriterSession().open(first, schema)
+    initial.write_batches(_batches(['PETR4'], schema))
+    initial.close()
+
+    target = parquet_writer.B3ParquetWriterSession().open(combined, schema)
+    with pq.ParquetFile(first) as existing:
+        target.write_batches(existing.iter_batches())
+    target.write_batches(_batches(['VALE3'], schema))
+    target.close()
+
+    assert pq.ParquetFile(combined).read()['ticker'].to_pylist() == [
         'PETR4',
         'VALE3',
     ]
 
 
-@pytest.mark.asyncio
-async def test_append_rejects_an_existing_noncanonical_schema(
+def test_session_rejects_copying_a_noncanonical_parquet_schema(
     tmp_path: Path,
 ) -> None:
-    """Append cannot silently cast an unrelated Parquet contract."""
+    """Batch writes cannot silently cast an unrelated Parquet contract."""
+    wrong = tmp_path / 'wrong.parquet'
     output = tmp_path / 'quotes.parquet'
-    pq.write_table(pa.table({'wrong': [1]}), output)
+    pq.write_table(pa.table({'wrong': [1]}), wrong)
+    session = parquet_writer.B3ParquetWriterSession().open(
+        output, parquet_writer.build_b3_schema()
+    )
 
-    with pytest.raises(ParquetWriteError, match='schema is incompatible'):
-        await parquet_writer.ParquetWriterB3().write_to_parquet(
-            [_record('PETR4')], output, mode='append'
-        )
+    try:
+        with (
+            pq.ParquetFile(wrong) as existing,
+            pytest.raises(ExtractionError, match='schema is incompatible'),
+        ):
+            session.write_batches(existing.iter_batches())
+    finally:
+        session.close()
 
-    assert pq.ParquetFile(output).schema_arrow.names == ['wrong']
+    assert pq.ParquetFile(wrong).schema_arrow.names == ['wrong']
+    assert pq.ParquetFile(output).metadata.num_rows == 0
 
 
-def test_public_writer_allocates_distinct_same_directory_temporary_paths(
+def test_temporary_reservation_allocates_distinct_same_directory_paths(
     tmp_path: Path,
 ) -> None:
-    """Concurrent public writes cannot share a temporary artifact name."""
+    """Concurrent writes cannot share a temporary artifact name."""
     output = tmp_path / 'quotes.parquet'
 
     first = reserve_temporary_path(output, suffix='.parquet.tmp')
@@ -92,21 +130,28 @@ def test_public_writer_allocates_distinct_same_directory_temporary_paths(
         second.unlink(missing_ok=True)
 
 
-@pytest.mark.asyncio
-async def test_public_writer_preserves_a_large_caller_list_in_bounded_slices(
-    tmp_path: Path,
+def test_session_splits_large_row_lists_into_bounded_record_batches(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """The compatibility writer preserves its list with bounded slices."""
-    record_count = b3_session.RECORD_BATCH_LIMIT + 1
-    records = [_record(f'GD{index:010d}') for index in range(record_count)]
+    """CSV bridge output stays bounded by RECORD_BATCH_LIMIT per batch."""
+    monkeypatch.setattr(b3_session, 'RECORD_BATCH_LIMIT', 4)
+    schema = parquet_writer.build_b3_schema()
+    tickers = [f'GD{index:010d}' for index in range(9)]
+    batches = _batches(tickers, schema)
     output = tmp_path / 'quotes.parquet'
 
-    await parquet_writer.ParquetWriterB3().write_to_parquet(records, output)
+    session = parquet_writer.B3ParquetWriterSession(row_group_limit=5).open(
+        output, schema
+    )
+    session.write_batches(batches)
+    session.close()
 
     table = pq.read_table(output, columns=['ticker'])
-    assert len(records) == record_count
-    assert records[0]['ticker'] == 'GD0000000000'
-    assert records[-1]['ticker'] == f'GD{record_count - 1:010d}'
-    assert table['ticker'].to_pylist() == [
-        f'GD{index:010d}' for index in range(record_count)
-    ]
+    metadata = pq.ParquetFile(output).metadata
+    assert [batch.num_rows for batch in batches] == [4, 4, 1]
+    assert session.rows_written == metadata.num_rows == len(tickers)
+    assert table['ticker'].to_pylist() == tickers
+    assert [
+        metadata.row_group(index).num_rows
+        for index in range(metadata.num_row_groups)
+    ] == [5, 3, 1]

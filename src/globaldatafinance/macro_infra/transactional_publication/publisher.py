@@ -27,6 +27,7 @@ from .durability import sync_directory
 from .locking import destination_guard
 from .manifests import ManifestStore
 from .ownership import (
+    OWNER_RECORD_NAME,
     RECOVERY_GUIDE_URL,
     read_private_json,
     require_private_entry,
@@ -40,6 +41,11 @@ from .types import (
     ArtifactIntent,
     FileOperations,
     PublicationManifest,
+    PublicationPhase,
+)
+
+_OWNER_RECORD_TEMPORARY = re.compile(
+    re.escape(OWNER_RECORD_NAME) + r'-[0-9a-f]{32}\.tmp'
 )
 
 
@@ -217,10 +223,7 @@ class TransactionalPublisher:
     def _recover_uninitialized_lock(self) -> None:
         """Reclaim only the reserved initial record under the held guard."""
         for entry in self.lock_dir.iterdir():
-            if (
-                re.fullmatch(r'owner\.json-[0-9a-f]{32}\.tmp', entry.name)
-                is None
-            ):
+            if _OWNER_RECORD_TEMPORARY.fullmatch(entry.name) is None:
                 raise ExtractionError(
                     self.source_path,
                     'Incomplete transaction lock contains unverifiable state',
@@ -260,11 +263,11 @@ class TransactionalPublisher:
                 manifest_path.name if manifest_path is not None else ''
             ),
         }
-        path = self.lock_dir / 'owner.json'
+        path = self.lock_dir / OWNER_RECORD_NAME
         self._store.write_json_atomically(path, record)
 
     def _read_lock(self) -> dict[str, Any]:
-        return read_private_json(self.lock_dir / 'owner.json')
+        return read_private_json(self.lock_dir / OWNER_RECORD_NAME)
 
     def _recover_pending(self) -> None:
         for manifest_path in sorted(
@@ -292,10 +295,18 @@ class TransactionalPublisher:
         if manifest is None:
             manifest = self._read_manifest(manifest_path)
         transaction = TransactionalPublication(self, manifest, manifest_path)
-        if manifest.phase in {'OPEN', 'VALIDATED', 'ROLLED_BACK'}:
+        if manifest.phase in {
+            PublicationPhase.OPEN,
+            PublicationPhase.VALIDATED,
+            PublicationPhase.ROLLED_BACK,
+        }:
             transaction._cleanup_rolled_back()
             return
-        if manifest.phase in {'BACKUPS_READY', 'PUBLISHING', 'ROLLING_BACK'}:
+        if manifest.phase in {
+            PublicationPhase.BACKUPS_READY,
+            PublicationPhase.PUBLISHING,
+            PublicationPhase.ROLLING_BACK,
+        }:
             errors = transaction._restore_published_artifacts()
             if errors:
                 raise ExtractionError(
@@ -303,11 +314,14 @@ class TransactionalPublisher:
                     'Recovery could not restore transaction at '
                     f'{manifest_path}: {"; ".join(errors)}',
                 )
-            manifest.phase = 'ROLLED_BACK'
+            manifest.phase = PublicationPhase.ROLLED_BACK
             self._write_manifest(manifest, manifest_path)
             transaction._cleanup_rolled_back()
             return
-        if manifest.phase in {'COMMITTED', 'CLEANUP_PENDING'}:
+        if manifest.phase in {
+            PublicationPhase.COMMITTED,
+            PublicationPhase.CLEANUP_PENDING,
+        }:
             transaction._cleanup_committed()
             return
         raise ExtractionError(

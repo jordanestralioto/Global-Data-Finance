@@ -30,11 +30,10 @@ hierarchy.
 `structured` field, raise `ValidationError`.
 
 Supported environment variables are `DATAFIN_LOG_LEVEL`,
-`DATAFIN_LOG_FORMAT`, `DATAFIN_LOG_FILE`, and
-`DATAFIN_LOG_DETAILED_FORMAT`. `DATAFIN_LOG_LOG_FILE` is also accepted for
-compatibility with the field-derived name. Any other `DATAFIN_LOG_*` variable,
-including `DATAFIN_LOG_STRUCTURED`, raises `ValidationError` when
-`LoggingSettings()` is created.
+`DATAFIN_LOG_FORMAT`, `DATAFIN_LOG_FILE`, and `DATAFIN_LOG_DETAILED_FORMAT`.
+Any other `DATAFIN_LOG_*` variable, including `DATAFIN_LOG_LOG_FILE` and
+`DATAFIN_LOG_STRUCTURED`, raises `ValidationError` when `LoggingSettings()` is
+created. Variables without the prefix, such as `LOG_FILE`, are not read.
 
 The formatter performs best-effort redaction for common URL parameters and
 sensitive context fields such as `token`, `password`, `authorization`, and
@@ -80,7 +79,7 @@ setup_logging(LoggingSettings(level="DEBUG", log_file="app-debug.log"))
 ### Primary Subsystem Components
 
 ```text
-src/core/logging_config.py
+src/globaldatafinance/core/logging_config.py
 ├── setup_logging()           # Subsystem configuration entrypoint
 ├── get_logger()              # Module logger registry retrieval
 ├── log_execution_time()      # Latency tracking performance context manager

@@ -33,7 +33,9 @@ from globaldatafinance import (
 
 O contrato CVM atual é `exact-text-v1`: colunas `string`, campos vazios como
 `""`, valores originais preservados e ZIP retido após extração. `QUOTE_NONE`
-mantém aspas literais e linhas curtas recebem somente campos vazios finais.
+mantém aspas literais. Na 0.2.0, linhas curtas recebiam campos vazios finais;
+a partir da 0.3.0 elas são recusadas como defeito de conteúdo, conforme a
+[migração 0.3.0](migration-cvm-failure-kinds.md).
 A publicação de vários Parquets permanece recuperável por lote, com confirmação
 de todos os registros antes da promoção. Consulte a
 [migração CVM exata](migration-cvm-exact-text.md) para regeneração dos arquivos,
@@ -114,10 +116,10 @@ conferiu 6.604.374 cotações até 06/11/2026, com igualdade integral entre
 
 **Fonte oficial 2026 e espaço em disco:** uma versão de
 `COTAHIST_A2026.ZIP` publicada em novembro contém um registro UTF-8 com 246
-bytes, em vez dos 245 bytes exigidos. A validação estrita rejeita esse arquivo
-e preserva a saída anterior. Preserve o original e siga a
-[conversão explícita para uma cópia Latin-1](b3-docs.md#diagnosticar-texto-utf-8-em-registros-com-largura-invalida);
-os hashes e `registro_original` dessa extração identificam a cópia convertida.
+bytes, em vez dos 245 bytes exigidos pela 0.2.0. A validação estrita nessa
+versão rejeita o arquivo e preserva a saída anterior. Preserve o original e
+siga a [conversão explícita para uma cópia Latin-1](b3-docs.md#diagnosticar-texto-utf-8-em-registros-com-largura-invalida).
+Os hashes e `registro_original` dessa extração identificam a cópia convertida.
 A [regra de espaço livre](b3-docs.md#espaco-livre-antes-da-extracao) é uma
 estimativa conservadora para staging e publicação, e pode superar bastante
 o tamanho do Parquet final.
@@ -136,6 +138,39 @@ O progresso e os resumos de CVM e B3 deixam de abortar com
 `UnicodeEncodeError` nesse caso: as barras usam `#` e `-`, e símbolos sem
 suporte viram `?`. A versão 0.1.4 tinha essa falha.
 
+## Mudanças após a 0.2.0
+
+O leitor passou a aceitar o ZIP ou TXT original com cotações em UTF-8 que
+se convertem sem perda para os 245 bytes do layout Latin-1. Os hashes
+identificam a fonte original e o manifesto registra o aviso `UTF8_QUOTATIONS`.
+Consulte [Codificação das cotações](b3-docs.md#codificacao-das-cotacoes).
+
+### Remoções incompatíveis com a 0.2.0
+
+Os nomes abaixo existiam na 0.2.0 e foram removidos sem alias de
+compatibilidade. Imports desses nomes passam a falhar com `ImportError`, e o
+acesso aos atributos removidos falha com `AttributeError`. Essas remoções não
+alteram as fachadas raiz, suas assinaturas, os resultados, os schemas
+persistidos nem os nomes de saída.
+
+| Nome removido | Ação necessária |
+| --- | --- |
+| `ExtractHistoricalQuotesUseCaseB3.execute_sync()` | Use `HistoricalQuotesB3` ou aguarde `ExtractHistoricalQuotesUseCaseB3.execute()` em código assíncrono. |
+| `CreateSetToDownloadUseCaseB3`, `ValidateCotahistInputUseCaseB3`, `FileSystemServiceB3.find_files_by_years()` e `validate_and_resolve_cotahist_input()` | Use `HistoricalQuotesB3`, que valida o diretório e resolve as fontes de cada ano solicitado. |
+| `ParquetWriterB3`, `B3ParquetWriterSession.write_records()` e `B3ParquetWriterSession.write_csv_rows()` | Use `HistoricalQuotesB3` para gerar o Parquet. |
+| `ZipFileReaderB3.iter_lines()` e `ZipFileReaderB3.read_lines_from_zip()` | Use `ZipFileReaderB3.iter_raw_lines()`, que preserva os bytes físicos de cada registro. |
+| `CotahistParserB3.parse_line()` e `cotahist_parser.field_conversion.typed_record()` | Use `CotahistParserB3.parse_line_to_csv_row()` com o registro já sem o terminador físico da linha. |
+| `CotahistParserB3.EXPECTED_LINE_LENGTH` | Não dependa de constantes internas; o registro COTAHIST tem largura fixa de 245 bytes. |
+| `extraction_service.types.ParsedRecord` e `extraction_service.types.ExtractionSummary` | Use o resultado público `ExtractionResultB3`. |
+| `EmptyDirectoryError` em `globaldatafinance.macro_exceptions` | Remova o import e as cláusulas `except`. A 0.2.0 não levantava essa exceção: com uma pasta vazia, a fachada B3 retorna `success=False` e os anos em `integrity.missing_years`. |
+| Variável `DATAFIN_LOG_LOG_FILE` | Renomeie para `DATAFIN_LOG_FILE`. O nome antigo falha com `ValidationError` quando `LoggingSettings()` é criado, inclusive por `setup_logging()` sem argumentos. |
+| Leitura de `LOG_FILE` sem prefixo | Use `DATAFIN_LOG_FILE`. A variável genérica deixou de ser lida e é ignorada sem erro. |
+
+Também foram removidos helpers internos sem uso em produção, entre eles
+`RequestsAdapter.async_head()`, `RequestsAdapter.async_download_file()`,
+`discard_head_body()` e `AvailableYearsCVM.get_minimal_ipe_year()`. Os
+downloads CVM continuam disponíveis pela fachada `FundamentalStocksDataCVM`.
+
 ## B3
 
 Todas as linhas `01` são validadas e convertidas antes da seleção de mercados.
@@ -152,7 +187,7 @@ versionado `2`. O padrão agora é `assets_list=None`, equivalente a
 `assets_list=["todos"]`: todas as cotações `01` com TPMERC numérico são
 preservadas, incluindo `021` e códigos ainda desconhecidos. A saída tem 32
 colunas, incluindo os cinco campos oficiais antes ausentes, coordenadas da
-fonte e os 245 bytes originais de cada cotação. Valores financeiros são
+fonte e os 245 bytes de cada cotação em Latin-1. Valores financeiros são
 decimais exatos; `preco_exercicio_pontos` usa escala 6.
 
 Parquets v1 não contêm linhas TPMERC `021`, todos os campos oficiais nem bytes
@@ -232,7 +267,9 @@ para preservar integrações existentes em seus namespaces internos atuais:
 
 Novas integrações devem usar `HistoricalQuotesB3` e o contrato público
 `ExtractionResultB3`. A preservação desses nomes nesta migração não amplia os
-exports da raiz.
+exports da raiz. Esses nomes, as interfaces de leitura textual e
+`ParquetWriterB3` foram removidos depois da 0.2.0; consulte
+[Remoções incompatíveis com a 0.2.0](#remocoes-incompativeis-com-a-020).
 
 ## Dependências e medição
 

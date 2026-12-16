@@ -8,7 +8,7 @@ from dataclasses import dataclass
 
 import pyarrow as pa
 
-from scripts.cotahist_oracle.errors import OracleMismatch
+from scripts.cotahist_oracle.errors import OracleMismatchError
 
 
 @dataclass(frozen=True)
@@ -118,12 +118,14 @@ def validate_schema(actual: pa.Schema) -> None:
         (field.name, str(field.type), field.nullable) for field in expected
     ]
     if actual_fields != expected_fields:
-        raise OracleMismatch(
+        raise OracleMismatchError(
             f'v2 schema differs from the independent contract: '
             f'{actual_fields!r}'
         )
     if b'pandas' in (actual.metadata or {}):
-        raise OracleMismatch('pandas metadata is not part of the v2 contract')
+        raise OracleMismatchError(
+            'pandas metadata is not part of the v2 contract'
+        )
 
 
 def schema_fingerprint(schema: pa.Schema) -> str:

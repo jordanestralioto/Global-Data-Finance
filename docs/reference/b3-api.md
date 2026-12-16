@@ -157,6 +157,11 @@ imediatamente antes da decisão de commit. Depois que essa decisão inicia a
 publicação atômica, novos pedidos de cancelamento aguardam o término e a API
 retorna o resultado da publicação. O commit também executa fora do event loop.
 
+Se a remoção imediata de um temporário falhar, o erro original da fonte, do
+merge ou do cancelamento continua sendo o reportado. A causa da falha de
+remoção vai para o log como warning (`B3 Parquet temporary cleanup failed`), e
+o rollback da transação ainda remove o staging, reportando as próprias falhas.
+
 A reconferência final dos arquivos de entrada e a decisão de publicação
 executam no mesmo trabalhador, sem retornar ao event loop entre elas. A leitura
 dos hashes continua cancelável; o trabalhador verifica o cancelamento uma
@@ -342,6 +347,8 @@ Cada item de `sources` contém estas chaves obrigatórias:
 | `verified_rows_sha256` | `str \| None` | Digest conferido na saída; `None` antes da verificação |
 
 `B3SourceWarningReport` contém `code: str`, `count: int` e `explanation: str`.
+O código `UTF8_QUOTATIONS` conta cotações convertidas do UTF-8 sem perda para
+o layout Latin-1, inclusive em mercados excluídos da saída.
 `B3IntegrityWarning` acrescenta `source: str`, o nome da fonte ou do Parquet
 publicado. Os códigos de limpeza pós-commit estão descritos em `extract()`.
 O [schema B3 v2](b3-schema-v2.md) define o framing do digest de linhas.

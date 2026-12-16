@@ -9,8 +9,8 @@ import pytest
 from globaldatafinance.brazil.b3_data.historical_quotes import (
     CotahistParserB3,
     ExtractionServiceB3,
-    ParquetWriterB3,
     extraction_service,
+    parquet_writer,
 )
 from globaldatafinance.brazil.b3_data.historical_quotes.processing import (
     ProcessingModeEnumB3,
@@ -136,7 +136,9 @@ async def test_source_failure_keeps_previous_final_output_and_all_inputs(
         records=[build_cotahist_record(year=2025)[:244]],
     )
     output = tmp_path / 'quotes.parquet'
-    await ParquetWriterB3().write_to_parquet([], output)
+    parquet_writer.B3ParquetWriterSession().open(
+        output, parquet_writer.build_b3_schema()
+    ).close()
     before = output.read_bytes()
 
     result = await _service(ProcessingModeEnumB3.FAST).extract_from_zip_files(
@@ -148,7 +150,8 @@ async def test_source_failure_keeps_previous_final_output_and_all_inputs(
     assert result['total_records'] == 0
     assert result['output_file'] == ''
     assert output.read_bytes() == before
-    assert valid.exists() and malformed.exists()
+    assert valid.exists()
+    assert malformed.exists()
     assert list(tmp_path.glob('.globaldatafinance-transaction-*')) == []
 
 

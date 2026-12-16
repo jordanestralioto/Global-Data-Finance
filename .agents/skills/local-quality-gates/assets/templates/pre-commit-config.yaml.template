@@ -5,27 +5,65 @@
 #
 # This is a scaffold, not a release-pinned project configuration. Before use,
 # replace every `REPLACE_WITH_FROZEN_SHA` with a current 40-character commit SHA
-# and keep the release in a comment. Resolve remote hooks with:
-#   pre-commit autoupdate --freeze
+# and keep the release in a comment. For an annotated tag, both
+# `pre-commit autoupdate --freeze` and `git rev-parse <tag>` return the tag
+# object SHA. Resolve the commit and compare each pin with upstream:
+#   git ls-remote <repo> 'refs/tags/<tag>' 'refs/tags/<tag>^{}'
+# The `^{}` line is the commit; a lightweight tag has none and its ref is it.
 # If a hook declares `additional_dependencies`, pin a compatible group together
 # after resolving it; do not update the base package independently.
 
+# Add commit-msg to this list when [COMMIT_MSG] (section 08) is selected.
 default_install_hook_types: [pre-commit, pre-push]
 default_stages: [pre-commit]
 fail_fast: false
 
 repos:
   # =========================================================================
+  # 00. OPTIONAL [PUSH_SNAPSHOT] (FIRST HOOK OF THE FILE)
+  # =========================================================================
+  # pre-commit runs hooks in file order and runs pre-push gates on the working
+  # tree. Keep this block first: with fail_fast, a push whose working tree,
+  # untracked files included, differs from the pushed commit stops before any
+  # other pre-push gate runs. It reports SKIP outside a push.
+  # - repo: local
+  #   hooks:
+  #     - id: push-snapshot
+  #       name: push-snapshot
+  #       entry: >-
+  #         bash -c 'if [ -z "${PRE_COMMIT_REMOTE_NAME:-}" ]; then
+  #         echo "SKIP [PUSH_SNAPSHOT]: no push in progress"; exit 0; fi;
+  #         ref="${PRE_COMMIT_TO_REF:-${PRE_COMMIT_LOCAL_BRANCH:-}}";
+  #         commit=$(git rev-parse --verify "$ref^{commit}") || exit 2;
+  #         drift=$(git diff --name-only "$commit" --
+  #         && git ls-files --others --exclude-standard) || exit 2;
+  #         if [ -n "$drift" ]; then
+  #         printf "FAIL [PUSH_SNAPSHOT]: working tree differs from %s\n%s\n"
+  #         "$commit" "$drift" >&2; exit 1; fi;
+  #         echo "PASS [PUSH_SNAPSHOT]: $commit"'
+  #       language: system
+  #       pass_filenames: false
+  #       always_run: true
+  #       fail_fast: true
+  #       stages: [pre-push]
+
+  # =========================================================================
   # 01. REPOSITORY INTEGRITY & FAST HYGIENE
   # =========================================================================
   - repo: https://github.com/pre-commit/pre-commit-hooks
     rev: REPLACE_WITH_FROZEN_SHA  # <RELEASE_VERSION>
     hooks:
+      # The hook manifest also declares these three in pre-push, and
+      # default_stages does not override a manifest: pin the stage so a
+      # fixer never rewrites files during a push.
       - id: trailing-whitespace
+        stages: [pre-commit]
       - id: end-of-file-fixer
+        stages: [pre-commit]
       - id: check-merge-conflict
       - id: check-added-large-files
         args: ['--maxkb=500']
+        stages: [pre-commit]
       - id: check-case-conflict
       - id: check-yaml
         args: ['--unsafe']
@@ -40,6 +78,24 @@ repos:
   #   hooks:
   #     - id: check-max-lines
   #       entry: python .agents/scripts/check-max-lines.py
+  #       language: system
+  #       pass_filenames: false
+  #       always_run: true
+
+  # Optional [HARNESS_SYNC]: only in a consumer with .agents/harness.json.
+  # A clean checkout runs harness-sync before these read-only checks. Drop
+  # consumer-validation when .agents/validation/request.json is absent.
+  # - repo: local
+  #   hooks:
+  #     - id: harness-sync-check
+  #       entry: harness-sync --check
+  #       language: system
+  #       pass_filenames: false
+  #       always_run: true
+  #     - id: consumer-validation
+  #       entry: >-
+  #         harness-validate --request .agents/validation/request.json
+  #         --check-result
   #       language: system
   #       pass_filenames: false
   #       always_run: true
@@ -80,6 +136,18 @@ repos:
     rev: REPLACE_WITH_FROZEN_SHA  # <RELEASE_VERSION>
     hooks:
       - id: gitleaks
+      # Optional [SECRETS_HISTORY]: the staged scan never sees a commit made
+      # without these hooks. At push, scan the history of the pushed commit.
+      # - id: gitleaks
+      #   alias: gitleaks-history
+      #   name: gitleaks-history
+      #   entry: >-
+      #     bash -c 'exec gitleaks git --redact --no-banner
+      #     --log-opts="--full-history
+      #     ${PRE_COMMIT_TO_REF:-${PRE_COMMIT_LOCAL_BRANCH:-HEAD}}"'
+      #   pass_filenames: false
+      #   always_run: true
+      #   stages: [pre-push]
 
   # =========================================================================
   # 03. PROJECT PRE-PUSH GATE (REQUIRED TO COMPLETE THIS SCAFFOLD)
@@ -96,6 +164,17 @@ repos:
         pass_filenames: false
         always_run: true
         stages: [pre-push]
+
+  # Optional [COVERAGE]: enforce the floor on the full suite; never lower it
+  # to make a change pass. Instrumentation can double the suite's duration.
+  # - repo: local
+  #   hooks:
+  #     - id: coverage-floor
+  #       entry: REPLACE_WITH_PROJECT_COVERAGE_COMMAND
+  #       language: system
+  #       pass_filenames: false
+  #       always_run: true
+  #       stages: [pre-push]
 
   # Optional [DEPENDENCY_AUDIT]: pinned, read-only scan of resolved packages.
   # Declare advisory source, severity policy, network failure handling and
@@ -114,6 +193,7 @@ repos:
   # =========================================================================
   # Copy only the selected scripts and enable the matching hooks. The
   # lockfile hook checks staged parity; it never installs or upgrades packages.
+  # check_lint_policy.py backs the lint-policy hook of section 06.
   # Prints are blocked in script directories too; use --allow-print-file PATH
   # for each intentional CLI output file. No directory-wide exemption applies.
   # Test-integrity reasons and deletion policies must exist in the Git index.
@@ -173,6 +253,9 @@ repos:
   # MANUAL or UNSUPPORTED instead of claiming complete coverage.
   # Prefer read-only diagnostics. Safe structural fixes require explicit
   # project policy and review before staging; never enable unsafe fixes.
+  # Make inline suppressions inert (ruff --ignore-noqa, eslint
+  # --no-inline-config) and freeze the effective policy with lint-policy:
+  # raising a limit or ignoring a rule in the configuration must fail.
   # =========================================================================
   # [PYTHON EXAMPLE]
   # - repo: local
@@ -184,11 +267,50 @@ repos:
   #       types: [python]
   #     - id: ruff-lint
   #       name: Lint Code (Ruff)
-  #       entry: uv run ruff check --fix  # Only if project policy permits fixes
+  #       entry: uv run ruff check --ignore-noqa --fix  # Only if project policy permits fixes
   #       language: system
   #       types: [python]
+  #     # The two hooks above see only staged files. A configuration or
+  #     # locked-version change re-checks the whole tree, read-only.
+  #     - id: ruff-config-scope
+  #       name: Lint Whole Tree On Config Change (Ruff)
+  #       entry: uv run ruff check --no-fix --ignore-noqa .
+  #       language: system
+  #       files: ^(pyproject\.toml|ruff\.toml|\.ruff\.toml|uv\.lock)$
+  #       pass_filenames: false
+  #     - id: ruff-format-config-scope
+  #       name: Format Whole Tree On Config Change (Ruff)
+  #       entry: uv run ruff format --check .
+  #       language: system
+  #       files: ^(pyproject\.toml|ruff\.toml|\.ruff\.toml|uv\.lock)$
+  #       pass_filenames: false
+  #     # [LINTER] policy snapshot: fails when the effective Ruff policy differs
+  #     # from the snapshot committed at adoption (create it once with --write).
+  #     - id: lint-policy
+  #       name: Lint Policy Snapshot (Ruff)
+  #       entry: >-
+  #         python scripts/check_lint_policy.py --snapshot .lint-policy.snapshot
+  #         --drop "^cache_dir = " -- uv run ruff check --show-settings
+  #         REPLACE_WITH_ANCHOR_FILE
+  #       language: system
+  #       pass_filenames: false
+  #       always_run: true
+  #     # [TYPE_CHECK] and [SAST] read the whole tree, not only staged files.
+  #     - id: mypy
+  #       name: Type Check (mypy)
+  #       entry: uv run mypy REPLACE_WITH_SOURCE_DIRS
+  #       language: system
+  #       types: [python]
+  #       pass_filenames: false
+  #     - id: bandit
+  #       name: SAST (Bandit)
+  #       entry: uv run bandit -q -c pyproject.toml -r REPLACE_WITH_SOURCE_DIRS
+  #       language: system
+  #       pass_filenames: false
+  #       always_run: true
   #
   # [NODE / TS EXAMPLE]
+  # [SAST] for JS/TS: enable eslint-plugin-security in the ESLint config.
   # - repo: local
   #   hooks:
   #     - id: prettier
@@ -198,6 +320,74 @@ repos:
   #       types_or: [javascript, jsx, ts, tsx, json, css, markdown]
   #     - id: eslint
   #       name: Lint (ESLint)
-  #       entry: pnpm eslint --fix
+  #       entry: pnpm eslint --fix --no-inline-config  # Only if project policy permits fixes
   #       language: system
   #       types_or: [javascript, jsx, ts, tsx]
+  #     # The two hooks above see only staged files. A configuration or
+  #     # lockfile change re-checks the whole tree, read-only.
+  #     - id: eslint-config-scope
+  #       name: Lint Whole Tree On Config Change (ESLint)
+  #       entry: pnpm exec eslint --no-inline-config .
+  #       language: system
+  #       files: ^(eslint\.config\.[cm]?[jt]s|\.eslintrc(\.\w+)?|package\.json|pnpm-lock\.yaml)$
+  #       pass_filenames: false
+  #     - id: prettier-config-scope
+  #       name: Format Whole Tree On Config Change (Prettier)
+  #       entry: pnpm exec prettier --check .
+  #       language: system
+  #       files: ^(\.prettierrc(\.\w+)?|prettier\.config\.[cm]?[jt]s|package\.json|pnpm-lock\.yaml)$
+  #       pass_filenames: false
+  #     - id: eslint-policy
+  #       name: Lint Policy Snapshot (ESLint)
+  #       entry: >-
+  #         python scripts/check_lint_policy.py --snapshot .lint-policy.snapshot
+  #         -- pnpm exec eslint --print-config REPLACE_WITH_ANCHOR_FILE
+  #       language: system
+  #       pass_filenames: false
+  #       always_run: true
+  #     - id: tsc
+  #       name: Type Check (tsc)
+  #       entry: pnpm exec tsc --noEmit
+  #       language: system
+  #       types_or: [ts, tsx]
+  #       pass_filenames: false
+
+  # =========================================================================
+  # 07. [CI_SECURITY] AND [DOCS] (WHEN THOSE FILES EXIST)
+  # =========================================================================
+  # actionlint and zizmor read .github/workflows/. --offline keeps zizmor
+  # deterministic even when a GitHub token is set in the environment.
+  # - repo: https://github.com/rhysd/actionlint
+  #   rev: REPLACE_WITH_FROZEN_SHA  # <RELEASE_VERSION>
+  #   hooks:
+  #     - id: actionlint
+  # - repo: https://github.com/zizmorcore/zizmor-pre-commit
+  #   rev: REPLACE_WITH_FROZEN_SHA  # <RELEASE_VERSION>
+  #   hooks:
+  #     - id: zizmor
+  #       args: [--offline]
+  # [DOCS] needs both a Markdown linter and a spelling check. Both stay
+  # read-only and skip the generated harness projection and client mirrors;
+  # add every other generated path the project tracks to both excludes.
+  # - repo: https://github.com/DavidAnson/markdownlint-cli2
+  #   rev: REPLACE_WITH_FROZEN_SHA  # <RELEASE_VERSION>
+  #   hooks:
+  #     - id: markdownlint-cli2
+  #       exclude: ^(\.agents/|\.claude/(agents|commands|skills)(/|$)|\.codex/agents/|\.github/(agents|prompts)/|\.opencode/commands/)
+  # - repo: https://github.com/codespell-project/codespell
+  #   rev: REPLACE_WITH_FROZEN_SHA  # <RELEASE_VERSION>
+  #   hooks:
+  #     - id: codespell
+  #       exclude: ^(\.agents/|\.claude/(agents|commands|skills)(/|$)|\.codex/agents/|\.github/(agents|prompts)/|\.opencode/commands/)
+
+  # =========================================================================
+  # 08. [COMMIT_MSG] (COMMIT-MSG STAGE)
+  # =========================================================================
+  # Add commit-msg to default_install_hook_types. The harness tool accepts a
+  # fixed list of Conventional Commits types; confirm it fits the project.
+  # - repo: local
+  #   hooks:
+  #     - id: validate-commit-msg
+  #       entry: bash .agents/scripts/validate-commit-msg.sh
+  #       language: system
+  #       stages: [commit-msg]

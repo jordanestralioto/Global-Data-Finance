@@ -23,6 +23,7 @@ from globaldatafinance.brazil.cvm.ingestion.csv_pipeline import (
     writer as csv_writer,
 )
 from globaldatafinance.brazil.cvm.ingestion.extract import CvmParquetExtractor
+from globaldatafinance.brazil.cvm.ingestion.models import FailureKind
 from globaldatafinance.macro_exceptions import DiskFullError, ParquetWriteError
 from globaldatafinance.macro_infra.transactional_publication import (
     FileOperations,
@@ -104,7 +105,8 @@ def test_staged_page_corruption_preserves_zip_and_previous_output(
     )
 
     assert error is not None
-    assert 'ParquetWrite' in error
+    assert error.kind is FailureKind.LOCAL
+    assert 'ParquetWrite' in error.message
     assert source.read_bytes() == source_bytes
     assert output.read_bytes() == b'previous artifact'
     assert not list(tmp_path.glob('.globaldatafinance-transaction-*'))
@@ -213,11 +215,13 @@ def test_zip_sync_failure_preserves_existing_download(
         '2024',
         automatic_extractor=False,
         file_extractor_repository=None,
-        validate_file=download_validation.validate_downloaded_file,
+        inspect_file=download_validation.inspect_downloaded_archive,
         cleanup_file=lambda filename: Path(filename).unlink(missing_ok=True),
     )
 
     assert result.succeeded is False
-    assert 'ZIP fsync failure' in (result.error_message or '')
+    assert result.failure is not None
+    assert result.failure.kind is FailureKind.LOCAL
+    assert 'ZIP fsync failure' in result.failure.message
     assert final.read_bytes() == b'previous download'
     assert not staging.exists()

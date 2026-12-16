@@ -90,8 +90,21 @@ Files are saved in `dados_cvm`. Parquet is the data format created by the
 conversion; the original ZIPs are also retained. The documents cover multiple
 companies, and downloading them may take a few minutes.
 
-The file is configured for **2010 through 2026**, with
-`DOCUMENTS = []` for all types. Use the block above for a smaller first run.
+The example is configured to download `DFP` from 2024 through 2026. To download
+and convert the full CVM history, use this `SETTINGS` block.
+
+```python
+INITIAL_YEAR = None
+LAST_YEAR = None
+DESTINATION_PATH = './dados_cvm'
+DOCUMENTS: list[str] = []
+AUTOMATIC_EXTRACTOR = True
+```
+
+The empty list selects all document types. With both limits set to `None`, the
+library starts at each type's first year and continues through the current year.
+To process only IPE from 2003 through 2009, set `DOCUMENTS = ['IPE']`,
+`INITIAL_YEAR = 2003`, and `LAST_YEAR = 2009`.
 
 ### Example 02: B3 quotes
 

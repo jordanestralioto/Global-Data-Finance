@@ -17,7 +17,7 @@ requirements, are available in both supported documentation languages:
 
 ## Workflow
 
-1. Fork the repository on GitHub.
+1. Fork the repository on GitHub and clone your fork.
 
 2. Create a branch from `develop`, using an English descriptive name such as
    `feature/add-source` or `fix/path-validation`.
@@ -27,6 +27,7 @@ requirements, are available in both supported documentation languages:
    ```bash
    uv sync --locked --all-extras --dev
    uv run --locked --no-sync pre-commit install --install-hooks
+   uv run --locked --no-sync python scripts/check_push_snapshot.py --install
    ```
 
 4. Implement the change within the existing CVM, B3, application, or shared
@@ -38,7 +39,7 @@ requirements, are available in both supported documentation languages:
    `integration`, or `perf`); use `slow`, `asyncio`, and `real_data` only as
    explicit qualifiers. Keep caller-owned COTAHIST tests opt-in.
 
-6. Run the safe local validation relevant to the change:
+6. Run the local validation relevant to the change:
 
    ```bash
    uv run --locked --no-sync pre-commit run --all-files --show-diff-on-failure
@@ -46,7 +47,7 @@ requirements, are available in both supported documentation languages:
    uv run --locked --no-sync pytest -m "not slow and not real_data and not perf" \
        --cov --cov-report=term-missing
    uv run --locked --no-sync mypy src --pretty
-   uv run --locked --no-sync python scripts/check-ruff-policy.py --profile all
+   uv run --locked --no-sync python scripts/check_ruff_policy.py --profile all
    uv run --locked --no-sync mkdocs build --strict
    ```
 

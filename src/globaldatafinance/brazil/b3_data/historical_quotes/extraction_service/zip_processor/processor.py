@@ -7,27 +7,30 @@ import hashlib
 from collections.abc import Callable
 from functools import partial
 from pathlib import Path
-from typing import Any
 
 from ......core import get_logger
 from ......macro_exceptions import ExtractionError
-from ...cotahist_parser import CotahistParserB3, CsvRow
+from ...async_execution import CancellationSignal
+from ...cotahist_parser import CotahistParserB3
 from ...integrity import sha256_file
 from ...models import ValidatedCotahistSource
+from ...parquet_writer.schema import build_b3_schema
 from ...parquet_writer.session import (
     RECORD_BATCH_LIMIT,
     B3ParquetWriterSession,
+    discard_unpublished_artifact,
 )
-from ...parquet_writer.verification import canonical_columns
-from ...row_digest import B3OrderedRowDigest
 from ..types import SourceExtractionResult
 from .replay import LineReader, preflight_source, validate_source_replay
-from .writer import write_csv_rows
+from .source_rows import SourceRows
+from .writer import SourceOutput
 
 logger = get_logger(__name__)
 
+CANCELLATION_LINE_STRIDE: int = 1_000
 
-class ProcessingCancelled(ExtractionError):
+
+class ProcessingCancelledError(ExtractionError):
     """Internal cooperative cancellation requested by the parent process."""
 
     def __init__(
@@ -42,9 +45,6 @@ class ProcessingCancelled(ExtractionError):
         super().__init__(source, message)
 
 
-CANCELLATION_LINE_STRIDE: int = 1_000
-
-
 class ZipProcessorB3:
     """Write at most one private Arrow artifact for one source file."""
 
@@ -54,7 +54,7 @@ class ZipProcessorB3:
         parser_factory: Callable[[], CotahistParserB3] = CotahistParserB3,
         *,
         python_record_limit: int = RECORD_BATCH_LIMIT,
-        cancel_event: Any | None = None,
+        cancel_event: CancellationSignal | None = None,
     ) -> None:
         """Store factories; each worker receives an isolated parser state."""
         if python_record_limit <= 0:
@@ -65,9 +65,9 @@ class ZipProcessorB3:
         self.cancel_event = cancel_event
 
     def _check_cancellation(self, source: Path) -> None:
-        """Raise ProcessingCancelled when cancellation event was signaled."""
+        """Raise ProcessingCancelledError once cancellation is signaled."""
         if self.cancel_event is not None and self.cancel_event.is_set():
-            raise ProcessingCancelled(str(source))
+            raise ProcessingCancelledError(str(source))
 
     def process(
         self,
@@ -79,7 +79,7 @@ class ZipProcessorB3:
         all_markets: bool = False,
         schema_metadata: dict[bytes, bytes] | None = None,
     ) -> SourceExtractionResult:
-        """Parse one source, keeping only a bounded list of Python records."""
+        """Parse one source with bounded line runs and selected-row chunks."""
         source = Path(source_path)
         self._check_cancellation(source)
         descriptor = source_descriptor or preflight_source(
@@ -133,20 +133,18 @@ class ZipProcessorB3:
                 expected_rows_sha256=descriptor.expected_rows_sha256,
                 parsed_rows_sha256=parsed_digest,
             )
-        except ProcessingCancelled:
+        except ProcessingCancelledError:
             if session is not None:
                 with contextlib.suppress(Exception):
                     session.close()
-            with contextlib.suppress(OSError):
-                temp_output.unlink(missing_ok=True)
+            discard_unpublished_artifact(temp_output)
             logger.info('B3 source processing cancelled: %s', source)
             raise
         except Exception:
             if session is not None:
                 with contextlib.suppress(Exception):
                     session.close()
-            with contextlib.suppress(OSError):
-                temp_output.unlink(missing_ok=True)
+            discard_unpublished_artifact(temp_output)
             logger.exception('B3 source processing failed: %s', source)
             raise
 
@@ -160,17 +158,21 @@ class ZipProcessorB3:
         all_markets: bool,
         schema_metadata: dict[bytes, bytes] | None,
     ) -> tuple[B3ParquetWriterSession | None, str, str, str]:
-        """Buffer canonical CSV rows for the production strict parser."""
-        rows: list[CsvRow] = []
-        session: B3ParquetWriterSession | None = None
+        """Replay validated lines into bounded columnar or scalar rows."""
+        schema = build_b3_schema(metadata=schema_metadata)
+        rows = SourceRows(
+            parser,
+            limit=self.python_record_limit,
+            schema=schema,
+            target_tpmerc_codes=target_tpmerc_codes,
+            all_markets=all_markets,
+            source_year=descriptor.year,
+            source_sha256=descriptor.content_sha256,
+        )
+        output = SourceOutput(temp_output, schema)
         member = descriptor.member
-        fingerprint = ''
         lines_read = 0
         content_digest = hashlib.sha256()
-        rows_digest = B3OrderedRowDigest()
-
-        def observe_batch(batch: Any) -> None:
-            rows_digest.update_columns(canonical_columns(batch))
 
         cancellation_check = partial(self._check_cancellation, source)
         outer_digest = sha256_file(
@@ -190,50 +192,31 @@ class ZipProcessorB3:
                 if lines_read % CANCELLATION_LINE_STRIDE == 0:
                     self._check_cancellation(source)
                 content_digest.update(raw_line.complete_bytes)
-                context = raw_line.context
-                member = context.zip_member or member
-                row = parser._parse_bytes_to_csv_row(
-                    raw_line.content,
-                    target_tpmerc_codes,
-                    context=context,
-                    all_markets=all_markets,
-                    source_year=descriptor.year,
-                    source_sha256=descriptor.content_sha256,
-                )
-                if row is None:
-                    continue
-                rows.append(row)
-                if len(rows) >= self.python_record_limit:
+                member = raw_line.context.zip_member or member
+                chunks = rows.add(raw_line)
+                if chunks:
                     self._check_cancellation(source)
-                    session, fingerprint = write_csv_rows(
-                        session,
-                        rows,
-                        temp_output,
-                        schema_metadata,
-                        batch_observer=observe_batch,
-                    )
+                    output.write(chunks)
             self._check_cancellation(source)
-            if rows:
-                session, fingerprint = write_csv_rows(
-                    session,
-                    rows,
-                    temp_output,
-                    schema_metadata,
-                    batch_observer=observe_batch,
-                )
+            output.write(rows.finish())
             validate_source_replay(
                 source,
                 descriptor,
                 parser,
                 content_digest.hexdigest(),
-                rows_digest.hexdigest(),
+                output.digest.hexdigest(),
                 cancellation_check=cancellation_check,
             )
-            return session, member, fingerprint, rows_digest.hexdigest()
+            return (
+                output.session,
+                member,
+                output.fingerprint,
+                output.digest.hexdigest(),
+            )
         except Exception:
-            if session is not None:
+            if output.session is not None:
                 with contextlib.suppress(Exception):
-                    session.close()
+                    output.session.close()
             raise
         finally:
             rows.clear()

@@ -9,6 +9,7 @@ import shutil
 import sys
 import tempfile
 from dataclasses import dataclass, field
+from enum import StrEnum
 from pathlib import Path
 
 from .cleanup import remove_owned_tree
@@ -16,18 +17,21 @@ from .cleanup import remove_owned_tree
 MANIFEST_PREFIX = '.globaldatafinance-transaction-'
 LOCK_NAME = '.globaldatafinance-transaction.lock'
 JOURNAL_NAME = '.publication-journal.json'
-PHASES = frozenset(
-    {
-        'OPEN',
-        'VALIDATED',
-        'BACKUPS_READY',
-        'PUBLISHING',
-        'COMMITTED',
-        'CLEANUP_PENDING',
-        'ROLLING_BACK',
-        'ROLLED_BACK',
-    }
-)
+BACKUP_DIR_NAME = 'backups'
+MANIFEST_VERSION = 2
+
+
+class PublicationPhase(StrEnum):
+    """Lifecycle state of a publication transaction, persisted by value."""
+
+    OPEN = 'OPEN'
+    VALIDATED = 'VALIDATED'
+    BACKUPS_READY = 'BACKUPS_READY'
+    PUBLISHING = 'PUBLISHING'
+    COMMITTED = 'COMMITTED'
+    CLEANUP_PENDING = 'CLEANUP_PENDING'
+    ROLLING_BACK = 'ROLLING_BACK'
+    ROLLED_BACK = 'ROLLED_BACK'
 
 
 class FileOperations:
@@ -129,6 +133,20 @@ class ArtifactIntent:
     original_sha256: str | None = None
     backup_sha256: str | None = None
 
+    def records_recovery_identity(self) -> bool:
+        """Return whether recovery can verify every file this artifact owns."""
+        if (
+            self.publication_identity is None
+            or self.publication_sha256 is None
+        ):
+            return False
+        return not self.existed_before or (
+            self.original_identity is not None
+            and self.backup_identity is not None
+            and self.original_sha256 is not None
+            and self.backup_sha256 is not None
+        )
+
 
 @dataclass
 class PublicationManifest:
@@ -141,5 +159,5 @@ class PublicationManifest:
     created_at: str
     artifacts: list[ArtifactIntent] = field(default_factory=list)
     source_descriptors: list[dict[str, str]] = field(default_factory=list)
-    phase: str = 'OPEN'
-    version: int = 2
+    phase: PublicationPhase = PublicationPhase.OPEN
+    version: int = MANIFEST_VERSION

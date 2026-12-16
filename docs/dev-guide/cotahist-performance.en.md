@@ -44,10 +44,14 @@ reports the actual backend. Pool and worker failures retain normal diagnostics
 and cleanup. Scripts must guard extraction with `if __name__ == '__main__':`.
 Explicit `GDF_B3_EXECUTOR_BACKEND=thread` and `process` remain supported.
 
-The parser produces a canonical tuple directly and applies a layout-derived
-plan that reuses existing scalar validators. The digest uses constant tag and
-length tables. Final readback builds the same v2 framing with Arrow in bounded
-source segments. These tables do not store financial values. See the
+Consecutive 245-byte printable Latin-1 quotations (including lossless UTF-8
+quotations that narrow to that layout) are validated and converted in runs with
+Arrow kernels, in both preflight and the worker. Lines with control characters,
+mixed encodings, short interrupted runs, or any rejected record use the scalar
+parser, which builds the canonical tuple with a layout-derived plan and
+preserves the first diagnostic. The digest uses constant tag and length tables
+and frames Arrow columns in segments of up to 5,000 rows in preflight, the
+worker, and final readback. These tables do not store financial values. See the
 [digest contract](../reference/b3-schema-v2.en.md).
 
 ## Review follow-up: 2026-10-20
@@ -314,9 +318,90 @@ uv run --locked --no-sync python scripts/benchmark_ingestion.py \
   --output .benchmarks/b3-process-500k.json
 ```
 
+## Columnar parsing and segmented digest: 2026-12-09
+
+This review preserves public signatures, schema v2, digest framing, output
+names, and the `fast` and `slow` semantics, including `python_record_limit`
+values of 25,000 and 10,000 rows.
+
+Preflight and the worker group consecutive 245-byte printable-ASCII
+quotations into runs of up to 5,000 lines. Arrow kernels apply the scalar
+parser rules to the whole run: ASCII digits without spaces, required text,
+eight-digit dates valid in Python's calendar, and a year equal to the
+source year. The Arrow text-to-`date32` cast was compared with that
+calendar for every date from 0000 to 9999; the only divergence, year 0000,
+is rejected explicitly. Latin-1 or expanded UTF-8 lines and any run with a
+rejected record return to the scalar parser before counts change, with the
+same message, line, and field for the first error. Parser subclasses always
+use the scalar path.
+
+Preflight and worker share that validation but derive values independently:
+preflight builds canonical strings with text kernels, and the worker builds
+typed columns directly, without the CSV bridge. A disagreement between the
+derivations fails the digest comparison before publication; tests check the
+shared validation against the scalar parser and the independent oracle. The
+worker hands the writer chunks of exactly `python_record_limit` selected
+rows, so row groups and Parquet pages do not change. The digest frames
+columns in segments of up to 5,000 rows.
+
+Python values passed to `pa.array` or `pa.scalar` make PyArrow 26 import
+pandas when it is installed, at about 46 MiB per process. B3 and CVM
+extraction build those values from buffers, and a test prevents a return to
+that path.
+
+On 2026-12-09, complete public extraction compared version `aeb2a26` with
+the candidate in 12 configurations of 200,000 real 2026 quotations: CRLF
+and LF TXT, ZIP, expanded UTF-8 and Latin-1 names at 11 positions
+including run edges, `fast` and `slow` modes, and all-market, stock, and
+option selections. Every Parquet was byte-identical, with the same
+integrity report. In the 11 configurations with selected rows, time fell
+from 14.4–19.9 s to 5.5–7.4 s, between 59% and 63% per configuration; total
+CPU from 14.7–20.2 s to 5.7–7.7 s; and peak RSS from 420–473 MiB to
+330–390 MiB. In the option selection, with no selected rows, time fell from
+8.1 to 2.9 s, 64.7% less, and peak RSS rose from 91 to 116 MiB, for the
+reason described below. Each configuration ran one sequential pair of fresh
+processes; the
+[equivalence report](benchmark-results/cotahist-columnar-20261209/equivalence-200k.json)
+records the samples.
+
+For the complete official 2026 year, with 3,681,195 quotations and one
+Latin-1 line handled by the scalar parser, two ABBA pairs produced the same
+Parquet in all four runs. The median fell from 267.8 to 95.2 s, 64.5% less;
+CPU from 270.6 to 98.8 s; and peak RSS from 654.5 to 563.1 MiB. In directly
+measured phases, preflight went from 119.5 to 36.7 s, the worker from 143.1
+to 42.0 s, and final readback stayed at 15.6 s. See the
+[full-year report](benchmark-results/cotahist-columnar-20261209/fullyear-2026.json).
+
+The conversion run is bounded separately from the write chunk. With no
+selected rows, 5,000-line runs reduced median RSS from 172.1 to 117.8 MiB
+compared with chunk-sized runs, without changing time. The remaining
+difference from the previous version, about 25 MiB, comes mainly from
+importing `pyarrow.compute`, about 10 MiB, and from run buffers. With
+selected rows, the memory floor comes from the writer, which accumulates
+200,000-row groups, and from readback, which walks those row groups in
+25,000-row batches. With one source, write chunks of 5,000 rows reduced
+median RSS by about 29 MiB, less than the 333 to 396 MiB spread observed
+with 25,000-row chunks, and changed the bytes of the published Parquet
+without changing its rows. Converting each chunk to canonical columns in
+5,000-row slices before the digest brought no measurable gain and was
+discarded; the digest still frames 5,000-row segments. The
+[run-bound study](benchmark-results/cotahist-columnar-20261209/run-bounds-200k.json) records the samples.
+
+With four real 200,000-quote sources, all markets, and `fast` with four
+process workers, version `aeb2a26` took 44.4 s, with 150.7 s of CPU and a
+peak of 1,558 MiB summed over all processes; the candidate took 21.7 s, with
+62.1 s of CPU and 1,211 MiB. Write chunks of 5,000 rows lowered that peak to
+1,154 MiB, about 57 MiB or 4.7%, without changing time, and the merged
+Parquet was identical across all three variants. The gain appears only with
+several workers, and a `fast` chunk smaller than the 10,000 records of
+`slow` would change the documented mode semantics, so the current limits
+were kept. The
+[four-source study](benchmark-results/cotahist-columnar-20261209/multi-source-4x200k.json) records the samples.
+
 ## Accepting another change
 
-The implementation passed local pre-push on Python 3.12.3, 3.13.9, and 3.14.0.
+In October 2026, the implementation then current passed local pre-push on
+Python 3.12.3, 3.13.9, and 3.14.0.
 Each environment ran 2,330 deterministic tests and 200 validation-executor
 tests. Product coverage, including branches, was 91.22%, 91.22%, and 91.12%,
 respectively; executor coverage was 91.12% on all three. The audit of 116 locked
@@ -332,7 +417,11 @@ publication are separate steps.
 4. Reconcile the supplied official corpus in both modes on the final version;
    pass tests, hooks, and documentation checks before accepting the change.
 
-Rust can be evaluated as a batch kernel if a material bottleneck remains after
-these changes. That decision requires additional complete-operation benefit,
-exact equivalence, and distribution compatible with supported Python versions.
-An isolated microbenchmark does not justify changing the library's language.
+Rust may enter only through an ADR. After columnar parsing, the largest
+remaining cost is per-line Python iteration, with reading, context, and
+admission done in both preflight and the worker, followed by Arrow kernels and
+SHA-256. A block reader is the next Python alternative. The ADR must set an
+absolute target for the complete operation on reference hardware, show by
+profiling that these alternatives miss it, and keep byte-for-byte equivalence,
+the scalar fallback, and distribution for supported Python versions. An
+isolated microbenchmark does not justify changing the library's language.

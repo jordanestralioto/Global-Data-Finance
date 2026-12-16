@@ -15,133 +15,109 @@
     },
     {
       "hasScripts": true,
-      "hash": "sha256:c79fe1670e270342e99427ff74c61ad34f6104668fdb18362611c35d30dd1217",
+      "hash": "sha256:3a764257e31d43a85d57f7f449ae646af030d013e42dec1ca9215961ee911ec3",
       "id": "runtime/review",
       "selectedBy": "manifest"
     },
     {
       "hasScripts": true,
-      "hash": "sha256:c59fc596ae8579110d5294d7337d4c7eaf4af22b9cd76c8ebd1b35e6f68e7e3d",
+      "hash": "sha256:1944145f5c9986d62cd747a45983c15c294a96a7ba48c6327cbb080ef305f7be",
       "id": "skills/agents-md-author",
       "selectedBy": "manifest"
     },
     {
-      "hasScripts": true,
-      "hash": "sha256:bf3b025773e4b80b0fb280e94441973117bdb56d0882ec73f2c210c78da240d7",
-      "id": "skills/api-patterns",
-      "selectedBy": "dependency:skills/review-workflow"
-    },
-    {
       "hasScripts": false,
-      "hash": "sha256:d59b48c7dbcea1ca8b0b20913bab24bfb2ba43d5b7c432ecf9997f8b4c1cbb14",
+      "hash": "sha256:7c9c95d6469b2a51612f3760bd9151246b3f9123fd5a35d6b3a9f5eb94e47ae4",
       "id": "skills/architecture",
       "selectedBy": "manifest"
     },
     {
-      "hasScripts": true,
-      "hash": "sha256:b1ea2ebdc90e85049713c9e7acccd7117a38f1f4101533850662bbfe1a9faccd",
-      "id": "skills/database-design",
-      "selectedBy": "dependency:skills/review-workflow"
-    },
-    {
-      "hasScripts": true,
-      "hash": "sha256:60ada3f3a301a7908b0e4050a85fd9a1702980dad556a077cad03ba4698a4582",
+      "hasScripts": false,
+      "hash": "sha256:38e5c1106edc4d6d76ad0186cf37b22f717e67f5fdc8bb0b5fd3700e3c9a065e",
       "id": "skills/lint-and-validate",
       "selectedBy": "manifest"
     },
     {
       "hasScripts": true,
-      "hash": "sha256:16b41977d685a31656c71c881cbf865a52f07738aa8e702fd3c5a333a5798072",
+      "hash": "sha256:77eb9291b6e3286bd2d8a847e6d3a9a38ebc5df988446de9b9dfa1a70d655e4a",
       "id": "skills/local-quality-gates",
       "selectedBy": "manifest"
     },
     {
       "hasScripts": true,
-      "hash": "sha256:15b387230fa9d05e0581003a2706b5bb03003794f667963da948f7d0532f72b0",
+      "hash": "sha256:9364b8a4a9840ae851e36276406633a96abca689b1894966bd78759efd371941",
       "id": "skills/modularizar",
       "selectedBy": "manifest"
     },
     {
       "hasScripts": false,
-      "hash": "sha256:c3cd6f9c0672419f527d2af7920fe5a79e2214846135d22b2bd6dda8888002ef",
+      "hash": "sha256:23331ab7ef2c9330c16e2a39481241407926363744461f75596b656b0719d6e2",
       "id": "skills/openspec-workflow",
       "selectedBy": "manifest"
     },
     {
       "hasScripts": true,
-      "hash": "sha256:476d83523936f8a5323a2c8f50eb8bbef7a02b03dca330dca3a87fc228af3766",
+      "hash": "sha256:ac756fac128a7410be52402b1cdd08ebf1e7ce6d83cff449a0c5a02ae783f23e",
       "id": "skills/performance-profiling",
       "selectedBy": "manifest"
     },
     {
       "hasScripts": false,
-      "hash": "sha256:52a07ebae88342783039d665a63faeb0e36f7920faf22093bab6ea00af917ad2",
+      "hash": "sha256:0fc156b5165512e8a438e0051cb04830a3214142eef00c2af35a81b3c49a4554",
       "id": "skills/red-team-tactics",
       "selectedBy": "manifest"
     },
     {
       "hasScripts": false,
-      "hash": "sha256:0c2d8fa589a9996f22e4eb5b9816853cbae549bc83dab5eccbb6e89ea1218434",
+      "hash": "sha256:993fbd45a3750ff2f427c02fa766b2cf76837a19c993788fc7d8f4675608f1e8",
       "id": "skills/resolve-open-questions",
       "selectedBy": "manifest"
     },
     {
       "hasScripts": true,
-      "hash": "sha256:77c525f7801415a4e7033f0e9d98d1ab6b1beaace288eaf05047fcf88e429039",
+      "hash": "sha256:28a3652aa596d0268d264d85c607695cbcbe1923644264b445adc1203ed14a11",
       "id": "skills/review-workflow",
       "selectedBy": "manifest"
     },
     {
-      "hasScripts": true,
-      "hash": "sha256:f32a9e5acb59ac97f9c123dc0092fbd8c4b45c19630e6643d306f40e199237de",
-      "id": "skills/server-management",
-      "selectedBy": "manifest"
-    },
-    {
       "hasScripts": false,
-      "hash": "sha256:48f065b17fd0ab6494660b6df54e76fffb4bb78aed64b1fc4261f4d82007086e",
-      "id": "skills/skill-governance",
-      "selectedBy": "manifest"
-    },
-    {
-      "hasScripts": true,
-      "hash": "sha256:68cbdfaed876b0e959269aca4056db1f316b4b78bb7bb36ebdca0b629c89e394",
+      "hash": "sha256:8adfdd3caec523f7d20b098c8077ad6c3882c373d717cc6cda830093fe8e9748",
       "id": "skills/structural-inspector",
       "selectedBy": "manifest"
     },
     {
       "hasScripts": false,
-      "hash": "sha256:1dfb7e8ed69420dfbab92d33bc3f04f20cfbfc94c78b3e55e011701eb85ed935",
+      "hash": "sha256:2c6349eecc429339cd41fe76c659abb8531620f92541102a873f3d48e5572836",
       "id": "skills/systematic-debugging",
       "selectedBy": "manifest"
     },
     {
-      "hasScripts": true,
-      "hash": "sha256:3bbafece478a57542bdf5fdc0ebed16fc739e53eb5cbdc88d603fe9f50e2d27f",
+      "hasScripts": false,
+      "hash": "sha256:d999faef89e2f9510912ba1a0359148ebf59bb91973afb6890c1b374537d00df",
       "id": "skills/testing-patterns",
       "selectedBy": "manifest"
     },
     {
       "hasScripts": true,
-      "hash": "sha256:57b9141dc0c0483240216ff3c7d94d0de3c489e95720659d3082db54e1781cac",
+      "hash": "sha256:339f19b125339d7839e47600a05d6bb172de390b2f814d5d9f75e85adbe10013",
       "id": "skills/vulnerability-scanner",
       "selectedBy": "manifest"
     },
     {
       "hasScripts": true,
-      "hash": "sha256:7125591197e7b9a634f88c3b39169b468bc0c10f6d7191cff54c0909b46a4a08",
+      "hash": "sha256:0b97cc1dd56692de6d0771de5e5353119679a6406e785718db7208b113d278a5",
       "id": "tools/check-max-lines",
       "selectedBy": "manifest"
     },
     {
       "hasScripts": true,
-      "hash": "sha256:40c7df1945cc6881134d72211b094b9fb6a09de5dc42100da1fca0bdf12bb154",
+      "hash": "sha256:a9fdfe9bf9b124f2533197cbf9cc69642fdb8bb1e7715bfae037033ef3b7a7c0",
       "id": "tools/harness-verify",
       "selectedBy": "manifest"
     },
     {
       "hasScripts": true,
-      "hash": "sha256:6ed8a07b50ec3f156d4f4e45930f8f770daeaaebd11d8c0e0d9dd17199ac1926",
+      "hash": "sha256:66c35cb3013fab0b6ae45f1f140cc65e7a0ac64e2bdc570b9a7d868e815116db",
       "id": "tools/validate-commit-msg",
       "selectedBy": "manifest"
     },
@@ -210,6 +186,12 @@
       "hash": "sha256:534557df2a7f06bd6c6ef149c22fbc0f30f67a12058db6f943922234a500ac81",
       "id": "workflows/pre-commit-fix",
       "selectedBy": "manifest"
+    },
+    {
+      "hasScripts": false,
+      "hash": "sha256:c045a886c64cdbd6353e443b2b5922e3c201a66155342704ba531fd473f749da",
+      "id": "workflows/setup-quality-gates",
+      "selectedBy": "manifest"
     }
   ],
   "managedPaths": [
@@ -221,9 +203,7 @@
     ".agents/scripts/harness_verify.py",
     ".agents/scripts/validate-commit-msg.sh",
     ".agents/skills/agents-md-author",
-    ".agents/skills/api-patterns",
     ".agents/skills/architecture",
-    ".agents/skills/database-design",
     ".agents/skills/lint-and-validate",
     ".agents/skills/local-quality-gates",
     ".agents/skills/modularizar",
@@ -232,8 +212,6 @@
     ".agents/skills/red-team-tactics",
     ".agents/skills/resolve-open-questions",
     ".agents/skills/review-workflow",
-    ".agents/skills/server-management",
-    ".agents/skills/skill-governance",
     ".agents/skills/structural-inspector",
     ".agents/skills/systematic-debugging",
     ".agents/skills/testing-patterns",
@@ -248,7 +226,8 @@
     ".agents/workflows/opsx-review.prompt.md",
     ".agents/workflows/opsx-sync.prompt.md",
     ".agents/workflows/opsx-verify.prompt.md",
-    ".agents/workflows/pre-commit-fix.prompt.md"
+    ".agents/workflows/pre-commit-fix.prompt.md",
+    ".agents/workflows/setup-quality-gates.prompt.md"
   ],
   "replacements": []
 }

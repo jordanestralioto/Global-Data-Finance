@@ -185,8 +185,8 @@ primários com commit atômico. Executado na mesma máquina dos benchmarks B3.
 | ------------: | ---------------: | ---------------: | ----------: | ---------------: | --------: | ----: |
 |           102 |            1.569 |       70.821.466 |   382,27 MB |    906,85 s | 333,91 MB |     0 |
 
-- Inclui: conexão com servidores CVM, download de todos os 102 ZIPs disponíveis,
-  validação, extração CSV e conversão para Parquet.
+- A medição inclui conexão com a CVM, download e validação dos 102 ZIPs do
+  período de 2010 a 2026, extração dos CSVs e conversão para Parquet.
 - O pico de memória RSS reduziu para 333,91 MB (~27% menor que a v1), mesmo com
   o processamento de 70,82 milhões de linhas e 1.569 arquivos Parquet.
 
@@ -436,10 +436,12 @@ posterior passou. A medição oficial foi `skipped`: a consulta DNS por
 
 ### 6.3. Benchmark completo com fonte CVM real
 
-`scripts/benchmark_cvm_full.py` executa manualmente downloads e extração CVM
-de 2010 a 2026, mede tempo e pico RSS do processo e resume os Parquets gerados.
-Ele acessa a CVM e produz arquivos grandes; não faz parte dos testes
-determinísticos nem da CI. Forneça um diretório existente e vazio:
+`scripts/benchmark_cvm_full.py` baixa e converte os sete tipos desde o primeiro
+ano de cada um até o ano corrente. Isso inclui o IPE de 2003 a 2009. O script
+mede o tempo e o pico RSS do processo e conta os Parquets e as linhas geradas.
+Os 906,85 segundos da medição histórica de 2010 a 2026 correspondem ao recorte
+da seção 3.1. A execução é manual e requer acesso à CVM e espaço para os ZIPs
+e Parquets. Forneça um diretório existente e vazio.
 
 ```bash
 mkdir -p .benchmarks/cvm-full

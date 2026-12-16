@@ -12,6 +12,7 @@ depending on company document codes, URLs, or years.
 | `csv_pipeline/`                                                | Encoding, CSV records, text schema, and batch writing             |
 | `source_inventory.py`                                          | Source identity and exact output inventory                        |
 | `content_fingerprint.py`, `parquet_validation.py`              | Compare source records with persisted data                        |
+| `parquet_metadata.py`                                          | `cvm.*` keys that bind each Parquet to its source and content     |
 | `destination_io.py`, `write_ownership.py`, `transaction_io.py` | Opened directories, exclusive writers, and transaction operations |
 | `transaction.py`                                               | Coordinate shared recoverable publication                         |
 | `models.py`                                                    | Result of a CVM download operation                                |

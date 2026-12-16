@@ -122,7 +122,7 @@ def _inspect_raw_member(
 
 
 def _select_encoding(
-    decoder: Any,
+    decoder: codecs.IncrementalDecoder,
     valid_utf8: bool,
     prefix: bytes,
     defined_cp1252: bool,
@@ -169,7 +169,7 @@ def _compare_records(
             pa.types.is_string(field.type) for field in parquet.schema_arrow
         ):
             raise ValueError(f'CVM output is not exact text: {path}')
-        row_count, short_rows, logical_digest = _compare_rows(
+        row_count, logical_digest = _compare_rows(
             reader, _parquet_rows(parquet), len(header), path
         )
         if parquet.metadata.num_rows != row_count:
@@ -178,7 +178,6 @@ def _compare_records(
         'rows': row_count,
         'columns': header,
         'comparedFieldCount': row_count * len(header),
-        'shortRowsPadded': short_rows,
         'logicalSha256': logical_digest,
     }
 
@@ -188,11 +187,15 @@ def _compare_rows(
     output_rows: Iterator[list[str]],
     width: int,
     path: Path,
-) -> tuple[int, int, str]:
-    """Reject lost, added, reordered, truncated, or changed records."""
+) -> tuple[int, str]:
+    """Reject lost, added, reordered, padded, truncated, or changed records.
+
+    As in the product contract, every record carries exactly the header's
+    fields. A blank line is one empty field, so only a one-column header
+    accepts it.
+    """
     digest = hashlib.sha256()
     row_count = 0
-    short_rows = 0
     for index, (source_row, output_row) in enumerate(
         zip_longest(source_rows, output_rows), start=1
     ):
@@ -201,20 +204,22 @@ def _compare_rows(
                 f'CVM source/Parquet record count mismatch: {path}; '
                 f'record={index}'
             )
-        if len(source_row) > width:
-            raise ValueError(f'CVM oracle found an over-wide record: {path}')
-        short_rows += len(source_row) < width
-        expected = source_row + [''] * (width - len(source_row))
-        if expected != output_row:
+        fields = source_row or ['']
+        if len(fields) != width:
+            raise ValueError(
+                'CVM oracle found a record whose field count differs from '
+                f'the header: {path}; record={index}'
+            )
+        if fields != output_row:
             raise ValueError(
                 f'CVM source/Parquet field mismatch: {path}; record={index}'
             )
-        digest.update((';'.join(expected) + '\n').encode('utf-8'))
+        digest.update((';'.join(fields) + '\n').encode('utf-8'))
         row_count += 1
-    return row_count, short_rows, digest.hexdigest()
+    return row_count, digest.hexdigest()
 
 
-def _parquet_rows(parquet: Any) -> Iterator[list[str]]:
+def _parquet_rows(parquet: pq.ParquetFile) -> Iterator[list[str]]:
     """Yield output records with memory bounded by the stored row groups."""
     max_rows = max(
         (

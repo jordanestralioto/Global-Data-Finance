@@ -3,13 +3,13 @@
 from __future__ import annotations
 
 import codecs
+import errno
 import hashlib
-import io
 import zipfile
 from collections.abc import Iterator
 from contextlib import contextmanager, nullcontext
 from pathlib import Path
-from typing import BinaryIO, TextIO
+from typing import BinaryIO
 
 from .....core.archive_safety import (
     ArchiveSafetyLimits,
@@ -17,6 +17,7 @@ from .....core.archive_safety import (
     validate_zip_archive,
 )
 from .....macro_exceptions import DiskFullError, ExtractionError
+from ..content_defects import CvmContentError
 from .constants import CP1252_DEFINED_RANGE, CP1252_UNDEFINED
 from .models import EncodingPlan
 
@@ -87,7 +88,7 @@ def detect_encoding(source: ReopenableCsvSource) -> EncodingPlan:
         has_cp1252_undefined_byte,
     ) = _scan_encoding(source)
     if has_bom and not utf8_valid:
-        raise ExtractionError(
+        raise CvmContentError(
             str(source.source_path),
             'UTF-8 BOM is present but the complete CSV member is invalid',
         )
@@ -129,30 +130,13 @@ def prepare_utf8_source(
                 target.write(decoded.encode('utf-8'))
             target.write(decoder.decode(b'', final=True).encode('utf-8'))
     except OSError as error:
-        if getattr(error, 'errno', None) == 28:
+        if error.errno == errno.ENOSPC:
             raise DiskFullError(str(spool)) from error
         raise ExtractionError(
             str(source.source_path),
             f'Could not create UTF-8 staging spool: {error}',
         ) from error
     return spool
-
-
-@contextmanager
-def text_source(
-    source: ReopenableCsvSource,
-    utf8_source: Path | None,
-    plan: EncodingPlan,
-) -> Iterator[TextIO]:
-    """Yield a strict text reader with the selected decoding plan."""
-    if utf8_source is not None:
-        with utf8_source.open(encoding='utf-8', newline='') as opened:
-            yield opened
-        return
-    with source.open_binary() as raw:
-        _consume_utf8_bom(source, raw, plan)
-        with io.TextIOWrapper(raw, encoding='utf-8', newline='') as text:
-            yield text
 
 
 @contextmanager
@@ -180,32 +164,37 @@ def _scan_encoding(
     has_cp1252_undefined_byte = False
     decoder = codecs.getincrementaldecoder('utf-8')(errors='strict')
     prefix = bytearray()
-    try:
-        with source.open_binary() as opened:
-            while chunk := opened.read(64 * 1024):
-                if len(prefix) < len(codecs.BOM_UTF8):
-                    prefix.extend(chunk[: len(codecs.BOM_UTF8) - len(prefix)])
-                cp1252_markers = chunk.translate(
-                    _CP1252_TRANSLATION,
-                    _CP1252_DELETE_BYTES,
-                )
-                has_cp1252_defined_byte |= b'\x01' in cp1252_markers
-                has_cp1252_undefined_byte |= b'\x02' in cp1252_markers
-                if utf8_valid:
-                    try:
-                        decoder.decode(chunk, final=False)
-                    except UnicodeDecodeError:
-                        utf8_valid = False
+    with source.open_binary() as opened:
+        while chunk := opened.read(64 * 1024):
+            if len(prefix) < len(codecs.BOM_UTF8):
+                prefix.extend(chunk[: len(codecs.BOM_UTF8) - len(prefix)])
+            cp1252_markers = chunk.translate(
+                _CP1252_TRANSLATION,
+                _CP1252_DELETE_BYTES,
+            )
+            has_cp1252_defined_byte |= b'\x01' in cp1252_markers
+            has_cp1252_undefined_byte |= b'\x02' in cp1252_markers
             if utf8_valid:
-                decoder.decode(b'', final=True)
-    except UnicodeDecodeError:
-        utf8_valid = False
+                utf8_valid = _decodes_strictly(decoder, chunk, final=False)
+        if utf8_valid:
+            utf8_valid = _decodes_strictly(decoder, b'', final=True)
     return (
         utf8_valid,
         bytes(prefix) == codecs.BOM_UTF8,
         has_cp1252_defined_byte,
         has_cp1252_undefined_byte,
     )
+
+
+def _decodes_strictly(
+    decoder: codecs.IncrementalDecoder, chunk: bytes, *, final: bool
+) -> bool:
+    """Feed the strict UTF-8 decoder and report whether bytes stay valid."""
+    try:
+        decoder.decode(chunk, final=final)
+    except UnicodeDecodeError:
+        return False
+    return True
 
 
 def _fallback_encoding(

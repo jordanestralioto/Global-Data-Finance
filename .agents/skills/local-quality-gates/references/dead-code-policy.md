@@ -3,6 +3,15 @@
 > Summary: Assess each capability separately, enforce the selected project
 > policy, and distinguish analyzer results from contract review.
 
+## Contents
+
+- [1. Capability Report](#1-capability-report)
+- [2. Tool Selection](#2-tool-selection)
+- [3. Graph, Snapshot, and Invocation](#3-graph-snapshot-and-invocation)
+- [4. Findings, Review, and Exceptions](#4-findings-review-and-exceptions)
+- [5. Native Outcomes and Evidence](#5-native-outcomes-and-evidence)
+- [6. Example Capability Report](#6-example-capability-report)
+
 ## 1. Capability Report
 
 Assess `[DEAD_CODE]` in full setups, audits, or requests concerning unused code.
@@ -24,6 +33,11 @@ proof of complete coverage. Record these seven capabilities individually:
 For each capability record `status`, command/version or review control, rules,
 analysis inputs and exclusions, entry points, production/test scope, snapshot,
 stage, observed duration, blocking policy, limitations, and justification.
+In a full setup, each capability is its own `[DEAD_CODE]` row of the canonical
+gate matrix in
+[full-setup.md](full-setup.md#passo-2-an%C3%A1lise-de-lacunas-e-mapeamento-de-slots):
+entry points, inputs, exclusions and production/test scope go in its scope
+column, and limitations and justification in its evidence column.
 
 - `ENABLED`: an automatic rule is configured for its declared scope and its
   enforcement has been exercised.
@@ -155,6 +169,8 @@ Simulated infrastructure failures cannot establish analyzer coverage.
 Example project policy: reject F401/F841 and reviewed unused-definition findings;
 contract review is required for public APIs and compatibility paths. This is
 partial automatic coverage with explicit manual controls, not a universal scan.
+The example keeps only the status and evidence columns; in a full setup each
+capability row fills every column of the canonical gate matrix.
 
 | Capability                                             | Status      | Evidence and residual scope                                                                                                                                        |
 | ------------------------------------------------------ | ----------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ |

@@ -6,15 +6,19 @@ the consolidation. Each test pins one specific raise-site to keep coverage
 parity with the pre-refactor baseline (R5 mitigation).
 """
 
+from typing import Any
+
 import pytest
 
 from globaldatafinance.brazil.b3_data.historical_quotes.client import (
     CreateDocsToExtractUseCaseB3,
-    CreateSetToDownloadUseCaseB3,
 )
 from globaldatafinance.brazil.b3_data.historical_quotes.errors import (
     InvalidOutputFilename,
     InvalidProcessingMode,
+)
+from globaldatafinance.brazil.b3_data.historical_quotes.filesystem import (
+    FileSystemServiceB3,
 )
 from globaldatafinance.brazil.b3_data.historical_quotes.processing import (
     ExtractionConfigServiceB3,
@@ -24,14 +28,15 @@ from globaldatafinance.macro_exceptions import InvalidDestinationPathError
 pytestmark = pytest.mark.unit
 
 
-class TestCreateSetToDownloadUseCaseB3TypeErrors:
-    def test_non_string_path_raises_type_error(self):
-        with pytest.raises(TypeError, match='path_of_docs must be a string'):
-            CreateSetToDownloadUseCaseB3.execute(range(2020, 2021), 123)  # type: ignore[arg-type]
+class TestFileSystemServiceB3TypeErrors:
+    def test_non_string_directory_path_raises_type_error(self):
+        invalid_path: Any = 123
+        with pytest.raises(TypeError, match='Path must be a string'):
+            FileSystemServiceB3().validate_directory_path(invalid_path)
 
-    def test_empty_path_raises_invalid_destination(self):
+    def test_empty_directory_path_raises_invalid_destination(self):
         with pytest.raises(InvalidDestinationPathError):
-            CreateSetToDownloadUseCaseB3.execute(range(2020, 2021), '   ')
+            FileSystemServiceB3().validate_directory_path('   ')
 
 
 class TestCreateDocsToExtractUseCaseB3TypeErrors:

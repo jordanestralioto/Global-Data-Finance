@@ -38,4 +38,3 @@ class CsvAnalysis:
     rows: int
     content_sha256: str
     max_record_bytes: int
-    short_rows_seen: bool = False

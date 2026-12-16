@@ -5,8 +5,10 @@ from unittest.mock import AsyncMock, MagicMock
 import pytest
 
 from globaldatafinance.brazil.cvm.ingestion.http import CvmDownloadAdapter
-from globaldatafinance.brazil.cvm.ingestion.models import DownloadResultCVM
-from globaldatafinance.macro_exceptions import SecurityError
+from globaldatafinance.brazil.cvm.ingestion.models import (
+    DownloadResultCVM,
+    FailureKind,
+)
 
 pytestmark = pytest.mark.unit
 
@@ -36,20 +38,23 @@ pytestmark = pytest.mark.unit
 async def test_invalid_url_basename_fails_before_download_or_promotion(
     tmp_path, url
 ):
-    """Win32-invalid URL names fail before any staging or promotion."""
+    """Win32-invalid URL names fail locally before staging or promotion."""
     output_dir = tmp_path / 'output'
     adapter = CvmDownloadAdapter(file_extractor_repository=MagicMock())
     adapter._download_with_retry = AsyncMock()
+    result = DownloadResultCVM()
 
-    with pytest.raises(SecurityError):
-        await adapter._download_and_extract(
-            url,
-            str(output_dir),
-            'DRE',
-            '2023',
-            DownloadResultCVM(),
-            MagicMock(),
-        )
+    await adapter._download_and_extract(
+        url,
+        str(output_dir),
+        'DRE',
+        '2023',
+        result,
+        MagicMock(),
+    )
 
+    failure = result.failures['DRE_2023']
+    assert failure.kind is FailureKind.LOCAL
+    assert failure.message.startswith('SecurityError: ')
     adapter._download_with_retry.assert_not_awaited()
     assert not output_dir.exists()

@@ -3,13 +3,17 @@
 
 Detects common issues introduced on added/modified lines (+) in the staged
 index or an explicit Git revision range:
-  - Leftover debug statements (console methods, pause calls, debug tokens)
+  - Leftover debug statements (console methods, print calls, pause calls,
+    debug tokens)
   - Stubbed implementations / unfulfilled placeholders (TODO throws, pass)
   - Newly added type/lint bypass annotations in executable text
   - Operational hook and shell bypasses in every textual file
 
 Documentation files may quote compiler/linter bypass markers as explanatory
 content. Operational bypasses remain prohibited in documentation.
+
+The tracked .agents/ projection gets every check except the debug and stub
+classifier; the generated client mirrors are not inspected.
 
 Fail-closed: Exits with code 2 on git errors, code 1 on violations, and code 0
 on a clean pass.
@@ -38,19 +42,40 @@ from scripts.git_changes import (
     GitInspectionError,
     get_diff,
     is_external_harness_path,
+    is_tracked_projection_path,
 )
 
 
-def scan_diff(
-    diff_text: str,
-    check_bypasses: bool = True,
-    allow_print_files: frozenset[str] | set[str] | None = None,
+def _is_scanned_file(file_path: str) -> bool:
+    """Return whether the added lines of ``file_path`` are inspected."""
+    if is_external_harness_path(file_path, include_projection=True):
+        return False
+    return is_security_inspectable_file(file_path)
+
+
+def _added_line_violations(
+    content: str, file_path: str, line_num: int, check_bypasses: bool
 ) -> list[str]:
+    """Return the debug, stub, and security violations of one added line."""
+    errors: list[str] = []
+    # The projected harness CLIs print by design; only the debug and
+    # stub classifier skips the projection. Its security checks stay.
+    if is_inspectable_file(file_path) and not is_tracked_projection_path(
+        file_path
+    ):
+        errors.extend(check_debug_violations(content, file_path, line_num))
+        errors.extend(check_stub_violations(content, file_path, line_num))
+    errors.extend(
+        check_security_violations(content, file_path, line_num, check_bypasses)
+    )
+    return errors
+
+
+def scan_diff(diff_text: str, check_bypasses: bool = True) -> list[str]:
     """Scan added diff lines and return formatted violation messages."""
     errors: list[str] = []
     current_file = ''
     line_num = 0
-    allowed_print_files = frozenset(allow_print_files or ())
 
     for line in diff_text.splitlines():
         if line.startswith('+++ b/'):
@@ -61,36 +86,21 @@ def scan_diff(
             if match:
                 line_num = int(match.group(1)) - 1
             continue
-
-        if not line.startswith('+') or line.startswith('+++'):
-            continue
-        if is_external_harness_path(current_file):
-            continue
-        if not is_security_inspectable_file(current_file):
+        if (
+            not line.startswith('+')
+            or line.startswith('+++')
+            or not _is_scanned_file(current_file)
+        ):
             continue
 
         line_num += 1
         added_content = line[1:].strip()
-        if not added_content:
-            continue
-
-        if is_inspectable_file(current_file):
+        if added_content:
             errors.extend(
-                check_debug_violations(
-                    added_content,
-                    current_file,
-                    line_num,
-                    allowed_print_files,
+                _added_line_violations(
+                    added_content, current_file, line_num, check_bypasses
                 )
             )
-            errors.extend(
-                check_stub_violations(added_content, current_file, line_num)
-            )
-        errors.extend(
-            check_security_violations(
-                added_content, current_file, line_num, check_bypasses
-            )
-        )
 
     return errors
 
@@ -102,16 +112,6 @@ def main() -> int:
         'files',
         nargs='*',
         help='Specific files to check. If omitted, checks all staged files.',
-    )
-    parser.add_argument(
-        '--allow-print-file',
-        action='append',
-        default=[],
-        metavar='PATH',
-        help=(
-            'Allow explicit raw-output calls in this configured CLI path; '
-            'repeat for each path.'
-        ),
     )
     parser.add_argument(
         '--range',
@@ -129,6 +129,7 @@ def main() -> int:
             context_lines=0,
             target_files=args.files if args.files else None,
             revision_range=args.revision_range,
+            include_projection=True,
         )
     except GitInspectionError as err:
         sys.stderr.write(
@@ -143,13 +144,7 @@ def main() -> int:
         )
         return 0
 
-    errors = scan_diff(
-        diff_text,
-        check_bypasses=True,
-        allow_print_files=frozenset(
-            Path(path).as_posix() for path in args.allow_print_file
-        ),
-    )
+    errors = scan_diff(diff_text, check_bypasses=True)
 
     if errors:
         sys.stderr.write(
@@ -159,8 +154,8 @@ def main() -> int:
         for error_msg in errors:
             sys.stderr.write(f'  • {error_msg}\n')
         sys.stderr.write(
-            '\nResolution: Fix the code, use the appropriate file/scope, or '
-            'configure an explicit file-scoped output permission. '
+            '\nResolution: Fix the code or use the appropriate file/scope; '
+            'command-line output goes through sys.stdout or sys.stderr. '
             f'{NOQA_LABEL} and compiler/linter suppression annotations are '
             'never permitted.\n'
         )

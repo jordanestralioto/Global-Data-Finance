@@ -5,8 +5,8 @@ from __future__ import annotations
 import hashlib
 import io
 import zipfile
+from collections.abc import Callable
 from pathlib import Path
-from typing import Any
 
 import httpx
 import pyarrow as pa
@@ -88,9 +88,9 @@ def test_real_facade_initializes_lazy_extractor_and_validates_all_artifacts(
             content=payload if request.method == 'GET' else b'',
         )
 
-    original_client = httpx.AsyncClient
+    original_client: Callable[..., httpx.AsyncClient] = httpx.AsyncClient
 
-    def client(**kwargs: Any) -> httpx.AsyncClient:
+    def client(**kwargs: object) -> httpx.AsyncClient:
         return original_client(
             transport=httpx.MockTransport(respond), **kwargs
         )

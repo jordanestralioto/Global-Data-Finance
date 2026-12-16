@@ -1,5 +1,4 @@
 import pytest
-import requests  # type: ignore
 
 from globaldatafinance.core.utils import RetryStrategy
 from globaldatafinance.macro_exceptions import (
@@ -47,12 +46,12 @@ class TestRetryStrategy:
         error = DownloadTimeoutError('Request timed out')
         assert strategy.is_retryable(error) is True
 
-    def test_is_retryable_with_requests_connection_error(self):
+    def test_is_retryable_with_unclassified_connection_error(self):
         strategy = RetryStrategy(
             initial_backoff=1.0, max_backoff=60.0, multiplier=2.0
         )
 
-        error = requests.exceptions.ConnectionError('Connection refused')
+        error = ConnectionError('Connection refused')
         assert strategy.is_retryable(error) is True
 
     def test_is_not_retryable_with_path_permission_error(self):

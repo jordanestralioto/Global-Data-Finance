@@ -40,3 +40,23 @@ def _patch_file_path(chunk: str) -> str | None:
         if line.startswith('--- a/'):
             return line[6:]
     return None
+
+
+def required_patch_hashes(
+    hashes: dict[str, str],
+    base_hashes: dict[str, str] | None,
+    base_reduced_paths: set[str] | None,
+) -> dict[str, str]:
+    """Return the patch hash each assertion-reduction entry must carry.
+
+    Later commits and the ranged CI check inspect the cumulative diff since
+    the base tag, so a file reduced there stays bound to that patch even when
+    the inspected commit reduces it again.
+    """
+    if not base_hashes or not base_reduced_paths:
+        return dict(hashes)
+    return hashes | {
+        path: base_hashes[path]
+        for path in base_reduced_paths
+        if path in base_hashes
+    }

@@ -17,6 +17,8 @@ from .models import CotahistCatalogResolution, ValidatedCotahistSource
 from .source_validation import CotahistDocumentValidator
 from .zip_reader import ZipFileReaderB3
 
+type AnnualResult = tuple[ValidatedCotahistSource, str | None]
+
 
 def resolve_cotahist_sources(
     directory: str | Path,
@@ -40,9 +42,6 @@ def resolve_cotahist_sources(
         limits=limits,
         resolve_annual_sources=iter_serial_sources,
     )
-
-
-type AnnualResult = tuple[ValidatedCotahistSource, str | None]
 
 
 @dataclass(frozen=True)
@@ -209,30 +208,6 @@ def index_cotahist_catalog(
             )
             catalog[year] = [resolved.sources[0].path]
     return catalog
-
-
-def validate_cotahist_catalog(
-    directory: str | Path,
-    *,
-    expected_years: Iterable[int] | None = None,
-    limits: ArchiveSafetyLimits | None = None,
-) -> dict[int, list[Path]]:
-    """Validate a catalog using the same full preflight as extraction.
-
-    Unrelated years are ignored when ``expected_years`` is supplied. Every
-    discovered year is validated when no range is supplied.
-    """
-    result = resolve_cotahist_sources(
-        directory,
-        expected_years=expected_years,
-        all_markets=True,
-        limits=limits,
-    )
-    if result.missing_years:
-        raise CotahistCatalogError(
-            f'COTAHIST catalog is missing years: {list(result.missing_years)}'
-        )
-    return {source.year: [source.path] for source in result.sources}
 
 
 def select_cotahist_file(

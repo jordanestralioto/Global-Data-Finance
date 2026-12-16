@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import multiprocessing
 from dataclasses import replace
 from pathlib import Path
 from types import SimpleNamespace
@@ -38,7 +39,7 @@ def _large_report_worker(
     timeout: float,
     workspace: Path,
     log_path: Path,
-    result_queue: Any,
+    result_queue: multiprocessing.Queue[dict[str, Any]],
 ) -> None:
     """Publish evidence larger than the process queue pipe buffer."""
     del timeout, workspace, log_path

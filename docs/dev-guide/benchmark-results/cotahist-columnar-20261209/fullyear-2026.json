@@ -1,0 +1,234 @@
+{
+  "schemaVersion": 1,
+  "scope": "Official 2026 COTAHIST TXT, fast mode, all markets, ABBA fresh-process order",
+  "comparisonDate": "2026-12-09",
+  "environment": {
+    "python": "3.13.9",
+    "pyarrow": "26.0.0",
+    "cpu": "Intel Core i5-1035G1, 4 cores / 8 threads",
+    "memory_mib": 7727,
+    "baseline": "aeb2a26 (git archive)",
+    "candidate": "perf/validate-ingestion-performance-review working tree over aeb2a26",
+    "method": "public HistoricalQuotesB3().extract in fresh processes; RSS is the process high-water mark"
+  },
+  "input": {
+    "sha256": "d8fe706f0da3ece58ce4a0c54bc42951e48bc2e7606539d25e70b51b61402968",
+    "bytes": 909255659
+  },
+  "summary": {
+    "all_byte_identical": true,
+    "parquet_sha256": [
+      "257475dfba3a9d89fee37827c81c129ceced3bfefb36485b5e3ce5723e40ae76"
+    ],
+    "rows": [
+      3681195
+    ],
+    "median_seconds": {
+      "baseline": 267.765,
+      "candidate": 95.184
+    },
+    "median_cpu_seconds": {
+      "baseline": 270.61,
+      "candidate": 98.78
+    },
+    "median_max_rss_mib": {
+      "baseline": 654.5,
+      "candidate": 563.05
+    }
+  },
+  "phases": {
+    "note": "Direct preflight, worker, and readback calls without merge or publication; time -v peak RSS",
+    "baseline": {
+      "source": "COTAHIST_A2026.TXT",
+      "container": ".txt",
+      "quotes": 3681195,
+      "selected": 3681195,
+      "written": 3681195,
+      "readback_rows": 3681195,
+      "digest_match": true,
+      "preflight_s": 119.531,
+      "worker_s": 143.121,
+      "readback_s": 15.945,
+      "core_total_s": 278.597,
+      "parquet_bytes": 212136492,
+      "max_rss_mib": 657.3
+    },
+    "candidate": {
+      "source": "COTAHIST_A2026.TXT",
+      "container": ".txt",
+      "quotes": 3681195,
+      "selected": 3681195,
+      "written": 3681195,
+      "readback_rows": 3681195,
+      "digest_match": true,
+      "preflight_s": 36.72,
+      "worker_s": 41.954,
+      "readback_s": 15.595,
+      "core_total_s": 94.268,
+      "parquet_bytes": 212136492,
+      "max_rss_mib": 571.2
+    }
+  },
+  "samples": [
+    {
+      "version": "baseline",
+      "result": {
+        "success": true,
+        "errors": {},
+        "total_records": 3681195,
+        "seconds": 265.748,
+        "parquet_sha256": "257475dfba3a9d89fee37827c81c129ceced3bfefb36485b5e3ce5723e40ae76",
+        "row_groups": [
+          200000,
+          200000,
+          200000,
+          "...",
+          19
+        ],
+        "parquet_bytes": 212136492,
+        "integrity": {
+          "status": "passed",
+          "written_rows": 3681195,
+          "verified_rows": 3681195,
+          "selected_quotes": 3681195,
+          "excluded_records": 0,
+          "warnings": [
+            {
+              "code": "TRAILER_QUOTES_ONLY",
+              "source": "COTAHIST_A2026.TXT",
+              "count": 1,
+              "explanation": "Trailer count includes quotations but omits the header and trailer controls."
+            }
+          ],
+          "source_first_trading_date": "2026-01-02",
+          "source_last_trading_date": "2026-12-02"
+        },
+        "max_rss_mib": {
+          "self": 636.7,
+          "children": 0.0
+        },
+        "cpu_s": 268.44
+      }
+    },
+    {
+      "version": "candidate",
+      "result": {
+        "success": true,
+        "errors": {},
+        "total_records": 3681195,
+        "seconds": 95.347,
+        "parquet_sha256": "257475dfba3a9d89fee37827c81c129ceced3bfefb36485b5e3ce5723e40ae76",
+        "row_groups": [
+          200000,
+          200000,
+          200000,
+          "...",
+          19
+        ],
+        "parquet_bytes": 212136492,
+        "integrity": {
+          "status": "passed",
+          "written_rows": 3681195,
+          "verified_rows": 3681195,
+          "selected_quotes": 3681195,
+          "excluded_records": 0,
+          "warnings": [
+            {
+              "code": "TRAILER_QUOTES_ONLY",
+              "source": "COTAHIST_A2026.TXT",
+              "count": 1,
+              "explanation": "Trailer count includes quotations but omits the header and trailer controls."
+            }
+          ],
+          "source_first_trading_date": "2026-01-02",
+          "source_last_trading_date": "2026-12-02"
+        },
+        "max_rss_mib": {
+          "self": 567.3,
+          "children": 0.0
+        },
+        "cpu_s": 98.91
+      }
+    },
+    {
+      "version": "candidate",
+      "result": {
+        "success": true,
+        "errors": {},
+        "total_records": 3681195,
+        "seconds": 95.021,
+        "parquet_sha256": "257475dfba3a9d89fee37827c81c129ceced3bfefb36485b5e3ce5723e40ae76",
+        "row_groups": [
+          200000,
+          200000,
+          200000,
+          "...",
+          19
+        ],
+        "parquet_bytes": 212136492,
+        "integrity": {
+          "status": "passed",
+          "written_rows": 3681195,
+          "verified_rows": 3681195,
+          "selected_quotes": 3681195,
+          "excluded_records": 0,
+          "warnings": [
+            {
+              "code": "TRAILER_QUOTES_ONLY",
+              "source": "COTAHIST_A2026.TXT",
+              "count": 1,
+              "explanation": "Trailer count includes quotations but omits the header and trailer controls."
+            }
+          ],
+          "source_first_trading_date": "2026-01-02",
+          "source_last_trading_date": "2026-12-02"
+        },
+        "max_rss_mib": {
+          "self": 558.8,
+          "children": 0.0
+        },
+        "cpu_s": 98.65
+      }
+    },
+    {
+      "version": "baseline",
+      "result": {
+        "success": true,
+        "errors": {},
+        "total_records": 3681195,
+        "seconds": 269.782,
+        "parquet_sha256": "257475dfba3a9d89fee37827c81c129ceced3bfefb36485b5e3ce5723e40ae76",
+        "row_groups": [
+          200000,
+          200000,
+          200000,
+          "...",
+          19
+        ],
+        "parquet_bytes": 212136492,
+        "integrity": {
+          "status": "passed",
+          "written_rows": 3681195,
+          "verified_rows": 3681195,
+          "selected_quotes": 3681195,
+          "excluded_records": 0,
+          "warnings": [
+            {
+              "code": "TRAILER_QUOTES_ONLY",
+              "source": "COTAHIST_A2026.TXT",
+              "count": 1,
+              "explanation": "Trailer count includes quotations but omits the header and trailer controls."
+            }
+          ],
+          "source_first_trading_date": "2026-01-02",
+          "source_last_trading_date": "2026-12-02"
+        },
+        "max_rss_mib": {
+          "self": 672.3,
+          "children": 0.0
+        },
+        "cpu_s": 272.78
+      }
+    }
+  ]
+}

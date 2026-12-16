@@ -45,9 +45,11 @@ ficar fora da matriz, interrompe a campanha com código 1; omita essa opção em
 campanhas intencionalmente parciais. Cada CSV é reconciliado campo a campo por
 um parser independente, incluindo cabeçalho, ordem, vazios e contagem. O
 resultado registra hashes de todos os membros ZIP, anexos e campos conferidos.
-Para toda a história CVM, use `--initial-year 2003 --document all`; os ZIPs
-retidos pela fachada no workspace isolado são removidos pelo executor somente
-após persistir a evidência, junto com os demais artefatos da campanha.
+Para conferir todo o histórico da CVM, use `--source cvm`, `--document all` e
+`--verify-cvm-catalog`. Informe `--cvm-output` e `--report` e omita os dois anos.
+Assim a campanha inclui o IPE desde 2003 e os demais tipos desde seus primeiros
+anos. O executor remove os ZIPs e os demais artefatos do workspace isolado após
+gravar a evidência.
 A matriz CVM acessa somente os URLs oficiais explicitamente definidos pelo
 código e classifica HTTP 404/410 como
 `not_published`, indisponibilidade de rede como `external_failure` e conteúdo

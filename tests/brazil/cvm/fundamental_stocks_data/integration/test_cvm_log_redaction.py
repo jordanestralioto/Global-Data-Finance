@@ -7,6 +7,7 @@ from pathlib import Path
 import httpx
 import pytest
 
+from globaldatafinance import DownloadFailureCVM, FailureKind
 from globaldatafinance.brazil.cvm.ingestion.http import CvmDownloadAdapter
 from globaldatafinance.core.logging_config import StructuredFormatter
 from tests.support.fake_http import install_mock_http_transport
@@ -40,7 +41,7 @@ async def test_cvm_transfer_failure_logs_redact_url_credentials(
     install_mock_http_transport(monkeypatch, fail)
 
     with caplog.at_level('ERROR'):
-        success, error = await CvmDownloadAdapter(
+        failure = await CvmDownloadAdapter(
             None, max_retries=0
         )._download_with_retry(
             url, str(tmp_path / 'source.zip'), 'DFP', '2024'
@@ -51,8 +52,8 @@ async def test_cvm_transfer_failure_logs_redact_url_credentials(
         for record in caplog.records
         if 'Download failed' in record.getMessage()
     ]
-    assert success is False
-    assert error is not None
+    assert isinstance(failure, DownloadFailureCVM)
+    assert failure.kind is FailureKind.NETWORK
     assert len(records) == 1
     formatted = StructuredFormatter('%(message)s').format(records[0])
     assert 'synthetic-password' not in formatted

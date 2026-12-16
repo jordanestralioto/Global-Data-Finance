@@ -2,46 +2,30 @@
 
 from __future__ import annotations
 
+from collections.abc import Iterable
 from dataclasses import dataclass, field
-from typing import Any, cast
+from typing import cast
 
 from .....macro_exceptions import ExtractionError
+from ..assets import AvailableAssetsServiceB3
 from ..integrity import COTAHIST_RECORD_WIDTH, B3RecordContext
-from ..layout import B3_FIELD_NAMES
+from ..layout import B3_FIELD_NAMES, B3_TRADING_DATE_SLICE
 from .field_conversion import (
     CsvRow,
     canonical_row,
     field_error,
-    typed_record,
 )
 
 _MARKET_INDEX = B3_FIELD_NAMES.index('tipo_mercado')
 _TRADING_DATE_INDEX = B3_FIELD_NAMES.index('data_pregao')
 
-_KNOWN_TPMERC_CODES = frozenset(
-    {
-        '010',
-        '020',
-        '070',
-        '080',
-        '030',
-        '012',
-        '013',
-        '050',
-        '060',
-        '017',
-        '021',
-    }
-)
+_KNOWN_TPMERC_CODES = AvailableAssetsServiceB3.get_known_tpmerc_codes()
 
 
 @dataclass
 class B3ParserMetrics:
     """Per-source record classification counts produced by the parser."""
 
-    blank_lines: int = 0
-    header_records: int = 0
-    trailer_records: int = 0
     raw_quotes: int = 0
     filtered_records: int = 0
     selected_records: int = 0
@@ -53,8 +37,6 @@ class B3ParserMetrics:
 class CotahistParserB3:
     """Validate complete quotation records before applying market selection."""
 
-    EXPECTED_LINE_LENGTH = COTAHIST_RECORD_WIDTH
-
     def __init__(self) -> None:
         """Initialize source-local classification metrics."""
         self.metrics = B3ParserMetrics()
@@ -63,27 +45,6 @@ class CotahistParserB3:
     def filtered_records(self) -> int:
         """Return valid quotations intentionally excluded by selection."""
         return self.metrics.filtered_records
-
-    def parse_line(
-        self,
-        line: str,
-        target_tpmerc_codes: set[str],
-        context: B3RecordContext | None = None,
-        *,
-        all_markets: bool = False,
-        source_year: int | None = None,
-        source_sha256: str = '',
-    ) -> dict[str, Any] | None:
-        """Return a typed row while preserving the string-reader contract."""
-        row = self.parse_line_to_csv_row(
-            line,
-            target_tpmerc_codes,
-            context=context,
-            all_markets=all_markets,
-            source_year=source_year,
-            source_sha256=source_sha256,
-        )
-        return None if row is None else typed_record(row)
 
     def parse_line_to_csv_row(
         self,
@@ -95,14 +56,14 @@ class CotahistParserB3:
         source_year: int | None = None,
         source_sha256: str = '',
     ) -> CsvRow | None:
-        """Validate and normalize one line in canonical schema order.
+        """Validate one terminator-free layout record in canonical order.
 
         Selection occurs only after every source field has passed validation,
         so malformed data in an excluded market still fails the extraction.
+        Any terminator byte stays in the record and fails width or field rules.
         """
-        normalized = _remove_one_line_terminator(line)
         return self._parse_normalized_line(
-            normalized,
+            line,
             target_tpmerc_codes,
             context,
             all_markets,
@@ -113,7 +74,7 @@ class CotahistParserB3:
 
     def _parse_bytes_to_csv_row(
         self,
-        content: bytes,
+        layout: bytes,
         target_tpmerc_codes: set[str],
         context: B3RecordContext | None = None,
         *,
@@ -121,26 +82,28 @@ class CotahistParserB3:
         source_year: int | None = None,
         source_sha256: str = '',
     ) -> CsvRow | None:
-        """Decode and retain the same source bytes without re-encoding them."""
+        """Parse a reader layout, whose terminator is already removed.
+
+        Any other terminator byte stays in the record, as in the preflight
+        width check. The record keeps its source bytes without re-encoding.
+        """
         if type(self) is not CotahistParserB3:
             return self.parse_line_to_csv_row(
-                content.decode('latin-1'),
+                layout.decode('latin-1'),
                 target_tpmerc_codes,
                 context,
                 all_markets=all_markets,
                 source_year=source_year,
                 source_sha256=source_sha256,
             )
-        original = content.removesuffix(b'\r\n').removesuffix(b'\n')
-        original = original.removesuffix(b'\r')
         return self._parse_normalized_line(
-            original.decode('latin-1'),
+            layout.decode('latin-1'),
             target_tpmerc_codes,
             context,
             all_markets,
             source_year,
             source_sha256,
-            original,
+            layout,
         )
 
     def _parse_normalized_line(
@@ -155,14 +118,9 @@ class CotahistParserB3:
     ) -> CsvRow | None:
         """Share validation, metrics and selection across entrypoints."""
         if not normalized:
-            self.metrics.blank_lines += 1
             return None
         record_type = normalized[:2]
-        if record_type == '00':
-            self.metrics.header_records += 1
-            return None
-        if record_type == '99':
-            self.metrics.trailer_records += 1
+        if record_type in {'00', '99'}:
             return None
         if record_type != '01':
             raise self._record_error(
@@ -228,20 +186,14 @@ class CotahistParserB3:
         )
 
         market = cast(str, values[_MARKET_INDEX])
-        self.metrics.market_counts[market] = (
-            self.metrics.market_counts.get(market, 0) + 1
-        )
-        if market not in _KNOWN_TPMERC_CODES:
-            self.metrics.unknown_market_counts[market] = (
-                self.metrics.unknown_market_counts.get(market, 0) + 1
-            )
+        self._count_market(market, 1)
         if source_year is not None:
             trading_year = cast(str, values[_TRADING_DATE_INDEX])[:4]
             if trading_year != f'{source_year:04d}':
                 raise field_error(
                     context,
                     'data_pregao',
-                    normalized[2:10],
+                    normalized[B3_TRADING_DATE_SLICE],
                     f'Trading date year {int(trading_year)} does not match '
                     f'source year {source_year}',
                 )
@@ -249,6 +201,31 @@ class CotahistParserB3:
         return self._select_quote(
             values, market, target_tpmerc_codes, all_markets
         )
+
+    def _count_market(self, market: str, count: int) -> None:
+        """Count one TPMERC code, tracking codes outside the known table."""
+        metrics = self.metrics
+        metrics.market_counts[market] = (
+            metrics.market_counts.get(market, 0) + count
+        )
+        if market not in _KNOWN_TPMERC_CODES:
+            metrics.unknown_market_counts[market] = (
+                metrics.unknown_market_counts.get(market, 0) + count
+            )
+
+    def _count_quote_run(
+        self, market_counts: Iterable[tuple[str, int]], selected: int
+    ) -> None:
+        """Apply one validated run's counts in first-occurrence order."""
+        quotes = 0
+        for market, count in market_counts:
+            quotes += count
+            self._count_market(market, count)
+        metrics = self.metrics
+        metrics.raw_quotes += quotes
+        metrics.filtered_records += quotes - selected
+        metrics.selected_records += selected
+        metrics.parsed_records += selected
 
     def _select_quote(
         self,
@@ -286,8 +263,3 @@ class CotahistParserB3:
         return record_context.with_field(
             field_name, raw_value
         ).extraction_error(cause)
-
-
-def _remove_one_line_terminator(line: str) -> str:
-    """Remove one physical LF, CRLF, or CR terminator only."""
-    return line.removesuffix('\r\n').removesuffix('\n').removesuffix('\r')

@@ -8,6 +8,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 from .....macro_exceptions import ExtractionError
+from .....macro_infra.arrow_values import arrow_scalar
 from ..async_execution import check_phase_cancellation
 from ..layout import B3_QUOTATION_WIDTH
 from ..models import ValidatedCotahistSource
@@ -16,7 +17,8 @@ from .metadata_verification import open_verified_parquet, verify_row_count
 from .session import RECORD_BATCH_LIMIT
 
 if TYPE_CHECKING:
-    from pyarrow import Schema
+    from pyarrow import Array, RecordBatch, Schema
+    from pyarrow.parquet import ParquetFile
 
 
 @dataclass(frozen=True)
@@ -42,7 +44,7 @@ class _ReadbackState:
     observed_rows: int = 0
     first_date: date | None = None
     last_date: date | None = None
-    expected_coordinates: dict[str, object] = field(default_factory=dict)
+    expected_coordinates: dict[str, str | int] = field(default_factory=dict)
 
 
 def verify_b3_parquet(
@@ -85,7 +87,7 @@ def verify_b3_parquet_metadata(
 
 def _read_open_parquet(
     path: Path,
-    parquet: Any,
+    parquet: ParquetFile,
     actual_schema: Schema,
     sources: tuple[ValidatedCotahistSource, ...],
 ) -> B3ParquetReadback:
@@ -123,7 +125,7 @@ def _read_open_parquet(
 
 def _verify_parquet_batches(
     path: Path,
-    parquet: Any,
+    parquet: ParquetFile,
     actual_schema: Schema,
     field_indices: dict[str, int],
     sources: tuple[ValidatedCotahistSource, ...],
@@ -157,7 +159,9 @@ def _verify_parquet_batches(
     return state
 
 
-def _validate_batch(path: Path, batch: Any, actual_schema: Schema) -> None:
+def _validate_batch(
+    path: Path, batch: RecordBatch, actual_schema: Schema
+) -> None:
     if batch.schema != actual_schema:
         raise ExtractionError(str(path), 'B3 Parquet batch schema changed')
     for index, schema_field in enumerate(actual_schema):
@@ -171,12 +175,13 @@ def _validate_batch(path: Path, batch: Any, actual_schema: Schema) -> None:
 
 def _validate_segment(
     path: Path,
-    segment: Any,
+    segment: RecordBatch,
     field_indices: dict[str, int],
     source: ValidatedCotahistSource,
     state: _ReadbackState,
 ) -> None:
     """Validate source coordinates natively, materializing only failures."""
+    import pyarrow as pa
     import pyarrow.compute as pc
 
     if not state.expected_coordinates:
@@ -191,15 +196,22 @@ def _validate_segment(
         name: segment.column(index) for name, index in field_indices.items()
     }
     valid = all(
-        pc.all(pc.equal(coordinates[name], value)).as_py()
+        pc.all(
+            pc.equal(
+                coordinates[name], arrow_scalar(value, coordinates[name].type)
+            )
+        ).as_py()
         for name, value in state.expected_coordinates.items()
     )
+    year = arrow_scalar(source.year, pa.int64())
     valid = (
         valid
-        and pc.all(pc.greater(coordinates['linha_origem'], 0)).as_py()
         and pc.all(
-            pc.equal(pc.year(coordinates['data_pregao']), source.year)
+            pc.greater(
+                coordinates['linha_origem'], arrow_scalar(0, pa.int64())
+            )
         ).as_py()
+        and pc.all(pc.equal(pc.year(coordinates['data_pregao']), year)).as_py()
     )
     if not valid:
         diagnostic = {
@@ -266,7 +278,7 @@ def _verify_source_coordinates(
     columns: dict[str, list[Any]],
     row_index: int,
     source: ValidatedCotahistSource,
-    expected: dict[str, object],
+    expected: dict[str, str | int],
 ) -> None:
     """Require each row to remain inside its preflighted source boundary."""
     for name, value in expected.items():
@@ -322,7 +334,7 @@ def _finish_source_readback(
         )
 
 
-def canonical_columns(batch: Any) -> list[Any]:
+def canonical_columns(batch: RecordBatch) -> list[Array]:
     """Convert each bounded Arrow column to its exact digest representation."""
     import pyarrow as pa
     import pyarrow.compute as pc
