@@ -114,7 +114,8 @@ processing failures require checking `result["success"]` and `errors`.
 
 The CVM and B3 `InvalidFirstYear` and `InvalidLastYear` types are distinct
 classes. Source-specific exceptions are imported from their source modules;
-the `globaldatafinance` root exports the facades and `ExtractionResultB3`.
+the `globaldatafinance` root exports the facades, `ExtractionResultB3`,
+`DownloadResultCVM`, `DownloadFailureCVM`, and `FailureKind`.
 
 ## Handling examples
 

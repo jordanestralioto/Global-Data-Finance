@@ -138,16 +138,18 @@ O progresso e os resumos de CVM e B3 deixam de abortar com
 `UnicodeEncodeError` nesse caso: as barras usam `#` e `-`, e símbolos sem
 suporte viram `?`. A versão 0.1.4 tinha essa falha.
 
-## Mudanças após a 0.2.0
+## Mudanças na 0.3.0
 
 O leitor passou a aceitar o ZIP ou TXT original com cotações em UTF-8 que
 se convertem sem perda para os 245 bytes do layout Latin-1. Os hashes
 identificam a fonte original e o manifesto registra o aviso `UTF8_QUOTATIONS`.
 Consulte [Codificação das cotações](b3-docs.md#codificacao-das-cotacoes).
+As demais mudanças estão nas
+[notas da 0.3.0](migration-cvm-failure-kinds.md#notas-para-a-release-030).
 
-### Remoções incompatíveis com a 0.2.0
+### Remoções incompatíveis na 0.3.0
 
-Os nomes abaixo existiam na 0.2.0 e foram removidos sem alias de
+Os nomes abaixo existiam na 0.2.0 e foram removidos na 0.3.0 sem alias de
 compatibilidade. Imports desses nomes passam a falhar com `ImportError`, e o
 acesso aos atributos removidos falha com `AttributeError`. Essas remoções não
 alteram as fachadas raiz, suas assinaturas, os resultados, os schemas
@@ -162,6 +164,8 @@ persistidos nem os nomes de saída.
 | `CotahistParserB3.parse_line()` e `cotahist_parser.field_conversion.typed_record()` | Use `CotahistParserB3.parse_line_to_csv_row()` com o registro já sem o terminador físico da linha. |
 | `CotahistParserB3.EXPECTED_LINE_LENGTH` | Não dependa de constantes internas; o registro COTAHIST tem largura fixa de 245 bytes. |
 | `extraction_service.types.ParsedRecord` e `extraction_service.types.ExtractionSummary` | Use o resultado público `ExtractionResultB3`. |
+| `extraction_service.zip_processor.ProcessingCancelled` | Use `ProcessingCancelledError`, a mesma exceção com o novo nome. |
+| `B3ParserMetrics.blank_lines`, `B3ParserMetrics.header_records` e `B3ParserMetrics.trailer_records` | Leia essas contagens em `integrity.sources[]` do resultado de `HistoricalQuotesB3`. |
 | `EmptyDirectoryError` em `globaldatafinance.macro_exceptions` | Remova o import e as cláusulas `except`. A 0.2.0 não levantava essa exceção: com uma pasta vazia, a fachada B3 retorna `success=False` e os anos em `integrity.missing_years`. |
 | Variável `DATAFIN_LOG_LOG_FILE` | Renomeie para `DATAFIN_LOG_FILE`. O nome antigo falha com `ValidationError` quando `LoggingSettings()` é criado, inclusive por `setup_logging()` sem argumentos. |
 | Leitura de `LOG_FILE` sem prefixo | Use `DATAFIN_LOG_FILE`. A variável genérica deixou de ser lida e é ignorada sem erro. |
@@ -268,8 +272,8 @@ para preservar integrações existentes em seus namespaces internos atuais:
 Novas integrações devem usar `HistoricalQuotesB3` e o contrato público
 `ExtractionResultB3`. A preservação desses nomes nesta migração não amplia os
 exports da raiz. Esses nomes, as interfaces de leitura textual e
-`ParquetWriterB3` foram removidos depois da 0.2.0; consulte
-[Remoções incompatíveis com a 0.2.0](#remocoes-incompativeis-com-a-020).
+`ParquetWriterB3` foram removidos na 0.3.0; consulte
+[Remoções incompatíveis na 0.3.0](#remocoes-incompativeis-na-030).
 
 ## Dependências e medição
 

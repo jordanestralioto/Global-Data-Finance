@@ -50,6 +50,16 @@ uv add globaldatafinance
 Consulte o [guia de instalação](https://jordanestralioto.github.io/Global-Data-Finance/user-guide/installation/)
 para criar o ambiente e conferir a instalação.
 
+## Migração para 0.3.0
+
+Ao atualizar de `0.2.0`, decida o tratamento de cada falha CVM por
+`failures[chave].kind` (`network`, `content` ou `local`), sem interpretar o
+texto de `failed_downloads`. Linhas CSV com campos a menos passam a falhar como
+`content`. Imports internos da B3, como `ParquetWriterB3`, e a variável
+`DATAFIN_LOG_LOG_FILE` foram removidos sem alias. Siga o
+[guia de migração 0.3.0](https://jordanestralioto.github.io/Global-Data-Finance/user-guide/migration-cvm-failure-kinds/).
+Quem atualiza de `0.1.4` aplica antes a migração para 0.2.0.
+
 ## Migração para 0.2.0
 
 Ao atualizar de `0.1.4`, regenere os Parquets CVM e B3 antes de trocar os

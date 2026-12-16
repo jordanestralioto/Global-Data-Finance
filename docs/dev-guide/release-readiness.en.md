@@ -87,7 +87,7 @@ Before creating the tag, dispatch `pipeline.yml` manually at the candidate
 commit: `workflow_dispatch` also runs all eight campaign shards and their
 aggregate verification. The `publish.yml` dry run requires an existing stable
 tag; after validating and pushing that tag, dispatch the workflow at the same
-tag with `release_tag=v0.2.0` and `dry_run=true`. Creating a tag alone does not
+tag with `release_tag=v0.3.0` and `dry_run=true`. Creating a tag alone does not
 publish to PyPI. Publishing the GitHub release triggers publication and must
 wait for dry-run acceptance.
 

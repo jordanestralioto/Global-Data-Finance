@@ -113,7 +113,8 @@ falhas de processamento exigem a conferência de `result["success"]` e `errors`.
 
 `InvalidFirstYear` e `InvalidLastYear` da CVM e da B3 são classes distintas.
 As exceções específicas são importadas dos módulos de cada fonte; a raiz
-`globaldatafinance` exporta as fachadas e `ExtractionResultB3`.
+`globaldatafinance` exporta as fachadas, `ExtractionResultB3`,
+`DownloadResultCVM`, `DownloadFailureCVM` e `FailureKind`.
 
 ## Exemplos de tratamento
 

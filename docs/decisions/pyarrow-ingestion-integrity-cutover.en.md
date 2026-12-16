@@ -73,7 +73,7 @@ missing headers, and ambiguous structures fail without publishing. A
 header-only CSV produces an empty Parquet with null fields, header order, and
 no pandas metadata.
 
-After release 0.2.0, the [quotation encoding contract](../user-guide/b3-docs.en.md#quotation-encoding)
+In release 0.3.0, the [quotation encoding contract](../user-guide/b3-docs.en.md#quotation-encoding)
 replaced the requirement for exactly 245 physical bytes in `01` records.
 The reader gained support for UTF-8 quotations that convert strictly and
 losslessly to the 245-byte Latin-1 layout. The other B3 rules in Q4 still apply.

@@ -1,6 +1,6 @@
 # Migração: corte limpo de infraestrutura
 
-Esta quebra de compatibilidade pertence à linha `0.x` e deve ser publicada como
+Esta quebra de compatibilidade pertence à linha `0.x` e foi publicada como
 `v0.2.0`, não como uma versão patch `v0.1.5`. APIs genéricas obsoletas e a
 dependência automática de Pandas foram removidas. As fachadas raiz, as
 assinaturas públicas de CVM/B3, os nomes de saída e as garantias de publicação

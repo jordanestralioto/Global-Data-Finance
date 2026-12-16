@@ -110,10 +110,6 @@ byte limits or complete ZIP validation. CVM does not issue HEAD after
 downloading, avoiding comparisons between different representations when the
 source republishes a file.
 
-HEAD also requests `identity` and closes bodies without reading or decoding,
-including redirect bodies. The `Content-Length` header is preserved as
-resource metadata; its value is not treated as a HEAD body size.
-
 In the shared HTTP adapter, redirects changing scheme, host, or port retain
 only `Accept`, `Accept-Encoding`, `Accept-Language`, `Connection`, `Host`, and
 `User-Agent`. Credentials and custom headers are confined to the initial

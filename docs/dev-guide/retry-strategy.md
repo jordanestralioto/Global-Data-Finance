@@ -111,10 +111,6 @@ inválidos não dispensam os limites de bytes nem a validação completa do ZIP.
 CVM não consulta HEAD depois do download, evitando comparar representações de
 versões diferentes quando a origem republica o arquivo.
 
-HEAD também solicita `identity` e fecha corpos sem ler ou decodificar,
-inclusive em redirects. O header `Content-Length` é preservado como metadado
-do recurso; seu valor não é tratado como tamanho de um corpo HEAD.
-
 No adaptador HTTP compartilhado, redirects que mudam esquema, host ou porta
 retêm somente `Accept`, `Accept-Encoding`, `Accept-Language`, `Connection`,
 `Host` e `User-Agent`. Credenciais e headers personalizados ficam restritos à

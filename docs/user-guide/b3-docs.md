@@ -29,7 +29,7 @@ com ano diferente são rejeitados. A fonte deve conter ao menos um registro
 
 ### Codificação das cotações
 
-O leitor passou a aceitar cotações em UTF-8 após a versão 0.2.0. Use o ZIP ou
+A partir da versão 0.3.0, o leitor aceita cotações em UTF-8. Use o ZIP ou
 TXT original em `path_of_docs`. Cada cotação `01` ocupa **245 bytes em Latin-1**,
 sem o terminador. Quando um acento em UTF-8 aumenta a largura física, o leitor
 converte a cotação em memória. Ele exige UTF-8 válido, representação exata em
@@ -49,10 +49,10 @@ de qualquer cotação de uma fonte com esse aviso, use
 
 ### Diagnosticar texto UTF-8 em registros com largura inválida
 
-Na versão 0.2.0, o leitor exige **245 bytes físicos**, sem o terminador da
-linha. O erro `field=record_length` informa a linha física e o tamanho
-observado. Quando a conversão estrita para Latin-1 produz 245 bytes, o
-diagnóstico indica que a codificação UTF-8 pode explicar a diferença.
+Na versão 0.2.0, o leitor exigia **245 bytes físicos**, sem o terminador da
+linha. O erro `field=record_length` informava a linha física e o tamanho
+observado. Quando a conversão estrita para Latin-1 produzia 245 bytes, o
+diagnóstico indicava que a codificação UTF-8 podia explicar a diferença.
 
 Depois de confirmar que a fonte é UTF-8, preserve o original e gere uma cópia
 Latin-1 em uma pasta nova. Use este comando Bash para um ZIP com o membro

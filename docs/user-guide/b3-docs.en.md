@@ -29,7 +29,7 @@ to their controls.
 
 ### Quotation encoding
 
-Support for UTF-8 quotations was added after 0.2.0. Pass the original ZIP or
+Release 0.3.0 added support for UTF-8 quotations. Pass the original ZIP or
 TXT to `path_of_docs`. Each `01` quotation occupies **245 bytes in Latin-1**,
 excluding the terminator. When a UTF-8 accent increases the physical width,
 the reader converts the quotation in memory. It requires valid UTF-8, an exact
@@ -49,10 +49,10 @@ any quotation from a source with this warning, use
 
 ### Diagnose UTF-8 text in records with an invalid width
 
-In release 0.2.0, the reader requires **245 physical bytes**, excluding the
-line ending. The `field=record_length` error reports the physical line and
-observed size. When strict conversion to Latin-1 produces 245 bytes, the
-diagnostic indicates that UTF-8 encoding may explain the difference.
+In release 0.2.0, the reader required **245 physical bytes**, excluding the
+line ending. The `field=record_length` error reported the physical line and
+observed size. When strict conversion to Latin-1 produced 245 bytes, the
+diagnostic indicated that UTF-8 encoding might explain the difference.
 
 After confirming that the source is UTF-8, retain the original and create a
 Latin-1 copy in a new directory. Use this Bash command for a ZIP with the

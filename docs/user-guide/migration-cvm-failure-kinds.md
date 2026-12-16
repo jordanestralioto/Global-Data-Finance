@@ -19,12 +19,13 @@ from globaldatafinance import (
 | Mudança | Ação necessária |
 | --- | --- |
 | `DownloadResultCVM.failures` | Use `failures[chave].kind` para decidir entre repetir (`network`), reter (`content`) ou investigar (`local`); não interprete o texto. |
-| Falhas de item no resultado | Uma `SecurityError` ou um erro inesperado depois do início da chamada vira falha `local` e não interrompe os demais itens. Exceções ficam para argumentos e destinos inválidos antes do início. |
+| Falhas de item no resultado | Uma `SecurityError` do destino ou da extração, ou um erro inesperado depois do início da chamada, vira falha `local` e não interrompe os demais itens; um redirect recusado é `network`. Exceções ficam para argumentos e destinos inválidos antes do início. |
 | ZIP mantido em falha de conteúdo | O ZIP com defeito fica em `<destino>/<CATEGORIA>/<ANO>/<nome do zip>`, sem Parquet. Em pastas reaproveitadas ele substitui o ZIP anterior de mesmo nome, e Parquets antigos continuam apontando para o ZIP anterior por `cvm.source-archive-sha256`. Um ZIP recusado pela política de segurança também fica no nome final, sem extração; não o descompacte por conta própria sem consultar `failures`. |
 | Texto de falhas de conteúdo | As mensagens de `content` passam a ser determinísticas e trazem o nome final do ZIP em vez do caminho absoluto. Defeitos do ZIP deixam de usar o texto genérico `Downloaded file corrupted, incomplete, or invalid ZIP`. |
 | Corpo HTTP 200 sem ZIP | Passa a ser falha `network`; com novas tentativas configuradas, entra no retry. |
 | `Retry-After` | Com `DATAFINANCE_NETWORK_MAX_RETRIES=0`, leia `retry_after_seconds` e reagende; com novas tentativas, a biblioteca espera o maior entre o pedido e o backoff. Só segundos e os três formatos de HTTP-date da RFC 9110, em GMT, são lidos; outra forma é ignorada. |
 | Linha curta ou em branco | Deixa de ser completada com campos vazios e falha como `content`. Num CSV de uma única coluna, a linha vazia é um valor vazio, publicado como `""`. |
+| Remoções sem alias | Revise a [tabela de remoções](migration-pyarrow-integrity.md#remocoes-incompativeis-na-030): nomes internos da B3, `EmptyDirectoryError` e a variável `DATAFIN_LOG_LOG_FILE` deixaram de existir. |
 
 ## Uso do resultado classificado
 
@@ -100,3 +101,32 @@ não mudaram desde a 0.2.0. A biblioteca suporta Python 3.12 a 3.14 e pyarrow
 - B3: o leitor COTAHIST passou a usar conversão colunar e aceita cotações em
   UTF-8 quando a conversão estrita resulta no layout Latin-1, conforme o
   [guia B3](b3-docs.md#codificacao-das-cotacoes).
+- Nomes internos da B3 exportados na 0.2.0, como `ParquetWriterB3`,
+  `CreateSetToDownloadUseCaseB3`, `ValidateCotahistInputUseCaseB3` e
+  `ExtractHistoricalQuotesUseCaseB3.execute_sync()`, foram removidos sem alias,
+  e `ProcessingCancelled` passou a se chamar `ProcessingCancelledError`. A
+  [tabela de remoções](migration-pyarrow-integrity.md#remocoes-incompativeis-na-030)
+  traz cada nome e a sua substituição.
+- A variável `DATAFIN_LOG_LOG_FILE` passou a se chamar `DATAFIN_LOG_FILE`: o
+  nome antigo falha com `ValidationError` ao criar `LoggingSettings()`, e
+  `LOG_FILE` sem prefixo deixou de ser lida.
+- `AvailableYearsCVM.get_minimal_ipe_year()` foi removido; use
+  `get_available_years().ipe_min_year`. Com `initial_year=None`,
+  `AvailableYearsCVM.return_range_years()` e `generate_range_years()` passam a
+  começar em 2003, o primeiro ano do catálogo, em vez de 2010. Em `download()`,
+  cada tipo continua começando no seu primeiro ano.
+- Redirects HTTP: uma requisição iniciada em HTTPS não continua em outro
+  esquema, e o salto recusado lança `SecurityError`. `RequestsAdapter` ganhou
+  `allow_cross_origin_redirects`, com padrão `True`. A CVM só segue redirects
+  dentro de `https://dados.cvm.gov.br`; um redirect recusado é falha `network`,
+  sem nova tentativa. Consulte
+  [Limites e redirects HTTP](../dev-guide/retry-strategy.md#limites-e-redirects-http).
+- Resumos no console: as cores ANSI só aparecem em terminal ou notebook
+  Jupyter, e `NO_COLOR` ou `TERM=dumb` as desligam. O resumo CVM mostra o tipo
+  de cada falha, e o de uma extração B3 malsucedida mostra
+  `✗ Extraction failed.` sem a seção de arquivo gerado.
+- `HistoricalQuotesResultFormatter.determine_success()` passa a receber o
+  relatório `integrity`, e não o resultado inteiro; o `success` da fachada não
+  muda.
+- `PublicationPhase` passa a ser exportada por
+  `globaldatafinance.macro_infra.transactional_publication`.
