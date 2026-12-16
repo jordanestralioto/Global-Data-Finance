@@ -371,28 +371,21 @@ class _StubbornProcess:
         return self.alive
 
 
-class _FakeContext:
+def _fake_context(
+    result_queue: _FakeQueue,
+    process: _FakeProcess,
+    case: ValidationCase,
+) -> SimpleNamespace:
     """Context replacement that binds queue and process per scenario."""
 
-    def __init__(
-        self,
-        result_queue: _FakeQueue,
-        process: _FakeProcess,
-        case: ValidationCase,
-    ) -> None:
-        self.result_queue = result_queue
-        self.process = process
-        self.case = case
-
-    def Queue(self) -> _FakeQueue:
-        return self.result_queue
-
-    def Process(
-        self, target: object, args: tuple[object, ...]
+    def start_process(
+        target: object, args: tuple[object, ...]
     ) -> _FakeProcess:
         assert target is runner.case_worker
-        assert args[0] == self.case
-        return self.process
+        assert args[0] == case
+        return process
+
+    return SimpleNamespace(Queue=lambda: result_queue, Process=start_process)
 
 
 def _create_fake_workspace(
@@ -431,7 +424,7 @@ def test_run_isolated_case_handles_result_timeout_and_missing_worker_evidence(
             runner.multiprocessing,
             'get_context',
             lambda _method, _queue=queue, _process=process, _case=case: (
-                _FakeContext(_queue, _process, _case)
+                _fake_context(_queue, _process, _case)
             ),
         )
 

@@ -23,6 +23,8 @@ _STAR_EXPORTS: Mapping[str, frozenset[str]] = {
     'unittest': UNITTEST_SKIPS,
     'unittest.case': UNITTEST_SKIPS,
 }
+_OUTCOME_OWNERS = (['pytest'], ['_pytest', 'outcomes'])
+_UNITTEST_OWNERS = (['unittest'], ['unittest', 'case'])
 
 
 class Classification(NamedTuple):
@@ -42,23 +44,38 @@ def import_aliases(tree: ast.AST) -> dict[str, str]:
     aliases: dict[str, str] = {}
     for node in ast.walk(tree):
         if isinstance(node, ast.Import):
-            for alias in node.names:
-                if alias.asname:
-                    aliases[alias.asname] = alias.name
-                else:
-                    top = alias.name.partition('.')[0]
-                    aliases[top] = top
+            aliases.update(_import_bindings(node.names))
         elif (
             isinstance(node, ast.ImportFrom) and node.module and not node.level
         ):
-            for alias in node.names:
-                if alias.name == '*':
-                    for name in _STAR_EXPORTS.get(node.module, ()):
-                        aliases[name] = f'{node.module}.{name}'
-                else:
-                    bound = alias.asname or alias.name
-                    aliases[bound] = f'{node.module}.{alias.name}'
+            aliases.update(_from_import_bindings(node.module, node.names))
     return aliases
+
+
+def _import_bindings(names: list[ast.alias]) -> dict[str, str]:
+    """Return the names that one ``import`` statement binds."""
+    bindings: dict[str, str] = {}
+    for alias in names:
+        if alias.asname:
+            bindings[alias.asname] = alias.name
+        else:
+            top = alias.name.partition('.')[0]
+            bindings[top] = top
+    return bindings
+
+
+def _from_import_bindings(
+    module: str, names: list[ast.alias]
+) -> dict[str, str]:
+    """Return the names that one absolute ``from`` import binds."""
+    bindings: dict[str, str] = {}
+    for alias in names:
+        if alias.name == '*':
+            for name in _STAR_EXPORTS.get(module, ()):
+                bindings[name] = f'{module}.{name}'
+        else:
+            bindings[alias.asname or alias.name] = f'{module}.{alias.name}'
+    return bindings
 
 
 def qualified_name(node: ast.AST, aliases: Mapping[str, str]) -> str | None:
@@ -77,29 +94,40 @@ def classify(
     """Return how a skip-capable qualified name affects a test."""
     parts = qualified.split('.')
     if parts[0] in {'pytest', '_pytest'} and parts[1:2] == ['mark']:
-        name = parts[2] if len(parts) > 2 else ''
-        if name in deselected:
-            return Classification(f'pytest.mark.{name}', True)
-        if name in SKIP_MARKERS:
-            return Classification(f'pytest.mark.{name}', False)
-        return None
-    outcome_owners = (['pytest'], ['_pytest', 'outcomes'])
-    if parts[-1] in PYTEST_OUTCOMES and parts[:-1] in outcome_owners:
+        return _classify_mark(parts, deselected)
+    if parts[-1] in PYTEST_OUTCOMES and parts[:-1] in _OUTCOME_OWNERS:
         return Classification(f'pytest.{parts[-1]}', False)
+    raised = _classify_outcome_exception(parts)
+    if raised is not None:
+        return raised
+    if parts[-1] in UNITTEST_SKIPS and parts[:-1] in _UNITTEST_OWNERS:
+        raised_only = parts[-1] == 'SkipTest'
+        return Classification(f'unittest.{parts[-1]}', False, raised_only)
+    return None
+
+
+def _classify_mark(
+    parts: list[str], deselected: frozenset[str]
+) -> Classification | None:
+    """Return how one ``pytest.mark`` reference affects a test."""
+    name = parts[2] if len(parts) > 2 else ''
+    if name in deselected:
+        return Classification(f'pytest.mark.{name}', True)
+    if name in SKIP_MARKERS:
+        return Classification(f'pytest.mark.{name}', False)
+    return None
+
+
+def _classify_outcome_exception(parts: list[str]) -> Classification | None:
+    """Return the skip a raised pytest outcome exception class denotes."""
     if (
         parts[-1] == 'Exception'
         and len(parts) > 1
         and parts[-2] in PYTEST_OUTCOMES
-        and parts[:-2] in outcome_owners
+        and parts[:-2] in _OUTCOME_OWNERS
     ):
         return Classification(f'pytest.{parts[-2]}', False, True)
     if parts[:-1] == ['_pytest', 'outcomes'] and parts[-1] in OUTCOME_ERRORS:
         label = f'pytest.{OUTCOME_ERRORS[parts[-1]]}'
         return Classification(label, False, True)
-    if parts[-1] in UNITTEST_SKIPS and parts[:-1] in (
-        ['unittest'],
-        ['unittest', 'case'],
-    ):
-        raised_only = parts[-1] == 'SkipTest'
-        return Classification(f'unittest.{parts[-1]}', False, raised_only)
     return None

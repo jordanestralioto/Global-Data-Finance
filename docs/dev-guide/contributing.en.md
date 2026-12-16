@@ -27,7 +27,7 @@ git switch -c fix/cotahist-validation develop
   Google docstrings, and keep Ruff's 79-character formatting.
 - In `src/`, import PyArrow inside the functions that use it. Ruff (TID253,
   `base` profile) blocks module-level imports, except in the boundary modules
-  listed in `scripts/check-ruff-policy.py`.
+  listed in `scripts/check_ruff_policy.py`.
 - Use `_` for helpers confined to their module. A name shared between modules
   does not thereby become part of the public API. Keep mutable state private
   and expose operations when another module needs access.
@@ -59,9 +59,9 @@ Installed hooks distribute checks by cost:
 
 | Stage | What it checks |
 | --- | --- |
-| `pre-commit` | Diff integrity, lockfile, syntax, formatting, lint, and contracts. |
+| `pre-commit` | Diff integrity, lockfile, syntax, formatting, lint (structural limits, cognitive complexity, SAST/Bandit, policy snapshot, and baseline ratchet), and contracts. |
 | `commit-msg` | Conventional Commits format. |
-| `pre-push` | Pushed snapshot, types, tests with coverage, and dependency auditing. |
+| `pre-push` | Pushed snapshot, secret history, lint/SAST/complexity, dead code (Vulture), types, tests with coverage, and dependency auditing. |
 
 Canonical entries are in `.pre-commit-config.yaml` and `pyproject.toml`.
 To reproduce the complete push stage, run
@@ -96,6 +96,40 @@ range since the previous release. With no staged changes, diff-based gates
 can return `SKIP` even with `--all-files`; that is not approval of those gates.
 Local Gitleaks scans the index; CI also scans the complete checkout.
 
+### Debt baselines and policy snapshot
+
+The strict lint, cognitive complexity, dead-code, and SAST gates use finding
+identity baselines (`.ruff-strict-baseline.json`, `.complexipy-baseline.json`,
+`.vulture-baseline.json`, `.bandit-baseline.json`, and
+`.gitleaks-history-baseline.json`), alongside `.max-lines-baseline.json`:
+
+- `NEW`: a new finding absent from the baseline. Fix it in code; never absorb
+  a new finding into a baseline.
+- `GREW`: a routine already recorded in `.complexipy-baseline.json` exceeded
+  its cognitive complexity cap. Simplify the routine back to or below the limit
+  or recorded cap.
+- `STALE`: a historical finding was resolved. Remove the resolved entry (or
+  lower its count/cap) from the baseline file.
+
+The `--write-baseline` flag on gate scripts is allowed only during initial
+adoption of a new baseline or to prune `STALE` entries after resolving debt;
+when a baseline already exists, `--write-baseline` refuses to add findings or
+raise counts or caps. In addition, the `baseline-ratchet` hook
+(`scripts/check_baseline_ratchet.py`) fails in `pre-commit`, `pre-push`, and CI
+whenever a tracked baseline gains findings, increases counts or caps, is
+removed, or is reintroduced relative to `HEAD` (or the pushed range). Any
+deliberate debt expansion — such as after upgrading an analyzer — requires
+explicit review and approval.
+
+The `lint-policy` hook (`scripts/check_lint_policy.py` with
+`scripts/print_lint_policy.py`) freezes in `.lint-policy.snapshot` the
+effective policy of `.ruff-strict.toml`, test lint rules (`PT`, `B011`),
+`check_ruff_policy.py` profiles, and the limits, scopes, and flags of
+`complexipy`, `vulture`, `bandit`, and `baseline-ratchet` (including their
+hook definitions in `.pre-commit-config.yaml`). Never refresh
+`.lint-policy.snapshot` just to make a gate pass; update it only in the same
+reviewed commit as a deliberate policy change or tool upgrade.
+
 ## Submit the PR
 
 Review the diff and stage only the paths belonging to the change. Review
@@ -108,6 +142,20 @@ git commit -m "fix: validate COTAHIST inputs before writing"
 Describe the problem, final behavior, validation commands, and checks skipped
 or dependent on an external environment. For test deletions or consolidations,
 record the reason in `.test-integrity-policy.json`.
+
+A net assertion reduction in a test file requires an
+`allowed_assertion_reductions` entry with `diff_sha256`, `reason`, and
+`replacement_test_ids`. After staging the test, generate the hash with:
+
+```bash
+uv run --locked --no-sync python scripts/check_test_integrity.py --print-hash
+```
+
+The command prints the required hash of each staged test file. When the file
+has already lost assertions since the base tag, the hash is the one of the
+cumulative patch since that tag, the same one later commits and CI check. Any
+further change to the file invalidates the hash and requires renewing the
+entry. To inspect committed files, use `--print-hash --range <tag>...HEAD`.
 
 ## Dependencies and internal tooling
 

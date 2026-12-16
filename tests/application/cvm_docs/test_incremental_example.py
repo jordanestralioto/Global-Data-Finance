@@ -6,7 +6,6 @@ import json
 import re
 import runpy
 from pathlib import Path
-from typing import Any
 
 import pytest
 
@@ -18,7 +17,9 @@ pytestmark = pytest.mark.integration
 
 
 @pytest.fixture(params=['cvm-docs.md', 'cvm-docs.en.md'])
-def incremental_example(tmp_path: Path, request: Any) -> Path:
+def incremental_example(
+    tmp_path: Path, request: pytest.FixtureRequest
+) -> Path:
     """Materialize the documented Python block with a caller-owned path."""
     repository = Path(__file__).resolve().parents[3]
     page = repository / 'docs' / 'user-guide' / request.param

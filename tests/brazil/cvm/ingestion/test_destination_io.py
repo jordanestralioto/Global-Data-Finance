@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import os
 from pathlib import Path
-from typing import Any
 
 import pytest
 
@@ -24,7 +23,7 @@ def test_traversable_descriptor_paths_reject_different_directory_identity(
     opened: list[int] = []
     closed: list[int] = []
 
-    def open_directory(*_args: Any, **_kwargs: Any) -> int:
+    def open_directory(*_args: object, **_kwargs: object) -> int:
         opened.append(11)
         return 11
 

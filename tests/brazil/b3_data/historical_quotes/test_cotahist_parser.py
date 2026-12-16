@@ -141,7 +141,7 @@ def test_arrow_csv_row_preserves_the_same_strict_typed_values() -> None:
     )
 
 
-def test_controls_and_blank_lines_are_counted_without_persisting() -> None:
+def test_controls_and_blank_lines_are_skipped_without_persisting() -> None:
     """Official controls and blanks are not financial records."""
     parser = CotahistParserB3()
 
@@ -149,9 +149,9 @@ def test_controls_and_blank_lines_are_counted_without_persisting() -> None:
     assert parser.parse_line_to_csv_row('00HEADER', {'010'}) is None
     assert parser.parse_line_to_csv_row('99TRAILER', {'010'}) is None
 
-    assert parser.metrics.blank_lines == 1
-    assert parser.metrics.header_records == 1
-    assert parser.metrics.trailer_records == 1
+    assert parser.metrics == cotahist_parser.B3ParserMetrics()
+    assert parser.metrics.raw_quotes == 0
+    assert parser.metrics.market_counts == {}
     assert parser.metrics.selected_records == 0
 
 

@@ -73,7 +73,8 @@ def _field(name: str) -> tuple[int, int]:
     definition = next(
         item for item in B3_QUOTATION_LAYOUT if item.name == name
     )
-    assert definition.start is not None and definition.stop is not None
+    assert definition.start is not None
+    assert definition.stop is not None
     return definition.start, definition.stop
 
 
@@ -217,7 +218,8 @@ def test_valid_runs_match_scalar_rows_metrics_and_digests(
     outcome = _compare(records, codes, all_markets)
 
     assert outcome.scalar_error is None
-    assert outcome.typed is not None and outcome.text is not None
+    assert outcome.typed is not None
+    assert outcome.text is not None
     assert _typed_table(outcome).equals(_bridge_table(outcome.scalar_rows))
     assert outcome.typed_metrics == outcome.scalar_metrics
     assert outcome.text_metrics == outcome.scalar_metrics
@@ -262,7 +264,8 @@ def test_rejected_runs_leave_metrics_for_the_scalar_diagnostic(
 
     assert outcome.scalar_error is not None
     assert 'line=3' in outcome.scalar_error
-    assert outcome.typed is None and outcome.text is None
+    assert outcome.typed is None
+    assert outcome.text is None
     assert outcome.typed_metrics == cotahist_parser.B3ParserMetrics()
     assert outcome.text_metrics == cotahist_parser.B3ParserMetrics()
 
@@ -271,7 +274,8 @@ def test_rejected_runs_leave_metrics_for_the_scalar_diagnostic(
 def _mutated_records(draw: st.DrawFn) -> str:
     """Replace one source field with arbitrary printable ASCII."""
     definition = draw(st.sampled_from(_MUTABLE_FIELDS))
-    assert definition.start is not None and definition.stop is not None
+    assert definition.start is not None
+    assert definition.stop is not None
     width = definition.stop - definition.start
     alphabet = draw(
         st.sampled_from(['0123456789', '0 ', '0123456789 ', _PRINTABLE])
@@ -354,7 +358,8 @@ def test_utf8_quotations_match_scalar_rows_metrics_and_digests() -> None:
     outcome = _compare(records, {'010'}, False, encoding='utf-8')
 
     assert outcome.scalar_error is None
-    assert outcome.typed is not None and outcome.text is not None
+    assert outcome.typed is not None
+    assert outcome.text is not None
     assert _typed_table(outcome).equals(_bridge_table(outcome.scalar_rows))
     assert outcome.typed_metrics == outcome.scalar_metrics
     assert outcome.text_metrics == outcome.scalar_metrics
@@ -417,15 +422,17 @@ def test_unsupported_layout_kinds_stop_the_run_before_counting(
         'source_sha256': _SHA,
     }
 
-    with pytest.raises(RuntimeError, match='conversion kind: mystery'):
+    def convert_run() -> object:
         if typed:
-            cotahist_parser.columnar.typed_quote_batch(
+            return cotahist_parser.columnar.typed_quote_batch(
                 parser, run, schema=build_b3_schema(), **options
             )
-        else:
-            cotahist_parser.columnar.canonical_quote_columns(
-                parser, run, **options
-            )
+        return cotahist_parser.columnar.canonical_quote_columns(
+            parser, run, **options
+        )
+
+    with pytest.raises(RuntimeError, match='conversion kind: mystery'):
+        convert_run()
 
     assert parser.metrics.raw_quotes == 0
 

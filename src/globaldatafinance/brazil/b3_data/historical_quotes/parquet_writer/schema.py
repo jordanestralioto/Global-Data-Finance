@@ -8,7 +8,6 @@ from typing import TYPE_CHECKING
 
 from ..layout import (
     B3_DECIMAL_PRECISION,
-    B3_FIELD_NAMES,
     B3_LAYOUT_VERSION,
     B3_QUOTATION_LAYOUT,
     B3_QUOTATION_WIDTH,
@@ -18,7 +17,6 @@ if TYPE_CHECKING:
     from pyarrow import Schema
 
 B3_SCHEMA_VERSION = B3_LAYOUT_VERSION
-B3_COLUMNS = B3_FIELD_NAMES
 _STRING_KINDS = frozenset(
     {
         'string',

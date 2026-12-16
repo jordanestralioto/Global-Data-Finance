@@ -1,4 +1,4 @@
-from typing import Any
+from typing import cast
 from unittest.mock import Mock, patch
 
 import pytest
@@ -278,7 +278,7 @@ class TestFundamentalStocksData:
 
     @pytest.mark.parametrize('list_docs', [(), '', 0, False])
     def test_download_rejects_falsy_non_list_before_io(
-        self, tmp_path, list_docs: Any
+        self, tmp_path, list_docs: object
     ):
         destination = tmp_path / 'cvm-output'
         cvm = FundamentalStocksDataCVM()
@@ -287,7 +287,7 @@ class TestFundamentalStocksData:
             with pytest.raises(TypeError, match='list_docs must be a list'):
                 cvm.download(
                     destination_path=str(destination),
-                    list_docs=list_docs,
+                    list_docs=cast('list[str]', list_docs),
                     initial_year=2023,
                     last_year=2023,
                 )

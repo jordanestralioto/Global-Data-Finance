@@ -7,7 +7,7 @@ from datetime import date
 from decimal import Decimal
 from typing import Any
 
-from scripts.cotahist_oracle.errors import OracleMismatch
+from scripts.cotahist_oracle.errors import OracleMismatchError
 from scripts.cotahist_oracle.schema import FIELD_DEFINITIONS, FieldDefinition
 from scripts.cotahist_oracle.source_reader import require_ascii_digits
 
@@ -56,7 +56,7 @@ def decode_field(
     year: int,
     source_name: str,
     line_number: int,
-) -> Any:
+) -> object:
     """Decode and validate one field from a fixed-width record."""
     text = raw.decode('latin-1')
     value = (
@@ -81,7 +81,7 @@ def _decode_record_type(
     label: str,
 ) -> str:
     if raw != b'01':
-        raise OracleMismatch(f'{label} is not type 01')
+        raise OracleMismatchError(f'{label} is not type 01')
     return '01'
 
 
@@ -94,7 +94,7 @@ def _decode_date(
 ) -> date:
     parsed = _parse_field_date(value, label)
     if parsed.year != year:
-        raise OracleMismatch(f'{label} is outside source year {year}')
+        raise OracleMismatchError(f'{label} is outside source year {year}')
     return parsed
 
 
@@ -146,7 +146,7 @@ def _decode_market(
     label: str,
 ) -> str:
     if len(value) != 3 or not value.isascii() or not value.isdecimal():
-        raise OracleMismatch(f'{label} is not three ASCII digits')
+        raise OracleMismatchError(f'{label} is not three ASCII digits')
     return value
 
 
@@ -169,7 +169,7 @@ def _decode_required_text(
     label: str,
 ) -> str:
     if not value:
-        raise OracleMismatch(f'{label} is empty')
+        raise OracleMismatchError(f'{label} is empty')
     return value
 
 
@@ -201,8 +201,8 @@ _FIELD_DECODERS: dict[
 
 def _parse_field_date(value: str, label: str) -> date:
     if len(value) != 8 or not value.isascii() or not value.isdecimal():
-        raise OracleMismatch(f'{label} must contain eight ASCII digits')
+        raise OracleMismatchError(f'{label} must contain eight ASCII digits')
     try:
         return date(int(value[:4]), int(value[4:6]), int(value[6:8]))
     except ValueError as error:
-        raise OracleMismatch(f'{label} is not a valid date') from error
+        raise OracleMismatchError(f'{label} is not a valid date') from error

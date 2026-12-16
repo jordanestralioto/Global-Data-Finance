@@ -1,6 +1,7 @@
 """Persistent Arrow session regressions for B3 row groups."""
 
 from pathlib import Path
+from types import SimpleNamespace
 
 import pyarrow as pa
 import pyarrow.parquet as pq
@@ -102,14 +103,14 @@ def test_failed_open_clears_partial_state_and_can_be_retried(
 ) -> None:
     """A constructor failure leaves no half-open session state behind."""
 
-    class _FailingParquet:
-        def ParquetWriter(self, *_args: object, **_kwargs: object) -> object:
-            raise OSError('writer construction failed')
+    def fail_writer_construction(*_args: object, **_kwargs: object) -> object:
+        raise OSError('writer construction failed')
 
+    failing_parquet = SimpleNamespace(ParquetWriter=fail_writer_construction)
     monkeypatch.setattr(
         parquet_writer.session,
         '_get_arrow',
-        lambda: (pa, object(), _FailingParquet()),
+        lambda: (pa, object(), failing_parquet),
     )
     session = parquet_writer.B3ParquetWriterSession()
     schema = parquet_writer.build_b3_schema()

@@ -182,10 +182,10 @@ def validate_zip_crc_with_limits(
     budget = ArchiveByteBudget(
         max_total_bytes=limits.max_total_uncompressed_bytes
     )
+    check = cancellation_check or (lambda: None)
     try:
         for info in validated_infos:
-            if cancellation_check is not None:
-                cancellation_check()
+            check()
             if info.is_dir():
                 continue
             with open_limited_zip_member(
@@ -195,11 +195,9 @@ def validate_zip_crc_with_limits(
                 limits=limits,
                 byte_budget=budget,
             ) as member:
-                while True:
-                    if cancellation_check is not None:
-                        cancellation_check()
-                    if not member.read1(64 * 1024):
-                        break
+                check()
+                while member.read1(64 * 1024):
+                    check()
     except (OSError, RuntimeError, zipfile.BadZipFile) as error:
         raise CorruptedZipError(
             str(source_path), f'CRC validation failed: {error}'

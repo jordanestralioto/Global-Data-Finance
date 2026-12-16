@@ -6,7 +6,7 @@ import errno
 import json
 import os
 import re
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from functools import partial
 from multiprocessing.connection import Connection
@@ -65,13 +65,13 @@ class FaultOperations(FileOperations):
         self.phase: str | None = None
         self.delegate = FileOperations()
 
-    def __getattribute__(self, name: str) -> Any:
+    def __getattribute__(self, name: str) -> object:
         """Intercept only the declared filesystem seam operations."""
         if name in MUTATIONS:
             return partial(object.__getattribute__(self, '_perform'), name)
         return object.__getattribute__(self, name)
 
-    def _perform(self, name: str, *args: Any, **kwargs: Any) -> Any:
+    def _perform(self, name: str, *args: object, **kwargs: object) -> object:
         if self.active:
             self._point(name, 'before', args)
         previous = self.cleaning
@@ -82,8 +82,9 @@ class FaultOperations(FileOperations):
             result = getattr(self.delegate, name)(*args, **kwargs)
         finally:
             self.cleaning = previous
-        if name == 'replace' and args[1].name == JOURNAL_NAME:
-            self.phase = json.loads(args[1].read_text())['phase']
+        replaced = args[1] if name == 'replace' else None
+        if isinstance(replaced, Path) and replaced.name == JOURNAL_NAME:
+            self.phase = json.loads(replaced.read_text())['phase']
         if self.active:
             self._point(name, 'after', args)
         if (
@@ -148,7 +149,10 @@ class FaultOperations(FileOperations):
         unlink, rmdir = os.unlink, os.rmdir
 
         def invoke(
-            operation: str, original: Any, path: Any, **kwargs: Any
+            operation: str,
+            original: Callable[..., None],
+            path: str | os.PathLike[str],
+            **kwargs: object,
         ) -> None:
             if not self.active or not self.cleaning:
                 original(path, **kwargs)

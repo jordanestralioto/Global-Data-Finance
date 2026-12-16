@@ -151,22 +151,7 @@ def test_bundled_quotes_have_coherent_instruments_prices_and_maturities(year):
         assert row['numero_negocios'] == 4
         assert row['moeda_referencia'] == 'R$'
         assert row['fator_cotacao'] == 1
-        if row['tipo_mercado'] in {'070', '080', '030'}:
-            assert row['data_vencimento'] > row['data_pregao']
-            assert row['data_vencimento'].weekday() == 4
-        else:
-            assert row['data_vencimento'] is None
-        if row['tipo_mercado'] in {'070', '080'}:
-            assert row['preco_exercicio'] == Decimal('30.00')
-        else:
-            assert row['preco_exercicio'] == Decimal('0.00')
-        if row['tipo_mercado'] == '030':
-            assert (
-                int(row['prazo_termo'])
-                == (row['data_vencimento'] - row['data_pregao']).days
-            )
-        else:
-            assert row['prazo_termo'] == ''
+        _assert_contract_terms(row)
     for ticker, market in instruments:
         assert (
             len(
@@ -179,6 +164,26 @@ def test_bundled_quotes_have_coherent_instruments_prices_and_maturities(year):
             )
             == 3
         )
+
+
+def _assert_contract_terms(row):
+    """Only derivatives carry a maturity, and only options a strike."""
+    if row['tipo_mercado'] in {'070', '080', '030'}:
+        assert row['data_vencimento'] > row['data_pregao']
+        assert row['data_vencimento'].weekday() == 4
+    else:
+        assert row['data_vencimento'] is None
+    if row['tipo_mercado'] in {'070', '080'}:
+        assert row['preco_exercicio'] == Decimal('30.00')
+    else:
+        assert row['preco_exercicio'] == Decimal('0.00')
+    if row['tipo_mercado'] == '030':
+        assert (
+            int(row['prazo_termo'])
+            == (row['data_vencimento'] - row['data_pregao']).days
+        )
+    else:
+        assert row['prazo_termo'] == ''
 
 
 def test_sample_years_have_distinct_prices_and_option_contracts():

@@ -56,7 +56,8 @@ def test_merge_preserves_source_order_and_temporary_inputs(
     )
 
     assert rows == 2
-    assert first.exists() and second.exists()
+    assert first.exists()
+    assert second.exists()
     assert pq.ParquetFile(output).read()['ticker'].to_pylist() == [
         'PETR4',
         'VALE3',

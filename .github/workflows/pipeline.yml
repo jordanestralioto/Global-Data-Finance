@@ -121,7 +121,7 @@ jobs:
       # --------------------------------------------------------------------------
       - name: Static security analysis (Ruff flake8-bandit rules)
         run: |
-          uv run --locked --no-sync python scripts/check-ruff-policy.py \
+          uv run --locked --no-sync python scripts/check_ruff_policy.py \
             --profile security
           echo "✅ Security analysis passed"
 
@@ -136,7 +136,7 @@ jobs:
       # --------------------------------------------------------------------------
       - name: Run Ruff policy profiles
         run: |
-          uv run --locked --no-sync python scripts/check-ruff-policy.py \
+          uv run --locked --no-sync python scripts/check_ruff_policy.py \
             --profile all
 
       # The locked Ruff hooks fix import order and formatting on changed files;
@@ -155,27 +155,10 @@ jobs:
             exit 0
           fi
           uv run --locked --no-sync python scripts/check_diff_sanity.py \
-            --range "$QUALITY_GATE_RANGE" \
-            --allow-print-file scripts/check-import-cycles.py \
-            --allow-print-file scripts/check-init-imports.py \
-            --allow-print-file scripts/check-shell-syntax.py \
-            --allow-print-file scripts/check-docs-contracts.py \
-            --allow-print-file scripts/check-ruff-policy.py \
-            --allow-print-file scripts/check_test_quality.py \
-            --allow-print-file scripts/benchmark_cvm_http.py \
-            --allow-print-file scripts/benchmark_cvm_full.py \
-            --allow-print-file scripts/audit_locked_dependencies.py \
-            --allow-print-file scripts/check_commit_msg.py \
-            --allow-print-file scripts/check_release_evidence.py \
-            --allow-print-file scripts/check_distributions.py \
-            --allow-print-file scripts/release_acceptance.py \
-            --allow-print-file examples/01_quickstart_cvm.py \
-            --allow-print-file examples/02_quickstart_b3.py \
-            --allow-print-file examples/03_advanced_options_b3.py \
-            --allow-print-file examples/04_yearly_b3.py
+            --range "$QUALITY_GATE_RANGE"
           uv run --locked --no-sync python scripts/check_test_integrity.py \
             --range "$QUALITY_GATE_RANGE"
-          uv run --locked --no-sync python scripts/check-shell-syntax.py \
+          uv run --locked --no-sync python scripts/check_shell_syntax.py \
             --range "$QUALITY_GATE_RANGE"
 
       - name: Check structural test quality

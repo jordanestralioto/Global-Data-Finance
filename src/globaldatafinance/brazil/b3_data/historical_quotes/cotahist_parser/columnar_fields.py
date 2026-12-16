@@ -6,14 +6,14 @@ from array import array
 from collections.abc import Sequence
 from dataclasses import dataclass
 from functools import lru_cache
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING
 
 from .....macro_infra.arrow_values import arrow_binary_array, arrow_scalar
 from ..integrity import COTAHIST_RECORD_WIDTH, B3RawLine
 from ..layout import B3_QUOTATION_LAYOUT
 
 if TYPE_CHECKING:
-    from pyarrow import Scalar
+    from pyarrow import Array, Scalar
 
 _DIGIT_KINDS = frozenset(
     {'date', 'market_code', 'numeric_code', 'decimal', 'integer'}
@@ -32,10 +32,10 @@ _SOURCE_FIELDS = tuple(
 class RunFields:
     """Hold validated source slices and both date representations."""
 
-    records: Any
-    raw: dict[str, Any]
-    dates: dict[str, tuple[Any, Any]]
-    line_numbers: Any
+    records: Array
+    raw: dict[str, Array]
+    dates: dict[str, tuple[Array, Array]]
+    line_numbers: Array
 
 
 def validated_fields(
@@ -73,15 +73,15 @@ def validated_fields(
 
 
 def _extract_raw_fields(
-    records: Any,
+    records: Array,
     layouts: Sequence[bytes],
     has_non_ascii: bool,
-) -> dict[str, Any] | None:
+) -> dict[str, Array] | None:
     """Slice fixed-width fields as UTF-8 strings, transcoding Latin-1 text."""
     import pyarrow as pa
     import pyarrow.compute as pc
 
-    raw: dict[str, Any] = {}
+    raw: dict[str, Array] = {}
     for definition in _SOURCE_FIELDS:
         sliced = pc.binary_slice(records, definition.start, definition.stop)
         if (
@@ -102,11 +102,11 @@ def _extract_raw_fields(
 
 
 def _latin1_slice_to_large_string(
-    sliced: Any,
+    sliced: Array,
     layouts: Sequence[bytes],
     start: int,
     stop: int,
-) -> Any:
+) -> Array:
     """Cast an ASCII slice in C++, or transcode Latin-1 text bytes to UTF-8."""
     import pyarrow as pa
     import pyarrow.compute as pc
@@ -121,7 +121,7 @@ def _latin1_slice_to_large_string(
     return arrow_binary_array(encoded, pa.large_string())
 
 
-def _validate_raw_fields(raw: dict[str, Any]) -> bool:
+def _validate_raw_fields(raw: dict[str, Array]) -> bool:
     """Reject runs containing non-decimal digits or blank required text."""
     import pyarrow.compute as pc
 
@@ -139,12 +139,12 @@ def _validate_raw_fields(raw: dict[str, Any]) -> bool:
 
 
 def _validated_dates(
-    raw: dict[str, Any], source_year: int | None
-) -> dict[str, tuple[Any, Any]] | None:
+    raw: dict[str, Array], source_year: int | None
+) -> dict[str, tuple[Array, Array]] | None:
     """Return ISO text and date32 values for every layout date field."""
     import pyarrow.compute as pc
 
-    dates: dict[str, tuple[Any, Any]] = {}
+    dates: dict[str, tuple[Array, Array]] = {}
     for definition in _SOURCE_FIELDS:
         if definition.kind == 'date':
             converted = _required_dates(raw[definition.name])
@@ -165,7 +165,7 @@ def _validated_dates(
     return dates
 
 
-def _required_dates(raw: Any) -> tuple[Any, Any] | None:
+def _required_dates(raw: Array) -> tuple[Array, Array] | None:
     """Validate eight-digit dates that Python's calendar accepts."""
     import pyarrow.compute as pc
 
@@ -178,7 +178,7 @@ def _required_dates(raw: Any) -> tuple[Any, Any] | None:
     return _iso_dates(_iso_text(raw))
 
 
-def _optional_dates(raw: Any) -> tuple[Any, Any] | None:
+def _optional_dates(raw: Array) -> tuple[Array, Array] | None:
     """Treat blank or zero sentinels as null and validate other dates."""
     import pyarrow as pa
     import pyarrow.compute as pc
@@ -203,7 +203,7 @@ def _optional_dates(raw: Any) -> tuple[Any, Any] | None:
     return _iso_dates(pc.if_else(absent, null_text, _iso_text(value)))
 
 
-def _iso_dates(iso: Any) -> tuple[Any, Any] | None:
+def _iso_dates(iso: Array) -> tuple[Array, Array] | None:
     """Cast ISO text strictly; Arrow rejects impossible calendar days."""
     import pyarrow as pa
     import pyarrow.compute as pc
@@ -214,7 +214,7 @@ def _iso_dates(iso: Any) -> tuple[Any, Any] | None:
         return None
 
 
-def _iso_text(value: Any) -> Any:
+def _iso_text(value: Array) -> Array:
     """Format eight ASCII digits as ``YYYY-MM-DD``."""
     import pyarrow.compute as pc
 
@@ -226,7 +226,7 @@ def _iso_text(value: Any) -> Any:
     )
 
 
-def all_true(mask: Any) -> bool:
+def all_true(mask: Array) -> bool:
     """Return whether every value in a non-null boolean array is true."""
     import pyarrow.compute as pc
 

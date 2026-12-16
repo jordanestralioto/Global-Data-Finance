@@ -14,9 +14,9 @@ import time
 from collections.abc import Iterator
 from contextlib import contextmanager, suppress
 from pathlib import Path
-from typing import Any, Literal
+from typing import Literal
 
-from pydantic import Field, field_validator
+from pydantic import Field, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 from .logging_redaction import format_structured_message
@@ -55,7 +55,9 @@ _package_logger.propagate = False
 class LoggingSettings(BaseSettings):
     """Global logging configuration with environment variable support."""
 
-    def __init__(self, **data: Any) -> None:
+    @model_validator(mode='before')
+    @classmethod
+    def _reject_unknown_environment(cls, data: object) -> object:
         """Reject unknown logging environment variables before resolution."""
         unknown_environment = tuple(
             sorted(
@@ -65,14 +67,12 @@ class LoggingSettings(BaseSettings):
                 and name.upper() not in _KNOWN_LOGGING_ENV_NAMES
             )
         )
-        if unknown_environment:
-            data = {
-                **data,
-                '__unknown_logging_environment__': ', '.join(
-                    unknown_environment
-                ),
-            }
-        super().__init__(**data)
+        if not unknown_environment or not isinstance(data, dict):
+            return data
+        return {
+            **data,
+            '__unknown_logging_environment__': ', '.join(unknown_environment),
+        }
 
     level: Literal['DEBUG', 'INFO', 'WARNING', 'ERROR', 'CRITICAL'] = Field(
         default='INFO', description='Global logging level'
@@ -99,7 +99,7 @@ class LoggingSettings(BaseSettings):
 
     @field_validator('level', mode='before')
     @classmethod
-    def validate_level(cls, v: Any) -> Any:
+    def validate_level(cls, v: object) -> object:
         """Normalize logging level to uppercase."""
         if v is None:
             return v
@@ -109,7 +109,7 @@ class LoggingSettings(BaseSettings):
 
     @field_validator('log_file', mode='before')
     @classmethod
-    def validate_log_file(cls, v: Any) -> Any:
+    def validate_log_file(cls, v: object) -> object:
         """Convert Path instances to string."""
         if isinstance(v, Path):
             return str(v)
@@ -265,7 +265,7 @@ def get_logger(name: str) -> logging.Logger:
 
 @contextmanager
 def log_execution_time(
-    logger: logging.Logger, operation: str, **context: Any
+    logger: logging.Logger, operation: str, **context: object
 ) -> Iterator[None]:
     """Context manager to log execution time of operations.
 
@@ -335,7 +335,7 @@ def log_with_context(
     logger: logging.Logger,
     level: str,
     message: str,
-    **context: Any,
+    **context: object,
 ) -> None:
     """Log a message with structured context data.
 

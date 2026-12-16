@@ -1,5 +1,6 @@
 import errno
 import importlib
+import re
 import struct
 import sys
 import zipfile
@@ -12,6 +13,10 @@ import pyarrow.parquet as pq
 import pytest
 
 from globaldatafinance.brazil.cvm.ingestion import download_validation
+from globaldatafinance.brazil.cvm.ingestion.parquet_metadata import (
+    SOURCE_ARCHIVE_SHA256_KEY,
+    SOURCE_MEMBER_KEY,
+)
 from globaldatafinance.core.archive_safety import ArchiveSafetyLimits
 from tests.support.builders import write_zip
 from tests.support.zip_read_faults import FailingZipReads
@@ -216,6 +221,81 @@ def test_validate_parquet_files_uses_footer_metadata_not_full_table_read(
     )
 
 
+_SOURCE_ARCHIVE_SHA256 = 'a' * 64
+_SOURCE_MEMBER = 'dfp_cia_aberta_2024.csv'
+
+
+def _write_sourced_parquet(path: Path) -> Path:
+    """Write a Parquet whose footer names its CVM archive and member."""
+    table = pa.table({'col': [1, 2]}).replace_schema_metadata(
+        {
+            SOURCE_ARCHIVE_SHA256_KEY: _SOURCE_ARCHIVE_SHA256.encode('ascii'),
+            SOURCE_MEMBER_KEY: _SOURCE_MEMBER.encode('utf-8'),
+        }
+    )
+    pq.write_table(table, path)
+    return path
+
+
+def _logged_source_mismatch(caplog: pytest.LogCaptureFixture) -> bool:
+    return any(
+        'ValueError: Parquet does not match its CVM source' in record.message
+        for record in caplog.records
+    )
+
+
+def test_validate_parquet_files_accepts_a_parquet_from_its_cvm_source(
+    tmp_path: Path,
+) -> None:
+    """Footer metadata naming the expected archive and member passes."""
+    parquet_path = _write_sourced_parquet(tmp_path / 'dfp.parquet')
+
+    assert (
+        download_validation.validate_parquet_files(
+            [parquet_path],
+            'dfp',
+            '2024',
+            expected_archive_sha256=_SOURCE_ARCHIVE_SHA256,
+            expected_members={parquet_path: _SOURCE_MEMBER},
+        )
+        is True
+    )
+
+
+def test_validate_parquet_files_rejects_a_parquet_from_another_member(
+    tmp_path: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    """A Parquet converted from another member of the archive is invalid."""
+    parquet_path = _write_sourced_parquet(tmp_path / 'dfp.parquet')
+
+    with caplog.at_level('ERROR'):
+        valid = download_validation.validate_parquet_files(
+            [parquet_path],
+            'dfp',
+            '2024',
+            expected_archive_sha256=_SOURCE_ARCHIVE_SHA256,
+            expected_members={parquet_path: 'itr_cia_aberta_2024.csv'},
+        )
+
+    assert valid is False
+    assert _logged_source_mismatch(caplog)
+
+
+def test_validate_parquet_files_rejects_a_foreign_archive_before_members(
+    tmp_path: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    """A foreign archive digest fails without consulting the member map."""
+    parquet_path = _write_sourced_parquet(tmp_path / 'dfp.parquet')
+
+    with caplog.at_level('ERROR'):
+        valid = download_validation.validate_parquet_files(
+            [parquet_path], 'dfp', '2024', expected_archive_sha256='0' * 64
+        )
+
+    assert valid is False
+    assert _logged_source_mismatch(caplog)
+
+
 def test_inspect_downloaded_archive_raises_for_a_missing_file() -> None:
     """A missing staged file is a local failure, never an archive defect."""
     with pytest.raises(FileNotFoundError):
@@ -399,7 +479,7 @@ def test_disk_read_failure_behind_a_bad_zip_is_raised_as_itself(
         selects=lambda path: path == str(archive_path),
     )
 
-    with pytest.raises(OSError) as raised:
+    with pytest.raises(OSError, match='injected read failure') as raised:
         download_validation.inspect_downloaded_archive(str(archive_path))
 
     assert raised.value is reads.error
@@ -420,7 +500,7 @@ def test_disk_seek_failure_dropped_by_zipfile_is_raised_as_itself(
         operation='seek',
     )
 
-    with pytest.raises(OSError) as raised:
+    with pytest.raises(OSError, match='injected seek failure') as raised:
         download_validation.inspect_downloaded_archive(str(archive_path))
 
     assert raised.value is seeks.error
@@ -444,7 +524,7 @@ def test_transient_seek_failure_dropped_by_zipfile_is_still_local(
         once=True,
     )
 
-    with pytest.raises(OSError) as raised:
+    with pytest.raises(OSError, match='injected seek failure') as raised:
         download_validation.inspect_downloaded_archive(str(archive_path))
 
     assert raised.value is seeks.error
@@ -577,7 +657,7 @@ def test_member_read_failures_propagate_instead_of_becoming_defects(
         below_offset=central_directory,
     )
 
-    with pytest.raises(OSError) as raised:
+    with pytest.raises(OSError, match=re.escape(str(error))) as raised:
         download_validation.inspect_downloaded_archive(str(archive_path))
 
     assert raised.value is error

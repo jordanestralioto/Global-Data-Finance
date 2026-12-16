@@ -1,0 +1,281 @@
+{
+  "version": 1,
+  "entries": [
+    {
+      "path": "scripts/benchmark_corpus/containers.py",
+      "symbol": "select_b3_container",
+      "message": "unused attribute 'compress_type'",
+      "count": 1
+    },
+    {
+      "path": "scripts/benchmark_cvm_http_support.py",
+      "symbol": "_PayloadRequestHandler",
+      "message": "unused variable 'protocol_version'",
+      "count": 1
+    },
+    {
+      "path": "scripts/benchmark_cvm_http_support.py",
+      "symbol": "_PayloadRequestHandler.do_GET",
+      "message": "unused method 'do_GET'",
+      "count": 1
+    },
+    {
+      "path": "scripts/benchmark_cvm_http_support.py",
+      "symbol": "_PayloadRequestHandler.log_message",
+      "message": "unused method 'log_message'",
+      "count": 1
+    },
+    {
+      "path": "scripts/benchmark_support/monitoring.py",
+      "symbol": "_Process.children",
+      "message": "unused variable 'recursive'",
+      "count": 1
+    },
+    {
+      "path": "scripts/cvm_catalog.py",
+      "symbol": "_ArchiveListing.handle_starttag",
+      "message": "unused method 'handle_starttag'",
+      "count": 1
+    },
+    {
+      "path": "scripts/skip_constructs.py",
+      "symbol": "_SignalCollector.visit_AnnAssign",
+      "message": "unused method 'visit_AnnAssign'",
+      "count": 1
+    },
+    {
+      "path": "scripts/skip_constructs.py",
+      "symbol": "_SignalCollector.visit_TryStar",
+      "message": "unused method 'visit_TryStar'",
+      "count": 1
+    },
+    {
+      "path": "scripts/skip_identity.py",
+      "symbol": "_BindingCollector.visit_AnnAssign",
+      "message": "unused method 'visit_AnnAssign'",
+      "count": 1
+    },
+    {
+      "path": "src/globaldatafinance/application/b3_docs/types.py",
+      "symbol": "B3IntegrityReport",
+      "message": "unused variable 'excluded_records'",
+      "count": 1
+    },
+    {
+      "path": "src/globaldatafinance/application/b3_docs/types.py",
+      "symbol": "B3IntegrityReport",
+      "message": "unused variable 'output_first_trading_date'",
+      "count": 1
+    },
+    {
+      "path": "src/globaldatafinance/application/b3_docs/types.py",
+      "symbol": "B3IntegrityReport",
+      "message": "unused variable 'output_last_trading_date'",
+      "count": 1
+    },
+    {
+      "path": "src/globaldatafinance/application/b3_docs/types.py",
+      "symbol": "B3IntegrityReport",
+      "message": "unused variable 'schema_version'",
+      "count": 1
+    },
+    {
+      "path": "src/globaldatafinance/application/b3_docs/types.py",
+      "symbol": "B3IntegrityReport",
+      "message": "unused variable 'source_first_trading_date'",
+      "count": 1
+    },
+    {
+      "path": "src/globaldatafinance/application/b3_docs/types.py",
+      "symbol": "B3IntegrityReport",
+      "message": "unused variable 'source_last_trading_date'",
+      "count": 1
+    },
+    {
+      "path": "src/globaldatafinance/application/b3_docs/types.py",
+      "symbol": "B3IntegrityReport",
+      "message": "unused variable 'verification_method'",
+      "count": 1
+    },
+    {
+      "path": "src/globaldatafinance/application/b3_docs/types.py",
+      "symbol": "B3SourceIntegrityReport",
+      "message": "unused variable 'excluded_records'",
+      "count": 1
+    },
+    {
+      "path": "src/globaldatafinance/application/b3_docs/types.py",
+      "symbol": "B3SourceIntegrityReport",
+      "message": "unused variable 'header_base64'",
+      "count": 1
+    },
+    {
+      "path": "src/globaldatafinance/application/b3_docs/types.py",
+      "symbol": "B3SourceIntegrityReport",
+      "message": "unused variable 'header_records'",
+      "count": 1
+    },
+    {
+      "path": "src/globaldatafinance/application/b3_docs/types.py",
+      "symbol": "B3SourceIntegrityReport",
+      "message": "unused variable 'trailer_base64'",
+      "count": 1
+    },
+    {
+      "path": "src/globaldatafinance/application/b3_docs/types.py",
+      "symbol": "B3SourceIntegrityReport",
+      "message": "unused variable 'trailer_records'",
+      "count": 1
+    },
+    {
+      "path": "src/globaldatafinance/application/b3_docs/types.py",
+      "symbol": "B3SourceIntegrityReport",
+      "message": "unused variable 'verified_rows_sha256'",
+      "count": 1
+    },
+    {
+      "path": "src/globaldatafinance/application/b3_docs/types.py",
+      "symbol": "ExtractionResultB3",
+      "message": "unused variable 'schema_version'",
+      "count": 1
+    },
+    {
+      "path": "src/globaldatafinance/application/b3_docs/types.py",
+      "symbol": "ExtractionResultB3",
+      "message": "unused variable 'success'",
+      "count": 1
+    },
+    {
+      "path": "src/globaldatafinance/application/cvm_docs/fundamental_stocks_data.py",
+      "symbol": "FundamentalStocksDataCVM.async_download",
+      "message": "unused method 'async_download'",
+      "count": 1
+    },
+    {
+      "path": "src/globaldatafinance/brazil/cvm/fundamental_stocks_data/core.py",
+      "symbol": "AvailableYearsInfoCVM",
+      "message": "unused property 'ipe_min_year'",
+      "count": 1
+    },
+    {
+      "path": "src/globaldatafinance/brazil/cvm/fundamental_stocks_data/core.py",
+      "symbol": "AvailableYearsInfoCVM",
+      "message": "unused variable 'cgvn_vlmo_min_year'",
+      "count": 1
+    },
+    {
+      "path": "src/globaldatafinance/brazil/cvm/fundamental_stocks_data/core.py",
+      "symbol": "AvailableYearsInfoCVM",
+      "message": "unused variable 'general_min_year'",
+      "count": 1
+    },
+    {
+      "path": "src/globaldatafinance/brazil/cvm/fundamental_stocks_data/core.py",
+      "symbol": "AvailableYearsInfoCVM",
+      "message": "unused variable 'itr_min_year'",
+      "count": 1
+    },
+    {
+      "path": "src/globaldatafinance/brazil/cvm/ingestion/models.py",
+      "symbol": "DownloadResultCVM.add_error_downloads",
+      "message": "unused method 'add_error_downloads'",
+      "count": 1
+    },
+    {
+      "path": "src/globaldatafinance/core/archive_safety.py",
+      "symbol": "_LimitedZipMemberStream.readable",
+      "message": "unused method 'readable'",
+      "count": 1
+    },
+    {
+      "path": "src/globaldatafinance/core/archive_safety.py",
+      "symbol": "_LimitedZipMemberStream.readinto",
+      "message": "unused method 'readinto'",
+      "count": 1
+    },
+    {
+      "path": "src/globaldatafinance/core/config.py",
+      "symbol": "ArchiveSafetySettings",
+      "message": "unused method 'validate_cross_field_limits'",
+      "count": 1
+    },
+    {
+      "path": "src/globaldatafinance/core/config.py",
+      "symbol": "ArchiveSafetySettings",
+      "message": "unused variable 'model_config'",
+      "count": 1
+    },
+    {
+      "path": "src/globaldatafinance/core/config.py",
+      "symbol": "NetworkSettings",
+      "message": "unused variable 'model_config'",
+      "count": 1
+    },
+    {
+      "path": "src/globaldatafinance/core/config.py",
+      "symbol": "PathSafetySettings",
+      "message": "unused method 'validate_allowed_unc_roots'",
+      "count": 1
+    },
+    {
+      "path": "src/globaldatafinance/core/config.py",
+      "symbol": "PathSafetySettings",
+      "message": "unused variable 'model_config'",
+      "count": 1
+    },
+    {
+      "path": "src/globaldatafinance/core/config.py",
+      "symbol": "Settings",
+      "message": "unused variable 'model_config'",
+      "count": 1
+    },
+    {
+      "path": "src/globaldatafinance/core/logging_config.py",
+      "symbol": "LoggingSettings",
+      "message": "unused method '_reject_unknown_environment'",
+      "count": 1
+    },
+    {
+      "path": "src/globaldatafinance/core/logging_config.py",
+      "symbol": "LoggingSettings",
+      "message": "unused method 'validate_level'",
+      "count": 1
+    },
+    {
+      "path": "src/globaldatafinance/core/logging_config.py",
+      "symbol": "LoggingSettings",
+      "message": "unused method 'validate_log_file'",
+      "count": 1
+    },
+    {
+      "path": "src/globaldatafinance/core/logging_config.py",
+      "symbol": "LoggingSettings",
+      "message": "unused variable 'model_config'",
+      "count": 1
+    },
+    {
+      "path": "src/globaldatafinance/core/utils/resource_monitor.py",
+      "symbol": "ResourceMonitor.get_process_memory_mb",
+      "message": "unused method 'get_process_memory_mb'",
+      "count": 1
+    },
+    {
+      "path": "src/globaldatafinance/core/utils/resource_monitor.py",
+      "symbol": "ResourceMonitor.get_safe_batch_size",
+      "message": "unused method 'get_safe_batch_size'",
+      "count": 1
+    },
+    {
+      "path": "src/globaldatafinance/core/utils/resource_monitor.py",
+      "symbol": "ResourceMonitor.get_safe_worker_count",
+      "message": "unused method 'get_safe_worker_count'",
+      "count": 1
+    },
+    {
+      "path": "src/globaldatafinance/core/utils/resource_monitor.py",
+      "symbol": "ResourceMonitor.wait_for_resources",
+      "message": "unused method 'wait_for_resources'",
+      "count": 1
+    }
+  ]
+}

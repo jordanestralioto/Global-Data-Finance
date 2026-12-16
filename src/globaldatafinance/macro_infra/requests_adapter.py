@@ -3,6 +3,7 @@
 import contextlib
 from collections.abc import Awaitable, Callable, Mapping
 from pathlib import Path
+from typing import IO
 
 import httpx
 
@@ -150,45 +151,13 @@ class RequestsAdapter:
                 if response_observer is not None:
                     response_observer(response)
 
-                with staging_path.open('wb') as file_handle:
-                    written_bytes = 0
-                    async for chunk in response.aiter_bytes(
-                        chunk_size=chunk_size
-                    ):
-                        if chunk:
-                            written_bytes += len(chunk)
-                            if (
-                                max_bytes is not None
-                                and written_bytes > max_bytes
-                            ):
-                                raise SecurityError(
-                                    'download exceeds configured byte limit '
-                                    f'({written_bytes} > {max_bytes})',
-                                    output_path,
-                                )
-                            try:
-                                file_handle.write(chunk)
-                            except OSError as write_err:
-                                # Critical: disk full, permission error, etc
-                                err_msg = str(write_err).lower()
-                                if (
-                                    'enospc' in err_msg
-                                    or 'no space left' in err_msg
-                                    or 'disk full' in err_msg
-                                ):
-                                    raise DiskFullError(
-                                        output_path
-                                    ) from write_err
-                                if (
-                                    'permission denied' in err_msg
-                                    or 'eacces' in err_msg
-                                ):
-                                    raise PathPermissionError(
-                                        output_path
-                                    ) from write_err
-                                raise FileWriteError(
-                                    output_path, str(write_err)
-                                ) from write_err
+                written_bytes = await _stream_to_staging(
+                    response,
+                    staging_path,
+                    chunk_size=chunk_size,
+                    max_bytes=max_bytes,
+                    output_path=output_path,
+                )
 
                 validate_download_response_length(
                     response.headers, written_bytes, output_path
@@ -213,3 +182,47 @@ def _validate_download_limit(max_bytes: int | None) -> None:
     """Reject invalid byte limits before any network or filesystem work."""
     if max_bytes is not None and max_bytes < 1:
         raise ValueError('max_bytes must be at least one when provided')
+
+
+async def _stream_to_staging(
+    response: httpx.Response,
+    staging_path: Path,
+    *,
+    chunk_size: int,
+    max_bytes: int | None,
+    output_path: str,
+) -> int:
+    """Write response chunks under the byte cap and return the byte count."""
+    written_bytes = 0
+    with staging_path.open('wb') as file_handle:
+        async for chunk in response.aiter_bytes(chunk_size=chunk_size):
+            if not chunk:
+                continue
+            written_bytes += len(chunk)
+            if max_bytes is not None and written_bytes > max_bytes:
+                raise SecurityError(
+                    'download exceeds configured byte limit '
+                    f'({written_bytes} > {max_bytes})',
+                    output_path,
+                )
+            _write_chunk(file_handle, chunk, output_path)
+    return written_bytes
+
+
+def _write_chunk(
+    file_handle: IO[bytes], chunk: bytes, output_path: str
+) -> None:
+    """Write one chunk, mapping full or denied storage to domain errors."""
+    try:
+        file_handle.write(chunk)
+    except OSError as write_err:
+        err_msg = str(write_err).lower()
+        if (
+            'enospc' in err_msg
+            or 'no space left' in err_msg
+            or 'disk full' in err_msg
+        ):
+            raise DiskFullError(output_path) from write_err
+        if 'permission denied' in err_msg or 'eacces' in err_msg:
+            raise PathPermissionError(output_path) from write_err
+        raise FileWriteError(output_path, str(write_err)) from write_err

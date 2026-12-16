@@ -157,7 +157,8 @@ def test_one_retry_waits_at_least_the_requested_time(
 
     assert result.successful_downloads == ['DFP_2024']
     assert attempts == 2
-    assert len(waits) == 1 and waits[0] >= 120
+    assert len(waits) == 1
+    assert waits[0] >= 120
 
 
 def _encoded_error_page(status: int) -> httpx.Response:
@@ -210,7 +211,8 @@ def test_encoded_rate_limit_is_retried_after_the_server_wait(
 
     assert result.successful_downloads == ['DFP_2024']
     assert attempts == 2
-    assert len(waits) == 1 and waits[0] >= 120
+    assert len(waits) == 1
+    assert waits[0] >= 120
 
 
 @pytest.mark.parametrize('failure_mode', ['503', 'timeout'])
@@ -557,7 +559,8 @@ def test_retry_after_date_outside_the_http_forms_is_ignored(
 
     assert result.successful_downloads == ['DFP_2024']
     assert attempts == 2
-    assert len(waits) == 1 and waits[0] < 600
+    assert len(waits) == 1
+    assert waits[0] < 600
 
 
 def test_unsafe_member_name_is_content_without_exposing_the_name(

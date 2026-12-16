@@ -176,19 +176,21 @@ def test_cancel_after_source_check_prevents_publication(
         boundary.verify_source_files([descriptor])
         stop.set()
 
-    token = async_execution.set_phase_cancellation(stop)
     try:
         with pytest.raises(asyncio.CancelledError):
-            async_execution.verify_and_publish(
-                verify_then_cancel,
-                partial(boundary.mark_validated_and_commit, publication),
-                decision,
-                Lock(),
+            async_execution.run_phase(
+                stop,
+                partial(
+                    async_execution.verify_and_publish,
+                    verify_then_cancel,
+                    partial(boundary.mark_validated_and_commit, publication),
+                    decision,
+                    Lock(),
+                ),
             )
         assert not decision.is_set()
         assert output.read_bytes() == b'previous caller output'
     finally:
-        async_execution.reset_phase_cancellation(token)
         publication.abort()
     assert sorted(path.name for path in output.parent.iterdir()) == [
         output.name

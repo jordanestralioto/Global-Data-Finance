@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import zipfile
+from collections.abc import Callable
 from importlib import import_module
 from typing import Protocol, cast
 
@@ -22,7 +23,7 @@ class _Process(Protocol):
 
 
 class _PsutilModule(Protocol):
-    def Process(self) -> _Process: ...
+    Process: Callable[[], _Process]
 
 
 psutil = cast(_PsutilModule, import_module('psutil'))

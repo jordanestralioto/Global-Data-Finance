@@ -164,32 +164,37 @@ def _scan_encoding(
     has_cp1252_undefined_byte = False
     decoder = codecs.getincrementaldecoder('utf-8')(errors='strict')
     prefix = bytearray()
-    try:
-        with source.open_binary() as opened:
-            while chunk := opened.read(64 * 1024):
-                if len(prefix) < len(codecs.BOM_UTF8):
-                    prefix.extend(chunk[: len(codecs.BOM_UTF8) - len(prefix)])
-                cp1252_markers = chunk.translate(
-                    _CP1252_TRANSLATION,
-                    _CP1252_DELETE_BYTES,
-                )
-                has_cp1252_defined_byte |= b'\x01' in cp1252_markers
-                has_cp1252_undefined_byte |= b'\x02' in cp1252_markers
-                if utf8_valid:
-                    try:
-                        decoder.decode(chunk, final=False)
-                    except UnicodeDecodeError:
-                        utf8_valid = False
+    with source.open_binary() as opened:
+        while chunk := opened.read(64 * 1024):
+            if len(prefix) < len(codecs.BOM_UTF8):
+                prefix.extend(chunk[: len(codecs.BOM_UTF8) - len(prefix)])
+            cp1252_markers = chunk.translate(
+                _CP1252_TRANSLATION,
+                _CP1252_DELETE_BYTES,
+            )
+            has_cp1252_defined_byte |= b'\x01' in cp1252_markers
+            has_cp1252_undefined_byte |= b'\x02' in cp1252_markers
             if utf8_valid:
-                decoder.decode(b'', final=True)
-    except UnicodeDecodeError:
-        utf8_valid = False
+                utf8_valid = _decodes_strictly(decoder, chunk, final=False)
+        if utf8_valid:
+            utf8_valid = _decodes_strictly(decoder, b'', final=True)
     return (
         utf8_valid,
         bytes(prefix) == codecs.BOM_UTF8,
         has_cp1252_defined_byte,
         has_cp1252_undefined_byte,
     )
+
+
+def _decodes_strictly(
+    decoder: codecs.IncrementalDecoder, chunk: bytes, *, final: bool
+) -> bool:
+    """Feed the strict UTF-8 decoder and report whether bytes stay valid."""
+    try:
+        decoder.decode(chunk, final=final)
+    except UnicodeDecodeError:
+        return False
+    return True
 
 
 def _fallback_encoding(

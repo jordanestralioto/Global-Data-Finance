@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from contextlib import suppress
 from pathlib import Path
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING
 
 from ...parquet_writer.schema import schema_fingerprint
 from ...parquet_writer.session import B3ParquetWriterSession
@@ -12,7 +12,7 @@ from ...parquet_writer.verification import canonical_columns
 from ...row_digest import B3OrderedRowDigest
 
 if TYPE_CHECKING:
-    from pyarrow import Schema
+    from pyarrow import RecordBatch, Schema
 
 
 class SourceOutput:
@@ -26,7 +26,7 @@ class SourceOutput:
         self.fingerprint = ''
         self.digest = B3OrderedRowDigest()
 
-    def write(self, batches: list[Any]) -> None:
+    def write(self, batches: list[RecordBatch]) -> None:
         """Digest each written Arrow batch before the session buffers it."""
         if not batches:
             return
@@ -42,6 +42,6 @@ class SourceOutput:
                 self.session.close()
             raise
 
-    def _observe(self, batch: Any) -> None:
+    def _observe(self, batch: RecordBatch) -> None:
         """Hash persisted Arrow values independently of parser rows."""
         self.digest.update_columns(canonical_columns(batch))

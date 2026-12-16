@@ -14,9 +14,9 @@ from concurrent.futures import (
 from concurrent.futures.process import BrokenProcessPool
 from pathlib import Path
 from threading import Event
-from typing import Any
 
 from ....core import get_logger
+from .async_execution import CancellationEvent, CancellationSignal
 from .processing import ProcessingModeEnumB3
 
 logger = get_logger(__name__)
@@ -95,8 +95,8 @@ def create_b3_executor(
     *,
     processing_mode: ProcessingModeEnumB3,
     executor_backend: str,
-    initializer: Callable[[Any], None],
-) -> tuple[Executor, Any, bool]:
+    initializer: Callable[[CancellationSignal], None],
+) -> tuple[Executor, CancellationEvent, bool]:
     """Share spawn selection while keeping phase-specific worker ownership."""
     use_processes = can_use_b3_processes(
         source_count,

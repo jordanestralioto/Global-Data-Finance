@@ -14,6 +14,13 @@ _TS_DIRECTIVE_PREFIX = '@' + 'ts-'
 _IGNORE_WORD = 'ignore'
 _NOCHECK_WORD = 'nocheck'
 _EXPECT_ERROR_WORD = 'expect-error'
+_PYRIGHT_WORD = 'py' + 'right'
+_PYLINT_WORD = 'py' + 'lint'
+_MYPY_WORD = 'my' + 'py'
+_BIOME_WORD = 'biome-' + 'ignore'
+_NOLINT_WORD = 'no' + 'lint'
+_RUFF_WORD = 'ru' + 'ff'
+_FLAKE8_WORD = 'flake' + '8'
 
 DEBUG_PATTERNS = [
     (
@@ -35,7 +42,7 @@ DEBUG_PATTERNS = [
         re.compile(r'(?<![a-zA-Z0-9_])' + re.escape(_PRINT_CALL)),
         'raw '
         + _PRINT_WORD
-        + '() call detected (use logger or allow in configured files)',
+        + '() call detected (write to sys.stdout/sys.stderr or log it)',
         True,
     ),
 ]
@@ -90,9 +97,41 @@ BYPASS_PATTERNS = [
         re.compile(r'(?://|/\*)\s*eslint-disable(?:-next-line|-line)?\b'),
         'ESLint bypass comment added',
     ),
+    (
+        re.compile(
+            r'#\s*(?:'
+            + _PYRIGHT_WORD
+            + r':\s*(?:'
+            + _IGNORE_WORD
+            + r'|basic|report\w+\s*=\s*["\']?'
+            + r'(?:false|none|information|warning))'
+            + r'|'
+            + _PYLINT_WORD
+            + r':\s*(?:disable|skip-file)'
+            + r'|'
+            + _MYPY_WORD
+            + r':\s*(?:'
+            + _IGNORE_WORD
+            + r'-errors|disable-error-code))\b'
+        ),
+        'Python checker suppression comment added',
+    ),
+    (
+        re.compile(
+            r'(?://|/\*)\s*(?:'
+            + re.escape(_BIOME_WORD)
+            + r'|'
+            + _NOLINT_WORD
+            + r')\b'
+        ),
+        'Biome or golangci-lint suppression comment added',
+    ),
 ]
 
-NOQA_PATTERN = re.compile(r'#\s*noqa\b', re.IGNORECASE)
+NOQA_PATTERN = re.compile(
+    r'#\s*(?:(?:' + _RUFF_WORD + r'|' + _FLAKE8_WORD + r')\s*:\s*)?noqa\b',
+    re.IGNORECASE,
+)
 NOQA_LABEL = '# ' + 'noqa'
 NOQA_DESCRIPTION = f'Linter bypass ({NOQA_LABEL}) is never permitted'
 
@@ -176,6 +215,7 @@ NON_INSPECTABLE_EXTENSIONS = frozenset(
         '.yml',
         '.toml',
         '.lock',
+        '.snapshot',
         '.csv',
         '.tsv',
         '.xml',
@@ -212,17 +252,13 @@ def is_security_inspectable_file(file_path: str) -> bool:
 
 
 def check_debug_violations(
-    content: str,
-    file_path: str,
-    line_num: int,
-    allow_print_files: frozenset[str],
+    content: str, file_path: str, line_num: int
 ) -> list[str]:
-    """Return debug violations, allowing output only in listed files."""
+    """Return debug violations; doctest lines may show raw output."""
     errors: list[str] = []
-    allow_print = file_path in allow_print_files
     is_doctest_line = content.startswith(_DOCTEST_PREFIX)
     for pattern, desc, is_print_pattern in DEBUG_PATTERNS:
-        if is_print_pattern and (allow_print or is_doctest_line):
+        if is_print_pattern and is_doctest_line:
             continue
         if pattern.search(content):
             errors.append(f'{file_path}:{line_num}: [DEBUG] {desc}')

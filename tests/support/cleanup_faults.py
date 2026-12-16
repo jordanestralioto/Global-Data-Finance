@@ -4,8 +4,8 @@ from __future__ import annotations
 
 import errno
 import logging
+from collections.abc import Callable
 from pathlib import Path
-from typing import Any
 
 import pytest
 
@@ -18,9 +18,9 @@ class BlockedUnlink:
         self.failure = PermissionError(errno.EACCES, 'injected unlink failure')
         self.attempts: list[Path] = []
         blocked = frozenset(paths)
-        original_unlink = Path.unlink
+        original_unlink: Callable[..., None] = Path.unlink
 
-        def unlink(path: Path, *args: Any, **kwargs: Any) -> None:
+        def unlink(path: Path, *args: object, **kwargs: object) -> None:
             if path in blocked:
                 self.attempts.append(path)
                 raise self.failure

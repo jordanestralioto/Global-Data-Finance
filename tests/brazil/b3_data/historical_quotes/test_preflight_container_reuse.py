@@ -183,7 +183,8 @@ def test_source_mutation_between_hash_and_scan_is_rejected(
         validator.validate(
             path, year=2024, target_tpmerc_codes=set(), all_markets=True
         )
-    assert handles and all(handle.closed for handle in handles)
+    assert handles
+    assert all(handle.closed for handle in handles)
 
 
 @pytest.mark.parametrize('extension', ['TXT', 'ZIP'])
@@ -305,18 +306,19 @@ def test_chunk_hash_cancellation_closes_owned_handles(
             compression=zipfile.ZIP_STORED,
         )
     stop = Event()
-    token = async_execution.set_phase_cancellation(stop)
-    try:
-        with (
-            pytest.raises(CancelledError),
-            zip_reader.ZipFileReaderB3()._open_source(path) as source,
-        ):
+    opened: list[zip_reader._OpenedCotahistSource] = []
+
+    def cancel_between_chunks() -> None:
+        with zip_reader.ZipFileReaderB3()._open_source(path) as source:
+            opened.append(source)
             chunks = source.iter_chunks()
             assert len(next(chunks)) == 64 * 1024
             stop.set()
             next(chunks)
-    finally:
-        async_execution.reset_phase_cancellation(token)
+
+    with pytest.raises(CancelledError):
+        async_execution.run_phase(stop, cancel_between_chunks)
+    (source,) = opened
     if source.txt is not None:
         assert source.txt.closed
     if source.archive is not None:

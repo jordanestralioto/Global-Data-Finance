@@ -15,7 +15,7 @@ from globaldatafinance import HistoricalQuotesB3
 from globaldatafinance.brazil.b3_data.historical_quotes import (
     cotahist_parser,
 )
-from scripts.cotahist_oracle import OracleMismatch, reconcile_sources
+from scripts.cotahist_oracle import OracleMismatchError, reconcile_sources
 from scripts.cotahist_oracle.manifest_validation import read_manifest
 from scripts.cotahist_oracle.row_decoder import decode_field
 from scripts.cotahist_oracle.schema import (
@@ -138,7 +138,8 @@ def test_oracle_detects_a_production_parser_offset_regression(
     definition, _source_slice, normalizer = plan[price_index]
     price_start = definition.start
     price_stop = definition.stop
-    assert price_start is not None and price_stop is not None
+    assert price_start is not None
+    assert price_stop is not None
     shifted = replace(definition, start=price_start + 1, stop=price_stop + 1)
     plan[price_index] = (
         shifted,
@@ -160,7 +161,9 @@ def test_oracle_detects_a_production_parser_offset_regression(
     result = _extract_all_markets(tmp_path, output_directory)
 
     assert result['success'] is True
-    with pytest.raises(OracleMismatch, match='field preco_abertura differs'):
+    with pytest.raises(
+        OracleMismatchError, match='field preco_abertura differs'
+    ):
         reconcile_sources(
             [source], Path(result['output_file']), public_result=result
         )
@@ -199,7 +202,9 @@ def test_oracle_detects_a_self_consistent_production_scale_regression(
 
     assert result['success'] is True
     assert result['integrity']['status'] == 'passed'
-    with pytest.raises(OracleMismatch, match='field preco_abertura differs'):
+    with pytest.raises(
+        OracleMismatchError, match='field preco_abertura differs'
+    ):
         reconcile_sources(
             [source], Path(result['output_file']), public_result=result
         )
@@ -252,7 +257,9 @@ def test_oracle_rejects_empty_ranges_and_bad_source_identity(
         )
     with pytest.raises(ValueError, match='at least one'):
         reconcile_sources([], tmp_path)
-    with pytest.raises(OracleMismatch, match='invalid COTAHIST input path'):
+    with pytest.raises(
+        OracleMismatchError, match='invalid COTAHIST input path'
+    ):
         inspect_source(tmp_path / 'other.txt')
 
 
@@ -285,7 +292,7 @@ def test_oracle_rejects_mixed_quotation_encodings(
         quote.encode(first_encoding), 2
     ) == quote.encode('latin-1')
     with pytest.raises(
-        OracleMismatch,
+        OracleMismatchError,
         match=r'^COTAHIST_A2024\.TXT: mixed encodings at line 3$',
     ):
         source_facts.layout_record(quote.encode(second_encoding), 3)
@@ -332,7 +339,7 @@ def test_oracle_rejects_invalid_physical_records(
 ) -> None:
     """Only an exact Latin-1 layout or a lossless UTF-8 quote is accepted."""
     with pytest.raises(
-        OracleMismatch, match=rf'^COTAHIST_A2024\.TXT: line 2: {message}$'
+        OracleMismatchError, match=rf'^COTAHIST_A2024\.TXT: line 2: {message}$'
     ):
         source_facts.layout_record(physical_record, 2)
 
@@ -401,7 +408,7 @@ def test_oracle_rejects_invalid_quote_fields(
         scale=2 if decoder == 'decimal' else 0,
     )
 
-    with pytest.raises(OracleMismatch, match=message):
+    with pytest.raises(OracleMismatchError, match=message):
         decode_field(field, value, 2024, 'fixture', 1)
 
 
@@ -409,9 +416,9 @@ def test_oracle_rejects_invalid_quote_fields(
 def test_oracle_checks_schema_and_manifest_metadata() -> None:
     """A pandas schema or malformed footer cannot satisfy the oracle."""
     schema = independent_schema().with_metadata({b'pandas': b'{}'})
-    with pytest.raises(OracleMismatch, match='pandas metadata'):
+    with pytest.raises(OracleMismatchError, match='pandas metadata'):
         validate_schema(schema)
-    with pytest.raises(OracleMismatch, match='invalid version'):
+    with pytest.raises(OracleMismatchError, match='invalid version'):
         read_manifest(
             {
                 b'globaldatafinance.b3.integrity_manifest': (
@@ -419,7 +426,7 @@ def test_oracle_checks_schema_and_manifest_metadata() -> None:
                 )
             }
         )
-    with pytest.raises(OracleMismatch, match='malformed'):
+    with pytest.raises(OracleMismatchError, match='malformed'):
         read_manifest({b'globaldatafinance.b3.integrity_manifest': b'{bad'})
 
 
@@ -461,7 +468,7 @@ def test_oracle_rejects_tampered_footer_with_unchanged_rows(
     metadata[key] = json.dumps(manifest).encode()
     pq.write_table(table.replace_schema_metadata(metadata), output)
 
-    with pytest.raises(OracleMismatch, match='footer'):
+    with pytest.raises(OracleMismatchError, match='footer'):
         reconcile_sources([source], output)
 
 
@@ -489,7 +496,7 @@ def test_oracle_rejects_false_public_observations(
     result = _extract_all_markets(tmp_path, tmp_path / 'output')
     result['integrity'][key] = value
 
-    with pytest.raises(OracleMismatch, match='public integrity'):
+    with pytest.raises(OracleMismatchError, match='public integrity'):
         reconcile_sources(
             [source], Path(result['output_file']), public_result=result
         )

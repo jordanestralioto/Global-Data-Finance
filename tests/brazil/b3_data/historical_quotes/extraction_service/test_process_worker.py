@@ -8,8 +8,8 @@ import pickle
 import time
 from collections.abc import Iterator
 from concurrent.futures import ProcessPoolExecutor
+from multiprocessing.synchronize import Event as ProcessEvent
 from pathlib import Path
-from typing import Any
 
 import psutil
 import pyarrow.parquet as pq
@@ -104,7 +104,7 @@ def test_process_source_worker_spawns_and_extracts_to_parquet(
 def test_process_worker_cooperative_cancellation_cleans_up(
     tmp_path: Path,
 ) -> None:
-    """Cancelled worker raises ProcessingCancelled and leaves no files."""
+    """Cancelled worker raises ProcessingCancelledError and leaves no files."""
     source = write_cotahist_txt(
         tmp_path,
         year=2024,
@@ -131,7 +131,7 @@ def test_process_worker_cooperative_cancellation_cleans_up(
             str(temp_output),
         )
         with pytest.raises(
-            extraction_service.zip_processor.ProcessingCancelled
+            extraction_service.zip_processor.ProcessingCancelledError
         ):
             future.result(timeout=10)
 
@@ -140,17 +140,19 @@ def test_process_worker_cooperative_cancellation_cleans_up(
 
 
 def test_processing_cancelled_bypasses_retry() -> None:
-    """ProcessingCancelled must never trigger retry loop iterations."""
+    """ProcessingCancelledError must never trigger retry loop iterations."""
     attempts = 0
 
     def faulty_operation() -> None:
         nonlocal attempts
         attempts += 1
-        raise extraction_service.zip_processor.ProcessingCancelled(
+        raise extraction_service.zip_processor.ProcessingCancelledError(
             'mock_source', 'cancelled'
         )
 
-    with pytest.raises(extraction_service.zip_processor.ProcessingCancelled):
+    with pytest.raises(
+        extraction_service.zip_processor.ProcessingCancelledError
+    ):
         extraction_service.retry.retry_unpublished_io(faulty_operation)
 
     assert attempts == 1
@@ -191,13 +193,16 @@ async def test_process_backend_failure_isolation_rolls_back_cleanly(
 
 
 def test_processing_cancelled_pickle_roundtrip() -> None:
-    """ProcessingCancelled round-trips through pickle without losing state."""
-    err = extraction_service.zip_processor.ProcessingCancelled(
+    """ProcessingCancelledError survives a pickle round-trip intact."""
+    err = extraction_service.zip_processor.ProcessingCancelledError(
         '/path/to/source.zip', 'user cancel'
     )
     attr = 'loads'
     loaded = getattr(pickle, attr)(pickle.dumps(err))
-    assert type(loaded) is extraction_service.zip_processor.ProcessingCancelled
+    assert (
+        type(loaded)
+        is extraction_service.zip_processor.ProcessingCancelledError
+    )
     assert str(loaded) == str(err)
     assert loaded.path == err.path
     assert loaded.message == err.message
@@ -378,9 +383,9 @@ class _InstrumentedZipReader(ZipFileReaderB3):
     def __init__(
         self,
         checkpoint_line: int,
-        checkpoint_reached_event: Any,
-        advanced_beyond_checkpoint_event: Any,
-        cancel_event: Any,
+        checkpoint_reached_event: ProcessEvent,
+        advanced_beyond_checkpoint_event: ProcessEvent,
+        cancel_event: ProcessEvent,
         *,
         limits: ArchiveSafetyLimits | None = None,
     ) -> None:
@@ -418,9 +423,9 @@ class _InstrumentedReaderFactory:
     def __init__(
         self,
         checkpoint_line: int,
-        checkpoint_reached_event: Any,
-        advanced_beyond_checkpoint_event: Any,
-        cancel_event: Any,
+        checkpoint_reached_event: ProcessEvent,
+        advanced_beyond_checkpoint_event: ProcessEvent,
+        cancel_event: ProcessEvent,
     ) -> None:
         self.checkpoint_line = checkpoint_line
         self.checkpoint_reached_event = checkpoint_reached_event
@@ -502,7 +507,7 @@ def test_process_worker_cancellation_during_dense_filtered_sweep(
 
         cancel_event.set()
         with pytest.raises(
-            extraction_service.zip_processor.ProcessingCancelled
+            extraction_service.zip_processor.ProcessingCancelledError
         ) as exc_info:
             future.result(timeout=10)
 

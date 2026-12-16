@@ -190,8 +190,6 @@ class _PayloadHttpServer(ThreadingHTTPServer):
     """HTTP/1.1 fixture server for a fixed ZIP response body."""
 
     payload: bytes
-    allow_reuse_address = True
-    daemon_threads = True
 
 
 class _PayloadRequestHandler(BaseHTTPRequestHandler):
@@ -259,8 +257,9 @@ def build_fixture(payload_mib: int) -> tuple[bytes, bytes, int]:
                 member_name,
                 date_time=(2020, 1, 1, 0, 0, 0),
             )
-            member.compress_type = zipfile.ZIP_STORED
-            archive.writestr(member, member_bytes)
+            archive.writestr(
+                member, member_bytes, compress_type=zipfile.ZIP_STORED
+            )
     return buffer.getvalue(), csv_bytes, rows
 
 
@@ -272,7 +271,7 @@ def track_httpx_client_construction(
     client_type: Any = httpx.AsyncClient
 
     class _MeasuredAsyncClient(client_type):
-        def __init__(self, *args: Any, **kwargs: Any) -> None:
+        def __init__(self, *args: object, **kwargs: object) -> None:
             started = time.perf_counter()
             try:
                 super().__init__(*args, **kwargs)

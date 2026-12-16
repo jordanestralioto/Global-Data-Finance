@@ -91,7 +91,7 @@ documentação em português e inglês. Preserve dependências sem ciclos e
 `__init__.py` restritos a exports explícitos de nomes definidos no próprio
 pacote; um tipo de outro pacote é exportado pelo `__init__.py` de um pacote que
 contenha o módulo que o define, como a raiz faz com `DownloadResultCVM`. O hook
-`init-imports` (`scripts/check-init-imports.py`) bloqueia o import direto e o
+`init-imports` (`scripts/check_init_imports.py`) bloqueia o import direto e o
 re-export por um submódulo. Fontes em `brazil/` ficam independentes entre si
 pelo contrato do import-linter, inclusive as novas. Uma nova área de topo em
 `globaldatafinance` precisa entrar no contrato de camadas do `pyproject.toml`;

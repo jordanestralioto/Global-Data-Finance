@@ -3,47 +3,17 @@
 from __future__ import annotations
 
 import importlib
-import importlib.util
 import runpy
-import sys
 from pathlib import Path
-from types import ModuleType
-from typing import Any
 
 import pytest
 
+from scripts import check_docs_contracts as checker
+
 CHECKER_PATH = (
-    Path(__file__).resolve().parents[2] / 'scripts' / 'check-docs-contracts.py'
+    Path(__file__).resolve().parents[2] / 'scripts' / 'check_docs_contracts.py'
 )
 REPOSITORY_ROOT = CHECKER_PATH.parents[1]
-
-
-def load_checker() -> ModuleType:
-    """Load the doc checker module from its script path."""
-    scripts_directory = str(CHECKER_PATH.parent)
-    added_scripts_directory = scripts_directory not in sys.path
-    if added_scripts_directory:
-        sys.path.insert(0, scripts_directory)
-
-    try:
-        spec = importlib.util.spec_from_file_location(
-            'check_docs_contracts', CHECKER_PATH
-        )
-        if spec is None or spec.loader is None:
-            raise AssertionError(f'Unable to load checker from {CHECKER_PATH}')
-
-        module = importlib.util.module_from_spec(spec)
-        spec.loader.exec_module(module)
-        return module
-    finally:
-        if added_scripts_directory:
-            sys.path.remove(scripts_directory)
-
-
-@pytest.fixture(scope='module')
-def checker() -> Any:
-    """Return the loaded documentation contract checker module."""
-    return load_checker()
 
 
 @pytest.mark.unit
@@ -60,7 +30,7 @@ def test_cli_entrypoint_validates_current_documentation(
 
 
 @pytest.mark.unit
-def test_detect_signature_without_colon(checker: Any) -> None:
+def test_detect_signature_without_colon() -> None:
     """Checker must flag method signatures missing trailing colons."""
     code = 'def download(self, destination: str) -> DownloadResultCVM'
     errors = checker.check_python_blocks(Path('test.md'), 10, 'python', code)
@@ -71,7 +41,7 @@ def test_detect_signature_without_colon(checker: Any) -> None:
 
 
 @pytest.mark.unit
-def test_detect_missing_path_of_docs_in_b3_call(checker: Any) -> None:
+def test_detect_missing_path_of_docs_in_b3_call() -> None:
     """Checker must flag B3 calls missing path or asset arguments."""
     code = """
 from globaldatafinance import HistoricalQuotesB3
@@ -85,7 +55,7 @@ result = b3.extract(initial_year=2023)
 
 
 @pytest.mark.unit
-def test_detect_b3_call_without_context(checker: Any) -> None:
+def test_detect_b3_call_without_context() -> None:
     """Checker must flag B3 calls without their documented context."""
     code = """
 result = b3.extract(
@@ -102,7 +72,7 @@ result = b3.extract(
 
 
 @pytest.mark.unit
-def test_detect_disallowed_method_and_attribute(checker: Any) -> None:
+def test_detect_disallowed_method_and_attribute() -> None:
     """Checker must flag calls to disallowed methods."""
     code = """
 adapter.download_files(tasks)
@@ -112,7 +82,7 @@ adapter.download_files(tasks)
 
 
 @pytest.mark.unit
-def test_detect_direct_call_to_disallowed_symbol(checker: Any) -> None:
+def test_detect_direct_call_to_disallowed_symbol() -> None:
     """Checker must flag direct calls to disallowed symbols."""
     code = """
 download_files()
@@ -122,7 +92,7 @@ download_files()
 
 
 @pytest.mark.unit
-def test_detect_nonexistent_import(checker: Any) -> None:
+def test_detect_nonexistent_import() -> None:
     """Checker must flag imports of non-existent or disallowed symbols."""
     code = """
 from globaldatafinance.macro_exceptions import GlobalDataFinanceError
@@ -135,9 +105,7 @@ from globaldatafinance.macro_exceptions import GlobalDataFinanceError
 
 
 @pytest.mark.unit
-def test_ast_node_checks_accumulate_combined_block_findings(
-    checker: Any,
-) -> None:
+def test_ast_node_checks_accumulate_combined_block_findings() -> None:
     """Independent AST facts must be retained when they share one block."""
     code = """
 from globaldatafinance import HistoricalQuotesB3
@@ -160,9 +128,7 @@ b3.extract(path_of_docs="/data")
 
 
 @pytest.mark.unit
-def test_known_import_inventory_points_to_importable_attributes(
-    checker: Any,
-) -> None:
+def test_known_import_inventory_points_to_importable_attributes() -> None:
     """Every documented import allowlist entry must exist in its module."""
     for module_name, symbol_names in checker.KNOWN_IMPORTS.items():
         module = importlib.import_module(module_name)
@@ -173,7 +139,7 @@ def test_known_import_inventory_points_to_importable_attributes(
 
 
 @pytest.mark.unit
-def test_accept_valid_python_block(checker: Any) -> None:
+def test_accept_valid_python_block() -> None:
     """Checker must accept valid Python blocks and signatures."""
     code = """
 from globaldatafinance import HistoricalQuotesB3
@@ -190,9 +156,7 @@ result = b3.extract(
 
 
 @pytest.mark.unit
-def test_reject_python_magic_in_python_fence_but_accept_ipython(
-    checker: Any,
-) -> None:
+def test_reject_python_magic_in_python_fence_but_accept_ipython() -> None:
     """Checker must keep notebook magics out of raw Python fences."""
     errors = checker.check_python_blocks(
         Path('test.md'), 1, 'python', '%matplotlib inline'
@@ -207,7 +171,7 @@ def test_reject_python_magic_in_python_fence_but_accept_ipython(
 
 
 @pytest.mark.unit
-def test_accept_pycon_and_repl_blocks(checker: Any) -> None:
+def test_accept_pycon_and_repl_blocks() -> None:
     """Checker must accept pycon and REPL blocks without AST evaluation."""
     code = (
         '>>> from globaldatafinance import HistoricalQuotesB3\\n'
@@ -218,7 +182,7 @@ def test_accept_pycon_and_repl_blocks(checker: Any) -> None:
 
 
 @pytest.mark.unit
-def test_accept_valid_4space_admonition(checker: Any) -> None:
+def test_accept_valid_4space_admonition() -> None:
     """Checker must accept admonitions with 4-space indented bodies."""
     content = """
 !!! info "Notice"
@@ -230,7 +194,7 @@ def test_accept_valid_4space_admonition(checker: Any) -> None:
 
 
 @pytest.mark.unit
-def test_accept_admonition_with_blank_lines(checker: Any) -> None:
+def test_accept_admonition_with_blank_lines() -> None:
     """Checker must accept admonitions with separated paragraphs."""
     content = """
 !!! info "Notice"
@@ -243,7 +207,7 @@ def test_accept_admonition_with_blank_lines(checker: Any) -> None:
 
 
 @pytest.mark.unit
-def test_accept_admonition_ending_at_eof(checker: Any) -> None:
+def test_accept_admonition_ending_at_eof() -> None:
     """Checker must accept an indented admonition that ends at EOF."""
     content = '!!! info "Notice"\n    Body without a trailing newline.'
 
@@ -251,7 +215,7 @@ def test_accept_admonition_ending_at_eof(checker: Any) -> None:
 
 
 @pytest.mark.unit
-def test_accept_structural_terminator_after_admonition(checker: Any) -> None:
+def test_accept_structural_terminator_after_admonition() -> None:
     """A Markdown heading after a blank line must end the admonition."""
     content = '!!! info "Notice"\n    Body.\n\n## Next section\n'
 
@@ -259,7 +223,7 @@ def test_accept_structural_terminator_after_admonition(checker: Any) -> None:
 
 
 @pytest.mark.unit
-def test_reject_empty_admonition_at_eof(checker: Any) -> None:
+def test_reject_empty_admonition_at_eof() -> None:
     """An admonition with no body must retain its empty-block diagnostic."""
     content = '!!! info "Notice"\n\n'
 
@@ -269,7 +233,7 @@ def test_reject_empty_admonition_at_eof(checker: Any) -> None:
 
 
 @pytest.mark.unit
-def test_reject_unindented_admonition_body(checker: Any) -> None:
+def test_reject_unindented_admonition_body() -> None:
     """Checker must reject admonitions with an unindented body line."""
     content = """
 !!! info "Notice"
@@ -282,9 +246,7 @@ This body line is not indented and breaks rendering.
 
 
 @pytest.mark.unit
-def test_reject_unindented_second_paragraph_in_admonition(
-    checker: Any,
-) -> None:
+def test_reject_unindented_second_paragraph_in_admonition() -> None:
     """Checker must reject an unindented second admonition paragraph."""
     content = """
 !!! info "Example"
@@ -299,7 +261,7 @@ Unindented second paragraph.
 
 
 @pytest.mark.unit
-def test_reject_4backtick_fences(checker: Any) -> None:
+def test_reject_4backtick_fences() -> None:
     """Checker must reject 4-backtick blocks in standard documentation."""
     content = """
 ````python
@@ -312,9 +274,7 @@ def test():
 
 
 @pytest.mark.unit
-def test_check_bilingual_parity_and_alignment(
-    checker: Any, tmp_path: Path
-) -> None:
+def test_check_bilingual_parity_and_alignment(tmp_path: Path) -> None:
     """Checker must verify bilingual parity and H2 section alignment."""
     docs = tmp_path / 'docs'
     docs.mkdir()
@@ -352,7 +312,6 @@ def test_check_bilingual_parity_and_alignment(
     ],
 )
 def test_local_internal_documents_are_excluded_from_all_contract_checks(
-    checker: Any,
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
     relative_path: str,
@@ -382,7 +341,6 @@ def test_local_internal_documents_are_excluded_from_all_contract_checks(
     ],
 )
 def test_internal_exclusion_preserves_checks_on_other_documentation_paths(
-    checker: Any,
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
@@ -403,7 +361,7 @@ def test_internal_exclusion_preserves_checks_on_other_documentation_paths(
 
 @pytest.mark.unit
 def test_root_readme_is_in_corpus_without_bilingual_parity_requirement(
-    checker: Any, tmp_path: Path
+    tmp_path: Path,
 ) -> None:
     """A root README needs no README.en.md counterpart."""
     (tmp_path / 'README.md').write_text('# Root\n', encoding='utf-8')
@@ -427,7 +385,7 @@ def test_root_readme_is_in_corpus_without_bilingual_parity_requirement(
     ],
 )
 def test_readme_translations_are_checked_for_presence_and_alignment(
-    checker: Any, tmp_path: Path, relative: str
+    tmp_path: Path, relative: str
 ) -> None:
     """Module and example translations cannot escape the native doc gate."""
     portuguese = tmp_path / relative
@@ -453,7 +411,7 @@ def test_readme_translations_are_checked_for_presence_and_alignment(
 
 
 @pytest.mark.unit
-def test_check_file_contracts(checker: Any) -> None:
+def test_check_file_contracts() -> None:
     """Checker must validate file-specific contract guarantees."""
     # Non-semantic logging content
     assert (
@@ -518,7 +476,7 @@ logger.info("ok", extra={"file_target": "data.csv"})
 
 
 @pytest.mark.unit
-def test_canonical_b3_signature_defaults_follow_source(checker: Any) -> None:
+def test_canonical_b3_signature_defaults_follow_source() -> None:
     """Canonical B3 API defaults must stay synchronized with source."""
     path = REPOSITORY_ROOT / 'docs/reference/b3-api.md'
     content = path.read_text(encoding='utf-8')
@@ -537,9 +495,7 @@ def test_canonical_b3_signature_defaults_follow_source(checker: Any) -> None:
 
 
 @pytest.mark.unit
-def test_canonical_b3_signature_requires_all_source_parameters(
-    checker: Any,
-) -> None:
+def test_canonical_b3_signature_requires_all_source_parameters() -> None:
     """Canonical B3 API docs must expose every source signature parameter."""
     path = REPOSITORY_ROOT / 'docs/reference/b3-api.md'
     content = path.read_text(encoding='utf-8')
@@ -554,7 +510,7 @@ def test_canonical_b3_signature_requires_all_source_parameters(
 
 
 @pytest.mark.unit
-def test_canonical_b3_signature_must_be_present(checker: Any) -> None:
+def test_canonical_b3_signature_must_be_present() -> None:
     """Canonical B3 API docs must include a discoverable extract method."""
     path = REPOSITORY_ROOT / 'docs/reference/b3-api.md'
     content = path.read_text(encoding='utf-8')
@@ -569,9 +525,7 @@ def test_canonical_b3_signature_must_be_present(checker: Any) -> None:
 
 
 @pytest.mark.unit
-def test_canonical_result_fields_are_checked_against_source(
-    checker: Any,
-) -> None:
+def test_canonical_result_fields_are_checked_against_source() -> None:
     """The B3 checker must report a missing result field."""
     path = REPOSITORY_ROOT / 'docs/reference/b3-api.md'
     content = path.read_text(encoding='utf-8')
@@ -588,7 +542,7 @@ def test_canonical_result_fields_are_checked_against_source(
 
 
 @pytest.mark.unit
-def test_cvm_api_rejects_nonexistent_exception_names(checker: Any) -> None:
+def test_cvm_api_rejects_nonexistent_exception_names() -> None:
     """The CVM API checker must reject exception names absent from source."""
     path = REPOSITORY_ROOT / 'docs/reference/cvm-api.md'
     content = path.read_text(encoding='utf-8')
@@ -609,9 +563,7 @@ def test_cvm_api_rejects_nonexistent_exception_names(checker: Any) -> None:
         'docs/dev-guide/api-reference.en.md',
     ],
 )
-def test_b3_api_docs_enforce_v2_catalog_contract(
-    checker: Any, relative_path: str
-) -> None:
+def test_b3_api_docs_enforce_v2_catalog_contract(relative_path: str) -> None:
     """Both translations require content equivalence and explicit gaps."""
     path = REPOSITORY_ROOT / relative_path
     content = path.read_text(encoding='utf-8')
@@ -627,9 +579,7 @@ def test_b3_api_docs_enforce_v2_catalog_contract(
 
 
 @pytest.mark.unit
-def test_b3_api_docs_reject_obsolete_empty_directory_exception(
-    checker: Any,
-) -> None:
+def test_b3_api_docs_reject_obsolete_empty_directory_exception() -> None:
     """The former empty-directory exception claim contradicts v2 coverage."""
     path = REPOSITORY_ROOT / 'docs/reference/b3-api.en.md'
     content = path.read_text(encoding='utf-8')
@@ -643,9 +593,7 @@ def test_b3_api_docs_reject_obsolete_empty_directory_exception(
 
 
 @pytest.mark.unit
-def test_b3_contract_distinguishes_official_zip_from_api_support(
-    checker: Any,
-) -> None:
+def test_b3_contract_distinguishes_official_zip_from_api_support() -> None:
     """Checker must distinguish official ZIP downloads from TXT support."""
     valid = (
         'Official B3 downloads use COTAHIST_A2023.ZIP. '
@@ -671,7 +619,7 @@ def test_b3_contract_distinguishes_official_zip_from_api_support(
 
 
 @pytest.mark.unit
-def test_b3_asset_semantics_follow_source_tpmerc_mapping(checker: Any) -> None:
+def test_b3_asset_semantics_follow_source_tpmerc_mapping() -> None:
     """Checker must reject spot-only claims for stock aliases."""
     assert ('ações', ('010', '020')) in (
         checker.SOURCE_CONTRACTS.b3_asset_tpmerc_codes
@@ -712,9 +660,7 @@ def test_b3_asset_semantics_follow_source_tpmerc_mapping(checker: Any) -> None:
 
 
 @pytest.mark.unit
-def test_checker_rejects_nonexistent_test_module_commands(
-    checker: Any,
-) -> None:
+def test_checker_rejects_nonexistent_test_module_commands() -> None:
     """Checker must not advertise a test module absent from the repository."""
     content = """
 ```bash
@@ -730,9 +676,7 @@ uv run python -m tests.perf.benchmark_runner
 
 
 @pytest.mark.unit
-def test_checker_rejects_inaccurate_internal_b3_object_contract(
-    checker: Any,
-) -> None:
+def test_checker_rejects_inaccurate_internal_b3_object_contract() -> None:
     """Checker must protect low-level B3 ownership and path semantics."""
     content = """
 DocsToExtractorB3 encapsula e valida parâmetros de configuração.
@@ -761,9 +705,7 @@ config = DocsToExtractorB3(
 
 
 @pytest.mark.unit
-def test_b3_contract_does_not_treat_internal_cvm_readme_as_root(
-    checker: Any,
-) -> None:
+def test_b3_contract_does_not_treat_internal_cvm_readme_as_root() -> None:
     """Checker must not apply root B3 rules to the unrelated CVM README."""
     errors = checker.check_file_contracts(
         Path(
@@ -777,9 +719,7 @@ def test_b3_contract_does_not_treat_internal_cvm_readme_as_root(
 
 
 @pytest.mark.unit
-def test_bilingual_contract_markers_are_aligned(
-    checker: Any, tmp_path: Path
-) -> None:
+def test_bilingual_contract_markers_are_aligned(tmp_path: Path) -> None:
     """Checker must detect a marker present in only one translation."""
     pt_file = tmp_path / 'guide.md'
     en_file = tmp_path / 'guide.en.md'
@@ -794,9 +734,7 @@ def test_bilingual_contract_markers_are_aligned(
 
 
 @pytest.mark.unit
-def test_logging_file_target_keyword_is_semantically_valid(
-    checker: Any,
-) -> None:
+def test_logging_file_target_keyword_is_semantically_valid() -> None:
     """Checker must accept file_target in logging helper arguments."""
     content = """
 ```python
@@ -810,9 +748,7 @@ with log_execution_time(logger, "write output", file_target="data.parquet"):
 
 
 @pytest.mark.unit
-def test_logging_reserved_filename_and_syntax_errors_are_reported(
-    checker: Any,
-) -> None:
+def test_logging_reserved_filename_and_syntax_errors_are_reported() -> None:
     """Checker must reject reserved filename and malformed logging blocks."""
     reserved = """
 ```python

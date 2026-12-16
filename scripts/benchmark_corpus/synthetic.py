@@ -9,11 +9,7 @@ from datetime import UTC, date, datetime
 from decimal import Decimal
 from pathlib import Path
 
-from scripts.benchmark_corpus.annual import (
-    ANNUAL_B3_YEARS,
-    annual_corpus_available,
-    expected_b3_annual_digest,
-)
+from scripts.benchmark_corpus.annual import prepare_b3_annual_input
 from scripts.benchmark_corpus.containers import select_b3_container
 from scripts.benchmark_support.digests import (
     directory_digest,
@@ -313,42 +309,12 @@ def prepare_input(
             processing_mode=processing_mode,
         )
     if scenario == 'b3_annual':
-        if source_count is not None:
-            raise ValueError(
-                'source_count is not supported for b3_annual; it always '
-                f'uses all {len(ANNUAL_B3_YEARS)} source files'
-            )
-        if worker_limit is not None and worker_limit < 1:
-            raise ValueError(
-                f'worker_limit must be at least 1, got {worker_limit}'
-            )
-        effective_sources = len(ANNUAL_B3_YEARS)
-        effective_limit = (
-            worker_limit
-            if worker_limit is not None
-            else min(effective_sources, os.cpu_count() or 1)
-        )
-        if annual_path is None or not annual_corpus_available(annual_path):
-            return ScenarioInput(
-                scenario,
-                None,
-                0,
-                '',
-                executor_backend=backend,
-                processing_mode=processing_mode,
-                source_count=effective_sources,
-                worker_limit=effective_limit,
-            )
-        return ScenarioInput(
-            scenario,
+        return prepare_b3_annual_input(
             annual_path,
-            0,
-            directory_digest(annual_path),
-            expected_digest=expected_b3_annual_digest(annual_path),
-            executor_backend=backend,
+            backend=backend,
             processing_mode=processing_mode,
-            source_count=effective_sources,
-            worker_limit=effective_limit,
+            source_count=source_count,
+            worker_limit=worker_limit,
         )
     rows = rows_override or DEFAULT_ROWS[scenario]
     if scenario == 'b3_multi_4x25k':

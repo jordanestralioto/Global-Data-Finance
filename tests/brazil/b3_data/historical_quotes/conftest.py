@@ -9,11 +9,11 @@ import pytest
 
 from globaldatafinance.brazil.b3_data.historical_quotes.catalog import (
     select_cotahist_file,
-    validate_cotahist_catalog,
 )
 from globaldatafinance.brazil.b3_data.historical_quotes.errors import (
     CotahistCatalogError,
 )
+from tests.support.cotahist_catalog import validate_cotahist_catalog
 
 _LOCAL_DATA_COMMAND = (
     'COTAHIST_PATH=./cotahist_b3_local COTAHIST_TEST_YEAR=2023 '

@@ -55,7 +55,7 @@ DIFF_SANITY = REPOSITORY_ROOT / 'scripts' / 'check_diff_sanity.py'
 DIFF_SANITY_POLICY = REPOSITORY_ROOT / 'scripts' / 'diff_sanity_policy.py'
 TEST_INTEGRITY = REPOSITORY_ROOT / 'scripts' / 'check_test_integrity.py'
 LOCKFILE_SYNC = REPOSITORY_ROOT / 'scripts' / 'check_lockfile_sync.py'
-SHELL_SYNTAX = REPOSITORY_ROOT / 'scripts' / 'check-shell-syntax.py'
+SHELL_SYNTAX = REPOSITORY_ROOT / 'scripts' / 'check_shell_syntax.py'
 
 
 pytestmark = pytest.mark.unit
@@ -86,29 +86,6 @@ def stage_assertion_reduction_policy(
     policy_path = repo / '.test-integrity-policy.json'
     policy_path.write_text(json.dumps(policy), encoding='utf-8')
     run_git(repo, 'add', '--', '.test-integrity-policy.json')
-
-
-def configured_print_files(content: str) -> set[str]:
-    """Extract file-scoped raw-output permissions from YAML or shell text."""
-    marker = '--allow-print-file'
-    lines = content.splitlines()
-    paths: set[str] = set()
-    for index, line in enumerate(lines):
-        if marker not in line:
-            continue
-        candidate = line.split(marker, maxsplit=1)[1].strip()
-        if candidate in {'', '\\'}:
-            for following in lines[index + 1 :]:
-                candidate = following.strip()
-                if not candidate or candidate.startswith('#'):
-                    continue
-                if candidate.startswith('- '):
-                    candidate = candidate[2:].strip()
-                break
-        candidate = candidate.rstrip('\\').strip().strip('"\'')
-        if candidate:
-            paths.add(candidate)
-    return paths
 
 
 def test_precommit_configuration_preserves_the_quality_gate_contract() -> None:
@@ -146,7 +123,7 @@ def test_precommit_configuration_preserves_the_quality_gate_contract() -> None:
     assert 'stages: [pre-commit, pre-push]' in hook_block(
         content, 'init-imports'
     )
-    assert 'scripts/check-init-imports.py' in hook_block(
+    assert 'scripts/check_init_imports.py' in hook_block(
         content, 'init-imports'
     )
     assert 'id: import-linter' in content
@@ -159,19 +136,17 @@ def test_precommit_configuration_preserves_the_quality_gate_contract() -> None:
     assert 'args: [--redact, --config=.gitleaks.toml]' in content
 
 
-def test_diff_sanity_print_allowlist_matches_ci() -> None:
-    """Pre-commit and CI must authorize exactly the same CLI output files."""
-    pre_commit = configured_print_files(
-        hook_block(
-            PRE_COMMIT_CONFIG.read_text(encoding='utf-8'), 'diff-sanity'
-        )
+def test_diff_sanity_exempts_no_file_from_print_detection() -> None:
+    """Pre-commit and CI must not exempt any file from raw-output checks."""
+    pre_commit = hook_block(
+        PRE_COMMIT_CONFIG.read_text(encoding='utf-8'), 'diff-sanity'
     )
-    ci = configured_print_files(PIPELINE_CONFIG.read_text(encoding='utf-8'))
+    ci = PIPELINE_CONFIG.read_text(encoding='utf-8')
 
-    assert pre_commit == ci
-    assert 'scripts/check_test_quality.py' in pre_commit
-    assert 'scripts/audit_locked_dependencies.py' in pre_commit
-    assert 'scripts/check_commit_msg.py' in pre_commit
+    assert 'scripts/check_diff_sanity.py' in pre_commit
+    assert 'scripts/check_diff_sanity.py' in ci
+    assert '--allow-print-file' not in pre_commit
+    assert '--allow-print-file' not in ci
 
 
 def test_release_quality_call_selects_the_release_diff_range() -> None:
@@ -464,10 +439,10 @@ def test_generic_gates_ignore_generated_client_mirrors(
         assert result.returncode == 0, result.stderr
 
 
-def test_diff_sanity_rejects_unconfigured_console_output_in_examples(
+def test_diff_sanity_rejects_console_output_in_examples(
     tmp_path: Path,
 ) -> None:
-    """A console example needs an explicit file-scoped permission."""
+    """Examples report progress through their support helpers, not print."""
     initialize_git_repository(tmp_path)
     source = tmp_path / 'examples' / 'example.py'
     source.parent.mkdir()
@@ -481,23 +456,21 @@ def test_diff_sanity_rejects_unconfigured_console_output_in_examples(
     assert '[DEBUG]' in result.stderr
 
 
-def test_diff_sanity_allows_console_output_in_examples(tmp_path: Path) -> None:
-    """Runnable examples may print user-facing progress and result messages."""
+def test_diff_sanity_rejects_console_output_in_gate_clis(
+    tmp_path: Path,
+) -> None:
+    """Gate CLIs write through sys.stdout or sys.stderr, never raw print."""
     initialize_git_repository(tmp_path)
-    source = tmp_path / 'examples' / 'example.py'
+    source = tmp_path / 'scripts' / 'gate.py'
     source.parent.mkdir()
     print_name = 'print'
-    source.write_text(f"{print_name}('example output')\n", encoding='utf-8')
-    run_git(tmp_path, 'add', '--', 'examples/example.py')
+    source.write_text(f"{print_name}('gate output')\n", encoding='utf-8')
+    run_git(tmp_path, 'add', '--', 'scripts/gate.py')
 
-    result = run_gate(
-        DIFF_SANITY,
-        tmp_path,
-        '--allow-print-file',
-        'examples/example.py',
-    )
+    result = run_gate(DIFF_SANITY, tmp_path)
 
-    assert result.returncode == 0, result.stderr
+    assert result.returncode == 1
+    assert '[DEBUG]' in result.stderr
 
 
 def test_diff_sanity_rejects_type_bypass_with_an_empty_reason(

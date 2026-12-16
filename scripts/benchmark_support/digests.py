@@ -8,11 +8,15 @@ from collections.abc import Iterable, Iterator, Mapping
 from datetime import date
 from decimal import Decimal
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from scripts.file_digests import sha256_file
 
 from .models import ScenarioInput
+
+if TYPE_CHECKING:
+    from pyarrow import Schema
+    from pyarrow.parquet import ParquetFile
 
 
 def directory_digest(path: Path) -> str:
@@ -38,7 +42,7 @@ def verify_input_digest(source: ScenarioInput) -> None:
         raise ValueError('Benchmark input checksum changed before measurement')
 
 
-def schema_fingerprint(schema: Any) -> str:
+def schema_fingerprint(schema: Schema) -> str:
     """Fingerprint an Arrow schema without depending on physical encoding."""
     return hashlib.sha256(schema.to_string().encode('utf-8')).hexdigest()
 
@@ -72,7 +76,7 @@ def logical_digest(rows: Iterable[Mapping[str, Any]]) -> str:
 
 
 def digest_parquet_rows(
-    parquet: Any,
+    parquet: ParquetFile,
     *,
     batch_size: int,
     boundary_column: str,
@@ -104,7 +108,7 @@ def digest_parquet_rows(
     return logical_digest(rows()), first, last
 
 
-def _canonical_value(value: Any) -> dict[str, Any]:
+def _canonical_value(value: object) -> dict[str, object]:
     """Represent one supported logical value with an explicit type tag."""
     if value is None:
         return {'type': 'null', 'value': None}

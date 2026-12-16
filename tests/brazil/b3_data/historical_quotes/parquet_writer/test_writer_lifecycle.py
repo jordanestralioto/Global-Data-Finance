@@ -171,7 +171,8 @@ def test_source_output_closes_session_before_propagating_write_failure(
     assert source_output.fingerprint != ''
     assert source_output.session.state == 'CLOSED'
     assert writers[0][1].is_open is False
-    assert readers and all(reader.closed for reader in readers)
+    assert readers
+    assert all(reader.closed for reader in readers)
     assert temp_path.is_file()
 
 
@@ -264,8 +265,10 @@ def test_facade_success_closes_all_handles_before_atomic_publication(
     )
 
     assert result['success'] is True
-    assert writers and all(session.state == 'CLOSED' for session, _ in writers)
-    assert readers and all(reader.closed for reader in readers)
+    assert writers
+    assert all(session.state == 'CLOSED' for session, _ in writers)
+    assert readers
+    assert all(reader.closed for reader in readers)
     assert publication_states == [(True, True)]
     assert pq.read_table(output)['ticker'].to_pylist() == ['PETR4']
     expected = {source, output}
@@ -292,7 +295,8 @@ def test_merge_schema_failure_closes_existing_reader_and_writer(
     assert len(writers) == 1
     assert writers[0][0].state == 'CLOSED'
     assert writers[0][1].is_open is False
-    assert readers and all(reader.closed for reader in readers)
+    assert readers
+    assert all(reader.closed for reader in readers)
     assert invalid.read_bytes() == before
     assert not output.exists()
     assert list(tmp_path.iterdir()) == [invalid]
@@ -340,7 +344,7 @@ def test_source_output_footer_enospc_closes_stream_and_preserves_cause(
     source_output.write(_one_batch(schema))
     assert source_output.session is not None
 
-    with pytest.raises(OSError) as raised:
+    with pytest.raises(OSError, match='No space left on device') as raised:
         source_output.session.close()
 
     assert raised.value.errno == errno.ENOSPC
@@ -394,9 +398,11 @@ def test_facade_publication_failure_closes_all_handles_and_keeps_old_output(
     writers, readers = arrow_handles
     assert result['success'] is False
     assert any(message in error for error in result['errors'].values())
-    assert writers and all(session.state == 'CLOSED' for session, _ in writers)
+    assert writers
+    assert all(session.state == 'CLOSED' for session, _ in writers)
     assert all(not handle.is_open for _, handle in writers)
-    assert readers and all(reader.closed for reader in readers)
+    assert readers
+    assert all(reader.closed for reader in readers)
     assert output.read_bytes() == b'previous output'
     assert source.is_file()
 
@@ -527,7 +533,7 @@ def test_session_full_disk_on_close_keeps_cause_and_releases_stream(
         session.flush_row_group()
     armed_streams.files[0].armed = True
 
-    with pytest.raises(OSError) as raised:
+    with pytest.raises(OSError, match='No space left on device') as raised:
         session.close()
 
     assert raised.value.errno == errno.ENOSPC

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING
 
 from .....macro_exceptions import ExtractionError
 from ..models import ValidatedCotahistSource
@@ -17,6 +17,7 @@ from .schema import B3_SCHEMA_VERSION, schema_fingerprint
 
 if TYPE_CHECKING:
     from pyarrow import Schema
+    from pyarrow.parquet import ParquetFile
 
 
 def open_verified_parquet(
@@ -26,7 +27,7 @@ def open_verified_parquet(
     manifest_sources: tuple[ValidatedCotahistSource, ...] | None = None,
     *,
     schema_error: str = 'B3 Parquet schema readback failed',
-) -> tuple[Any, Schema]:
+) -> tuple[ParquetFile, Schema]:
     """Open an artifact and check its schema and complete expected metadata."""
     import pyarrow.parquet as pq
 
@@ -60,7 +61,7 @@ def open_verified_parquet(
 
 def verify_row_count(
     path: Path,
-    parquet: Any,
+    parquet: ParquetFile,
     sources: tuple[ValidatedCotahistSource, ...],
 ) -> int:
     """Require the footer count to match the preflighted selected rows."""

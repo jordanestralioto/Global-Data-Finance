@@ -1,5 +1,5 @@
-from .errors import OracleMismatch
+from .errors import OracleMismatchError
 from .reconciliation import reconcile_sources
 from .schema import independent_schema
 
-__all__ = ['OracleMismatch', 'independent_schema', 'reconcile_sources']
+__all__ = ['OracleMismatchError', 'independent_schema', 'reconcile_sources']

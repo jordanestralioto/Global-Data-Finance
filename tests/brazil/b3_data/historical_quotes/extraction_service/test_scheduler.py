@@ -129,7 +129,7 @@ def test_thread_workers_receive_an_isolated_cancellation_event(
             )
             if cancel:
                 with pytest.raises(
-                    extraction_service.zip_processor.ProcessingCancelled
+                    extraction_service.zip_processor.ProcessingCancelledError
                 ):
                     future.result(timeout=5)
                 assert not (tmp_path / 'staged.parquet').exists()
@@ -193,7 +193,7 @@ def test_thread_cancellation_removes_a_partially_written_artifact(
             schema_metadata=None,
         )
         with pytest.raises(
-            extraction_service.zip_processor.ProcessingCancelled
+            extraction_service.zip_processor.ProcessingCancelledError
         ):
             future.result(timeout=5)
     finally:

@@ -2,8 +2,10 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+from collections.abc import Callable
 from pathlib import Path
-from typing import Any
+from types import TracebackType
+from typing import IO, Any
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import httpx
@@ -291,7 +293,8 @@ class TestRequestsAdapterDownload:
         install_fake_http_client(monkeypatch, lambda _url: response)
         observed: list[tuple[int, str, bool]] = []
 
-        def observe(accepted: Any) -> None:
+        def observe(accepted: object) -> None:
+            assert isinstance(accepted, FakeResponse)
             observed.append(
                 (
                     accepted.status_code,
@@ -320,7 +323,7 @@ class TestRequestsAdapterDownload:
         response = FakeResponse('https://example.com/file.zip', [b'archive'])
         install_fake_http_client(monkeypatch, lambda _url: response)
 
-        def reject(_accepted: Any) -> None:
+        def reject(_accepted: object) -> None:
             raise RuntimeError('observer rejected the response')
 
         with pytest.raises(RuntimeError, match='observer rejected'):
@@ -437,23 +440,30 @@ class TestRequestsAdapterDownload:
         )
         install_fake_http_client(monkeypatch, lambda _url: response)
 
-        original_open = Path.open
+        original_open: Callable[..., IO[Any]] = Path.open
 
         class FailingWriteFile:
-            def __init__(self, file_handle: Any):
+            def __init__(self, file_handle: IO[Any]):
                 self.file_handle = file_handle
 
             def __enter__(self) -> FailingWriteFile:
                 self.file_handle.__enter__()
                 return self
 
-            def __exit__(self, *args: object) -> Any:
-                return self.file_handle.__exit__(*args)
+            def __exit__(
+                self,
+                exc_type: type[BaseException] | None,
+                exc: BaseException | None,
+                traceback: TracebackType | None,
+            ) -> None:
+                self.file_handle.__exit__(exc_type, exc, traceback)
 
             def write(self, _chunk: bytes) -> int:
                 raise OSError(write_error)
 
-        def open_with_failure(path: Path, *args: Any, **kwargs: Any) -> Any:
+        def open_with_failure(
+            path: Path, *args: object, **kwargs: object
+        ) -> IO[Any] | FailingWriteFile:
             file_handle = original_open(path, *args, **kwargs)
             if path.name.startswith(f'.{target.name}.'):
                 return FailingWriteFile(file_handle)

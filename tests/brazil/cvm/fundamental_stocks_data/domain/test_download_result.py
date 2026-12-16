@@ -1,5 +1,6 @@
 import math
 import pickle
+import re
 
 import pytest
 
@@ -570,42 +571,82 @@ class TestDownloadFailureContract:
         )
 
     @pytest.mark.parametrize(
-        'options',
+        ('options', 'message'),
         [
-            {'kind': 'unknown', 'message': 'x'},
-            {'kind': FailureKind.NETWORK, 'message': 'x', 'member': 'a'},
-            {'kind': FailureKind.LOCAL, 'message': 'x', 'http_status': 500},
-            {
-                'kind': FailureKind.CONTENT,
-                'message': 'x',
-                'retry_after_seconds': 1,
-            },
-            {
-                'kind': FailureKind.NETWORK,
-                'message': 'x',
-                'retry_after_seconds': -1,
-            },
-            {
-                'kind': FailureKind.NETWORK,
-                'message': 'x',
-                'retry_after_seconds': math.inf,
-            },
-            {
-                'kind': FailureKind.NETWORK,
-                'message': 'x',
-                'retry_after_seconds': True,
-            },
-            {'kind': FailureKind.NETWORK, 'message': 'x', 'http_status': 99},
-            {
-                'kind': FailureKind.NETWORK,
-                'message': 'x',
-                'http_status': True,
-            },
-            {'kind': FailureKind.CONTENT, 'message': 'x', 'member': ''},
+            (
+                {'kind': 'unknown', 'message': 'x'},
+                "'unknown' is not a valid FailureKind",
+            ),
+            (
+                {'kind': FailureKind.NETWORK, 'message': 'x', 'member': 'a'},
+                'member is only valid for content failures',
+            ),
+            (
+                {
+                    'kind': FailureKind.LOCAL,
+                    'message': 'x',
+                    'http_status': 500,
+                },
+                'retry_after_seconds and http_status are only valid for '
+                'network failures',
+            ),
+            (
+                {
+                    'kind': FailureKind.CONTENT,
+                    'message': 'x',
+                    'retry_after_seconds': 1,
+                },
+                'retry_after_seconds and http_status are only valid for '
+                'network failures',
+            ),
+            (
+                {
+                    'kind': FailureKind.NETWORK,
+                    'message': 'x',
+                    'retry_after_seconds': -1,
+                },
+                'retry_after_seconds must be finite and >= 0',
+            ),
+            (
+                {
+                    'kind': FailureKind.NETWORK,
+                    'message': 'x',
+                    'retry_after_seconds': math.inf,
+                },
+                'retry_after_seconds must be finite and >= 0',
+            ),
+            (
+                {
+                    'kind': FailureKind.NETWORK,
+                    'message': 'x',
+                    'retry_after_seconds': True,
+                },
+                'retry_after_seconds must be a number',
+            ),
+            (
+                {
+                    'kind': FailureKind.NETWORK,
+                    'message': 'x',
+                    'http_status': 99,
+                },
+                'http_status must be an HTTP status code',
+            ),
+            (
+                {
+                    'kind': FailureKind.NETWORK,
+                    'message': 'x',
+                    'http_status': True,
+                },
+                'http_status must be an HTTP status code',
+            ),
+            (
+                {'kind': FailureKind.CONTENT, 'message': 'x', 'member': ''},
+                'member must be a non-empty string or None',
+            ),
         ],
     )
-    def test_contradictory_values_are_rejected(self, options):
-        with pytest.raises(ValueError):
+    def test_contradictory_values_are_rejected(self, options, message):
+        with pytest.raises(ValueError, match=re.escape(message)):
             DownloadFailureCVM(**options)
 
     def test_non_text_message_is_rejected(self):

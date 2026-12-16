@@ -367,7 +367,7 @@ def main() -> int:
     }
     serialized = json.dumps(payload, indent=2, sort_keys=True) + '\n'
     if arguments.output is None:
-        print(serialized, end='')
+        sys.stdout.write(serialized)
     else:
         arguments.output.write_text(serialized, encoding='utf-8')
     return 0 if status == 'passed' else 1

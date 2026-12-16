@@ -133,6 +133,20 @@ class ArtifactIntent:
     original_sha256: str | None = None
     backup_sha256: str | None = None
 
+    def records_recovery_identity(self) -> bool:
+        """Return whether recovery can verify every file this artifact owns."""
+        if (
+            self.publication_identity is None
+            or self.publication_sha256 is None
+        ):
+            return False
+        return not self.existed_before or (
+            self.original_identity is not None
+            and self.backup_identity is not None
+            and self.original_sha256 is not None
+            and self.backup_sha256 is not None
+        )
+
 
 @dataclass
 class PublicationManifest:

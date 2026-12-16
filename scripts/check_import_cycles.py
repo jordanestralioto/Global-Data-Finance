@@ -145,31 +145,58 @@ def _add_package_initialization_imports(
         for imported in sorted(
             graph.find_modules_directly_imported_by(importer)
         ):
-            details = graph.get_import_details(
-                importer=importer, imported=imported
-            )
-            parent = imported.rpartition('.')[0]
-            while parent:
-                if (
-                    parent in modules
-                    and importer != parent
-                    and not importer.startswith(parent + '.')
-                    and not graph.direct_import_exists(
-                        importer=importer, imported=parent
-                    )
-                ):
-                    if details:
-                        graph.add_import(
-                            importer=importer,
-                            imported=parent,
-                            line_number=details[0]['line_number'],
-                            line_contents=details[0]['line_contents'],
-                        )
-                    else:
-                        graph.add_import(importer=importer, imported=parent)
-                    implicit[importer, parent] = imported
-                parent = parent.rpartition('.')[0]
+            _add_ancestor_imports(graph, modules, importer, imported, implicit)
     return implicit
+
+
+def _add_ancestor_imports(
+    graph: grimp.ImportGraph,
+    modules: set[str],
+    importer: str,
+    imported: str,
+    implicit: dict[tuple[str, str], str],
+) -> None:
+    """Add the initializer edges that one direct import implies."""
+    details = graph.get_import_details(importer=importer, imported=imported)
+    parent = imported.rpartition('.')[0]
+    while parent:
+        if (
+            parent in modules
+            and importer != parent
+            and not importer.startswith(parent + '.')
+            and not graph.direct_import_exists(
+                importer=importer, imported=parent
+            )
+        ):
+            if details:
+                graph.add_import(
+                    importer=importer,
+                    imported=parent,
+                    line_number=details[0]['line_number'],
+                    line_contents=details[0]['line_contents'],
+                )
+            else:
+                graph.add_import(importer=importer, imported=parent)
+            implicit[importer, parent] = imported
+        parent = parent.rpartition('.')[0]
+
+
+def _edge_location(
+    graph: grimp.ImportGraph,
+    implicit: dict[tuple[str, str], str],
+    module: str,
+    target: str,
+) -> str:
+    """Describe where ``module`` imports ``target`` inside a cycle."""
+    details = graph.get_import_details(importer=module, imported=target)
+    where = (
+        f' (line {details[0]["line_number"]})'
+        if details and details[0].get('line_number')
+        else ''
+    )
+    if initialized_for := implicit.get((module, target)):
+        where += f' (package initialization for {initialized_for})'
+    return where
 
 
 def main() -> int:
@@ -182,33 +209,25 @@ def main() -> int:
     cycles = find_cycles(graph)
 
     if not cycles:
-        print(f'  ok no import cycles ({len(graph.modules)} modules)')
+        sys.stdout.write(
+            f'  ok no import cycles ({len(graph.modules)} modules)\n'
+        )
         return 0
 
-    print(f'Import cycle(s) detected in {PACKAGE}:', file=sys.stderr)
+    sys.stderr.write(f'Import cycle(s) detected in {PACKAGE}:\n')
     for component in cycles:
-        print('', file=sys.stderr)
+        sys.stderr.write('\n')
         for module in component:
             targets = sorted(
                 set(graph.find_modules_directly_imported_by(module))
                 & set(component)
             )
             for target in targets:
-                details = graph.get_import_details(
-                    importer=module, imported=target
-                )
-                where = (
-                    f' (line {details[0]["line_number"]})'
-                    if details and details[0].get('line_number')
-                    else ''
-                )
-                if initialized_for := implicit.get((module, target)):
-                    where += f' (package initialization for {initialized_for})'
-                print(f'  {module} -> {target}{where}', file=sys.stderr)
-    print(
+                where = _edge_location(graph, implicit, module, target)
+                sys.stderr.write(f'  {module} -> {target}{where}\n')
+    sys.stderr.write(
         '\nRemove the dependency cycle, including package initialization. '
-        'Moving an import inside a function does not remove the dependency.',
-        file=sys.stderr,
+        'Moving an import inside a function does not remove the dependency.\n'
     )
     return 1
 

@@ -11,7 +11,7 @@ from typing import Any
 
 import pyarrow.parquet as pq
 
-from ..cotahist_oracle import OracleMismatch
+from ..cotahist_oracle import OracleMismatchError
 from ..real_validation_types import ValidationCase
 from ..real_validation_utils import sha256_file
 from .artifact_validation import BATCH_SIZE
@@ -88,14 +88,14 @@ def validate_frozen_baseline(details: Mapping[str, Any]) -> None:
     """Require all frozen corpus acceptance observations to match."""
     for key, expected in _FROZEN_BASELINE.items():
         if details.get(key) != expected:
-            raise OracleMismatch(
+            raise OracleMismatchError(
                 f'frozen corpus acceptance mismatch for {key}: '
                 f'expected={expected!r}, observed={details.get(key)!r}'
             )
     if details.get('intentionalExclusions') != 0:
-        raise OracleMismatch('complete frozen extraction has exclusions')
+        raise OracleMismatchError('complete frozen extraction has exclusions')
     if details.get('previousTwentyFieldsEqual') is not True:
-        raise OracleMismatch('the previously supported 20 fields changed')
+        raise OracleMismatchError('the previously supported 20 fields changed')
 
 
 def ordered_rows_sha256(path: Path) -> str:

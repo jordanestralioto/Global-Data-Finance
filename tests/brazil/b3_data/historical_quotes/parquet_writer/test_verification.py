@@ -21,6 +21,9 @@ from globaldatafinance.brazil.b3_data.historical_quotes.catalog import (
 from globaldatafinance.brazil.b3_data.historical_quotes.integrity import (
     B3RecordContext,
 )
+from globaldatafinance.brazil.b3_data.historical_quotes.layout import (
+    B3_FIELD_NAMES,
+)
 from globaldatafinance.brazil.b3_data.historical_quotes.models import (
     ValidatedCotahistSource,
 )
@@ -287,7 +290,7 @@ def test_metadata_verification_does_not_read_rows_but_full_readback_does(
         )
 
 
-@pytest.mark.parametrize('column', b3_schema.B3_COLUMNS)
+@pytest.mark.parametrize('column', B3_FIELD_NAMES)
 def test_readback_rejects_a_mutation_in_every_schema_field(
     tmp_path: Path,
     verified_input: tuple[pa.Table, ValidatedCotahistSource],

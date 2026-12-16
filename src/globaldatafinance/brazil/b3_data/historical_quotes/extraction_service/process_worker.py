@@ -4,25 +4,25 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from pathlib import Path
-from typing import Any
 
 from .....core.archive_safety import ArchiveSafetyLimits
+from ..async_execution import CancellationSignal
 from ..cotahist_parser import CotahistParserB3
 from ..models import ValidatedCotahistSource
 from ..parquet_writer.session import RECORD_BATCH_LIMIT
 from ..zip_reader import ZipFileReaderB3
 from .retry import retry_unpublished_io
 from .types import SourceExtractionResult
-from .zip_processor import ProcessingCancelled, ZipProcessorB3
+from .zip_processor import ProcessingCancelledError, ZipProcessorB3
 
-_worker_cancel_event: Any | None = None
+_worker_cancel_event: CancellationSignal | None = None
 _worker_reader_factory: (
     Callable[[ArchiveSafetyLimits | None], ZipFileReaderB3] | None
 ) = None
 
 
 def init_worker(
-    cancel_event: Any | None,
+    cancel_event: CancellationSignal | None,
     reader_factory: (
         Callable[[ArchiveSafetyLimits | None], ZipFileReaderB3] | None
     ) = None,
@@ -67,7 +67,7 @@ def process_source_worker(
         SourceExtractionResult containing classification and output metadata.
 
     Raises:
-        ProcessingCancelled: If cancelled cooperatively by the parent process.
+        ProcessingCancelledError: If the parent process cancels the work.
         ExtractionError: If extraction, parsing, or writing fails.
     """
     source = Path(source_path)
@@ -76,7 +76,9 @@ def process_source_worker(
     cancel_event = _worker_cancel_event
 
     if cancel_event is not None and cancel_event.is_set():
-        raise ProcessingCancelled(str(source), 'Cancelled before processing')
+        raise ProcessingCancelledError(
+            str(source), 'Cancelled before processing'
+        )
 
     if _worker_reader_factory is not None:
         zip_reader = _worker_reader_factory(archive_safety_limits)

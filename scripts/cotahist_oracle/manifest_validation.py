@@ -9,7 +9,7 @@ from collections.abc import Sequence
 from pathlib import Path
 from typing import Any
 
-from scripts.cotahist_oracle.errors import OracleMismatch
+from scripts.cotahist_oracle.errors import OracleMismatchError
 from scripts.cotahist_oracle.schema import (
     independent_schema,
     schema_fingerprint,
@@ -43,13 +43,17 @@ def read_manifest(metadata: dict[bytes, bytes]) -> dict[str, Any]:
     """Decode the Parquet integrity manifest."""
     payload = metadata.get(MANIFEST_KEY)
     if payload is None:
-        raise OracleMismatch('Parquet audit manifest is missing')
+        raise OracleMismatchError('Parquet audit manifest is missing')
     try:
         manifest = json.loads(payload)
     except (UnicodeDecodeError, json.JSONDecodeError) as error:
-        raise OracleMismatch('Parquet audit manifest is malformed') from error
+        raise OracleMismatchError(
+            'Parquet audit manifest is malformed'
+        ) from error
     if not isinstance(manifest, dict) or manifest.get('schema_version') != 2:
-        raise OracleMismatch('Parquet audit manifest has an invalid version')
+        raise OracleMismatchError(
+            'Parquet audit manifest has an invalid version'
+        )
     return manifest
 
 
@@ -62,7 +66,9 @@ def validate_manifest_identity(
         != schema_fingerprint(independent_schema())
         or manifest.get('layout_reference') != LAYOUT_REFERENCE
     ):
-        raise OracleMismatch('footer schema fingerprint or layout is invalid')
+        raise OracleMismatchError(
+            'footer schema fingerprint or layout is invalid'
+        )
     expected = [
         {
             'year': source.year,
@@ -72,7 +78,7 @@ def validate_manifest_identity(
     ]
     actual = manifest.get('ordered_content_digests')
     if not isinstance(actual, list) or len(actual) != len(expected):
-        raise OracleMismatch('footer source digest list is incomplete')
+        raise OracleMismatchError('footer source digest list is incomplete')
     for item, source in zip(actual, source_facts, strict=True):
         if (
             not isinstance(item, dict)
@@ -80,12 +86,14 @@ def validate_manifest_identity(
             or item.get('source') != source.path.name
             or not is_sha256(item.get('rows_sha256'))
         ):
-            raise OracleMismatch('footer source digest identity is invalid')
+            raise OracleMismatchError(
+                'footer source digest identity is invalid'
+            )
     manifest_sources = manifest.get('sources')
     if not isinstance(manifest_sources, list) or len(manifest_sources) != len(
         source_facts
     ):
-        raise OracleMismatch('footer source report list is incomplete')
+        raise OracleMismatchError('footer source report list is incomplete')
     for item, source in zip(manifest_sources, source_facts, strict=True):
         if (
             not isinstance(item, dict)
@@ -96,7 +104,7 @@ def validate_manifest_identity(
             or item.get('content_sha256') != source.content_sha256
             or item.get('uncompressed_bytes') != source.uncompressed_bytes
         ):
-            raise OracleMismatch(
+            raise OracleMismatchError(
                 'footer source identity differs from raw input'
             )
 
@@ -109,7 +117,7 @@ def validate_manifest_counts(
     """Compare manifest counts with independently scanned source totals."""
     counts = manifest.get('expected_counts')
     if not isinstance(counts, dict):
-        raise OracleMismatch('footer expected counts are missing')
+        raise OracleMismatchError('footer expected counts are missing')
     expected = {
         'raw_quotes': total_rows,
         'selected_quotes': total_rows,
@@ -117,23 +125,27 @@ def validate_manifest_counts(
         'written_rows': total_rows,
     }
     if any(counts.get(name) != value for name, value in expected.items()):
-        raise OracleMismatch('footer expected counts differ from raw contents')
+        raise OracleMismatchError(
+            'footer expected counts differ from raw contents'
+        )
     requested = manifest.get('requested_years')
     expected_years = [source.year for source in source_facts]
     if requested != expected_years:
-        raise OracleMismatch('footer requested year range differs from inputs')
+        raise OracleMismatchError(
+            'footer requested year range differs from inputs'
+        )
     source_reports = manifest.get('sources')
     if not isinstance(source_reports, list) or len(source_reports) != len(
         source_facts
     ):
-        raise OracleMismatch('footer source reports are invalid')
+        raise OracleMismatchError('footer source reports are invalid')
     for item, source in zip(source_reports, source_facts, strict=True):
         _validate_source_observations(item, source, 'footer')
     for digest, source in zip(
         manifest['ordered_content_digests'], source_facts, strict=True
     ):
         if digest.get('rows_sha256') != source.rows_digest.hexdigest():
-            raise OracleMismatch(
+            raise OracleMismatchError(
                 'footer ordered source digest differs from raw rows'
             )
     selection = manifest.get('selection')
@@ -143,7 +155,7 @@ def validate_manifest_counts(
         or selection.get('asset_classes') != ['todos']
         or selection.get('market_codes') != []
     ):
-        raise OracleMismatch(
+        raise OracleMismatchError(
             'footer does not record complete market selection'
         )
     policy = manifest.get('verification_policy')
@@ -153,7 +165,7 @@ def validate_manifest_counts(
         != 'bounded full Parquet readback before publication'
         or policy.get('compare') != VERIFICATION_CHECKS
     ):
-        raise OracleMismatch('footer verification policy is invalid')
+        raise OracleMismatchError('footer verification policy is invalid')
 
 
 def _validate_source_observations(
@@ -198,12 +210,12 @@ def _validate_source_observations(
         item.get(name) != value
         for name, value in expected_source_values.items()
     ):
-        raise OracleMismatch(
+        raise OracleMismatchError(
             f'{context} source report differs from raw contents: '
             f'{source.path.name}'
         )
     if item.get('warnings') != _expected_source_warnings(source):
-        raise OracleMismatch(
+        raise OracleMismatchError(
             f'{context} source warnings differ from raw contents'
         )
 
@@ -264,7 +276,7 @@ def validate_public_result(
     """Compare public extraction results with independent source facts."""
     integrity = result.get('integrity')
     if not isinstance(integrity, dict):
-        raise OracleMismatch('public result has no integrity report')
+        raise OracleMismatchError('public result has no integrity report')
     _validate_public_observations(integrity, source_facts)
     required = (
         result.get('success') is True,
@@ -291,14 +303,16 @@ def validate_public_result(
         integrity.get('market_codes') == [],
     )
     if not all(required):
-        raise OracleMismatch(
+        raise OracleMismatchError(
             'public result counters disagree with raw/output facts'
         )
     source_reports = integrity.get('sources')
     if not isinstance(source_reports, list) or len(source_reports) != len(
         source_facts
     ):
-        raise OracleMismatch('public source integrity reports are incomplete')
+        raise OracleMismatchError(
+            'public source integrity reports are incomplete'
+        )
     for item, source in zip(source_reports, source_facts, strict=True):
         _validate_source_observations(item, source, 'public')
         if (
@@ -314,7 +328,7 @@ def validate_public_result(
             or item.get('verified_rows_sha256')
             != source.rows_digest.hexdigest()
         ):
-            raise OracleMismatch(
+            raise OracleMismatchError(
                 f'public source report differs from raw contents: '
                 f'{source.path.name}'
             )
@@ -348,7 +362,7 @@ def _validate_public_observations(
         ),
     }
     if any(integrity.get(name) != value for name, value in expected.items()):
-        raise OracleMismatch(
+        raise OracleMismatchError(
             'public integrity observations differ from raw contents'
         )
 
@@ -364,7 +378,7 @@ def validate_expected_checksums(
             for name in set(actual) | set(expected_checksums)
             if actual.get(name) != expected_checksums.get(name)
         )
-        raise OracleMismatch(
+        raise OracleMismatchError(
             f'frozen COTAHIST source checksum manifest differs: {changed}'
         )
 

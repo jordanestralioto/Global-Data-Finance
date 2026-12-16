@@ -161,20 +161,11 @@ def verify_native(paths: list[Path]) -> int:
             or report['issues']
         ):
             raise ValueError('native results are duplicated or unsuccessful')
-        collected, outcomes = report['collected'], report['outcomes']
-        if not collected or set(collected) != set(outcomes):
-            raise ValueError('native tests were missing or never executed')
-        for nodeid in collected:
-            outcome = outcomes[nodeid]
-            optional = (
-                report['system'] == 'Windows'
-                and nodeid.rsplit('::', 1)[-1] == NATIVE_OPTIONAL_SKIP
-            )
-            if outcome != 'passed' and not (outcome == 'skipped' and optional):
-                raise ValueError(f'native case did not pass: {nodeid}')
-        _require_native_behaviors(collected, outcomes)
+        _require_native_outcomes(report)
         environments.add(key)
-        total += sum(value == 'passed' for value in outcomes.values())
+        total += sum(
+            value == 'passed' for value in report['outcomes'].values()
+        )
     expected = {
         (system, version)
         for system in ('Windows', 'Darwin')
@@ -183,6 +174,22 @@ def verify_native(paths: list[Path]) -> int:
     if environments != expected:
         raise ValueError('native reports do not cover all six environments')
     return total
+
+
+def _require_native_outcomes(report: dict[str, Any]) -> None:
+    """Require every collected native case to pass or skip as allowed."""
+    collected, outcomes = report['collected'], report['outcomes']
+    if not collected or set(collected) != set(outcomes):
+        raise ValueError('native tests were missing or never executed')
+    for nodeid in collected:
+        outcome = outcomes[nodeid]
+        optional = (
+            report['system'] == 'Windows'
+            and nodeid.rsplit('::', 1)[-1] == NATIVE_OPTIONAL_SKIP
+        )
+        if outcome != 'passed' and not (outcome == 'skipped' and optional):
+            raise ValueError(f'native case did not pass: {nodeid}')
+    _require_native_behaviors(collected, outcomes)
 
 
 def _require_native_behaviors(

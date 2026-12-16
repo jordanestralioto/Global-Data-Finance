@@ -710,7 +710,7 @@ def test_b3_multi_corpus_remainder_distribution(tmp_path: Path) -> None:
     assert source.worker_limit == 2
     files = sorted(tmp_path.glob('b3_multi_4x25k/COTAHIST_A*.TXT'))
     assert len(files) == 3
-    # Header (1) + data + trailer (1)
+    # Each file wraps its data rows in one header and one trailer line.
     line_counts = [
         len(f.read_text(encoding='latin1').splitlines()) - 2 for f in files
     ]

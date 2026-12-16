@@ -60,22 +60,26 @@ def _load_dependencies(report: Path, stderr: str) -> list[Any] | None:
         payload = json.loads(report.read_text(encoding='utf-8'))
     except (OSError, UnicodeError, json.JSONDecodeError):
         if 'socket.gaierror' in stderr:
-            print(
+            sys.stdout.write(
                 'EXTERNAL_FAILURE [DEPENDENCY_AUDIT]: DNS lookup failed '
-                'before a report was produced'
+                'before a report was produced\n'
             )
         else:
-            print(
+            sys.stdout.write(
                 'ERROR [DEPENDENCY_AUDIT]: audit report is missing or '
-                f'invalid{_diagnostic(stderr)}'
+                f'invalid{_diagnostic(stderr)}\n'
             )
         return None
     if not isinstance(payload, dict):
-        print('ERROR [DEPENDENCY_AUDIT]: audit report is not an object')
+        sys.stdout.write(
+            'ERROR [DEPENDENCY_AUDIT]: audit report is not an object\n'
+        )
         return None
     dependencies = payload.get('dependencies')
     if not isinstance(dependencies, list) or not dependencies:
-        print('ERROR [DEPENDENCY_AUDIT]: audit report has no dependencies')
+        sys.stdout.write(
+            'ERROR [DEPENDENCY_AUDIT]: audit report has no dependencies\n'
+        )
         return None
     return dependencies
 
@@ -102,31 +106,41 @@ def _audit_report(requirements: Path, report: Path) -> int:
     try:
         result = run_process(command, cwd=REPOSITORY_ROOT, check=False)
     except ProcessRunnerError:
-        print('ERROR [DEPENDENCY_AUDIT]: pip-audit could not start')
+        sys.stdout.write(
+            'ERROR [DEPENDENCY_AUDIT]: pip-audit could not start\n'
+        )
         return 2
     dependencies = _load_dependencies(report, result.stderr or '')
     if dependencies is None:
         return 2
     if result.returncode not in {0, 1}:
-        print(
+        sys.stdout.write(
             f'ERROR [DEPENDENCY_AUDIT]: pip-audit exited {result.returncode}'
-            f'{_diagnostic(result.stderr or "")}'
+            f'{_diagnostic(result.stderr or "")}\n'
         )
         return 2
     try:
         findings = _findings(dependencies)
     except ValueError:
-        print('ERROR [DEPENDENCY_AUDIT]: malformed dependency findings')
+        sys.stdout.write(
+            'ERROR [DEPENDENCY_AUDIT]: malformed dependency findings\n'
+        )
         return 2
     if findings:
-        print(f'FAIL [DEPENDENCY_AUDIT]: {len(findings)} known advisories')
+        sys.stdout.write(
+            f'FAIL [DEPENDENCY_AUDIT]: {len(findings)} known advisories\n'
+        )
         for name, version, advisory in findings:
-            print(f'  {name} {version}: {advisory}')
+            sys.stdout.write(f'  {name} {version}: {advisory}\n')
         return 1
     if result.returncode != 0:
-        print('ERROR [DEPENDENCY_AUDIT]: audit did not complete cleanly')
+        sys.stdout.write(
+            'ERROR [DEPENDENCY_AUDIT]: audit did not complete cleanly\n'
+        )
         return 2
-    print(f'PASS [DEPENDENCY_AUDIT]: audited {len(dependencies)} packages')
+    sys.stdout.write(
+        f'PASS [DEPENDENCY_AUDIT]: audited {len(dependencies)} packages\n'
+    )
     return 0
 
 
@@ -166,11 +180,15 @@ def main() -> int:
             requirements = Path(temporary) / 'requirements.txt'
             report = Path(temporary) / 'audit.json'
             if not _export_requirements(requirements):
-                print('ERROR [DEPENDENCY_AUDIT]: uv lock export failed')
+                sys.stdout.write(
+                    'ERROR [DEPENDENCY_AUDIT]: uv lock export failed\n'
+                )
                 return 2
             return _audit_report(requirements, report)
     except OSError:
-        print('ERROR [DEPENDENCY_AUDIT]: temporary workspace unavailable')
+        sys.stdout.write(
+            'ERROR [DEPENDENCY_AUDIT]: temporary workspace unavailable\n'
+        )
         return 2
 
 

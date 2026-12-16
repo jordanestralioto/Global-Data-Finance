@@ -11,7 +11,7 @@ parser so the first diagnostic in line order is unchanged.
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING
 
 from .....macro_infra.arrow_values import arrow_binary_array, arrow_scalar
 from ..integrity import COTAHIST_RECORD_WIDTH, B3RawLine
@@ -186,7 +186,7 @@ def _typed_array(
     run: QuoteRun,
     source_year: int | None,
     source_sha256: str,
-) -> Any:
+) -> Array:
     """Build one schema column from validated source slices."""
     import pyarrow as pa
     import pyarrow.compute as pc
@@ -219,7 +219,7 @@ def _canonical_array(
     run: QuoteRun,
     source_year: int | None,
     source_sha256: str,
-) -> Any:
+) -> Array:
     """Build one canonical digest column with text-domain kernels."""
     import pyarrow as pa
     import pyarrow.compute as pc
@@ -257,7 +257,7 @@ def _shared_array(
     fields: RunFields,
     run: QuoteRun,
     source_sha256: str,
-) -> Any:
+) -> Array:
     """Build text and identity columns that both domains store verbatim."""
     import pyarrow as pa
     import pyarrow.compute as pc
@@ -285,7 +285,7 @@ def _count_and_select(
     fields: RunFields,
     target_tpmerc_codes: set[str],
     all_markets: bool,
-) -> Any | None:
+) -> Array | None:
     """Apply run counts to the parser and return the selection mask."""
     import pyarrow as pa
     import pyarrow.compute as pc

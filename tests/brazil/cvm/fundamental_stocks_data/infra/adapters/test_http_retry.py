@@ -46,9 +46,8 @@ async def test_permanent_http_status_never_waits_or_retries(
     )
 
     assert isinstance(failure, DownloadFailureCVM)
-    assert (
-        failure.kind is FailureKind.NETWORK and failure.http_status == status
-    )
+    assert failure.kind is FailureKind.NETWORK
+    assert failure.http_status == status
     assert 'NetworkError' in failure.message
     assert str(status) in failure.message
     assert attempts == 1
@@ -80,7 +79,8 @@ async def test_transient_http_status_uses_the_configured_retry_budget(
     )
 
     assert isinstance(failure, DownloadFailureCVM)
-    assert failure.http_status == status and str(status) in failure.message
+    assert failure.http_status == status
+    assert str(status) in failure.message
     assert attempts == 3
     assert sleep.await_count == 2
     assert list(tmp_path.iterdir()) == []
@@ -168,7 +168,8 @@ async def test_retry_after_delays_the_next_attempt_beyond_the_backoff(
 
     assert isinstance(staged, StagedDownloadCVM)
     assert staged.transfer_complete is True
-    assert staged.path is not None and staged.path.read_bytes() == payload
+    assert staged.path is not None
+    assert staged.path.read_bytes() == payload
     assert attempts == 2
     sleep.assert_awaited_once()
     assert sleep.await_args is not None
@@ -297,7 +298,8 @@ async def test_non_zip_success_body_is_a_retryable_network_failure(
     )
 
     assert isinstance(staged, StagedDownloadCVM)
-    assert staged.path is not None and staged.path.read_bytes() == payload
+    assert staged.path is not None
+    assert staged.path.read_bytes() == payload
     assert attempts == 2
     assert sleep.await_count == 1
     assert not target.exists()
@@ -364,4 +366,5 @@ async def test_transfer_completeness_requires_http_200_and_a_declared_length(
 
     assert isinstance(staged, StagedDownloadCVM)
     assert staged.transfer_complete is complete
-    assert staged.path is not None and staged.path.read_bytes() == payload
+    assert staged.path is not None
+    assert staged.path.read_bytes() == payload

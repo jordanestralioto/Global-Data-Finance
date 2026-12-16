@@ -127,7 +127,7 @@ class TestGetAvailableDocsUseCase:
                 'globaldatafinance.brazil.cvm.fundamental_stocks_data.core.get_available_docs',
                 side_effect=ValueError('Invalid value'),
             ),
-            pytest.raises(ValueError),
+            pytest.raises(ValueError, match='Invalid value'),
         ):
             use_case()
 

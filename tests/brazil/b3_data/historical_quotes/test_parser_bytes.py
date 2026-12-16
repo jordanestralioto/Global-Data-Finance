@@ -85,14 +85,17 @@ def test_bytes_and_string_parsers_agree_on_rows_errors_and_metrics(
         'source_year': 2024,
         'source_sha256': 'a' * 64,
     }
+    expected_message: str | None = None
     try:
         expected = text_parser.parse_line_to_csv_row(
             layout.decode('latin-1'), {'010'}, **options
         )
     except ExtractionError as expected_error:
+        expected_message = str(expected_error)
+    if expected_message is not None:
         with pytest.raises(ExtractionError) as observed:
             byte_parser._parse_bytes_to_csv_row(layout, {'010'}, **options)
-        assert str(observed.value) == str(expected_error)
+        assert str(observed.value) == expected_message
     else:
         actual = byte_parser._parse_bytes_to_csv_row(
             layout, {'010'}, **options

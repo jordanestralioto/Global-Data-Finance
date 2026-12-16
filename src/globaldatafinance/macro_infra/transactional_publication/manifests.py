@@ -326,50 +326,44 @@ class ManifestStore:
     def _validate_paths(self, manifest: PublicationManifest) -> None:
         require_strict_descendant(manifest.staging_dir, self.destination_dir)
         for item in manifest.artifacts:
-            bind_artifact_destination(item.final_path, self.destination_dir)
-            require_strict_descendant(item.staged_path, manifest.staging_dir)
-            if item.staged_path.relative_to(manifest.staging_dir).parts[0] in {
-                JOURNAL_NAME,
-                BACKUP_DIR_NAME,
-            }:
-                raise ExtractionError(
-                    self.source_path, 'Staged artifact uses recovery state'
-                )
-            if item.existed_before != (item.backup_path is not None):
-                raise ExtractionError(
-                    self.source_path,
-                    'Artifact backup ownership is inconsistent',
-                )
-            if (item.publishing or item.published) and (
-                item.publication_identity is None
-                or item.publication_sha256 is None
-                or (
-                    item.existed_before
-                    and (
-                        item.original_identity is None
-                        or item.backup_identity is None
-                        or item.original_sha256 is None
-                        or item.backup_sha256 is None
-                    )
-                )
-            ):
-                raise ExtractionError(
-                    self.source_path, 'Recovery artifact identity is missing'
-                )
-            if item.backup_path is not None:
-                require_strict_descendant(
-                    item.backup_path, manifest.staging_dir / BACKUP_DIR_NAME
-                )
-            if manifest.phase in {
-                PublicationPhase.OPEN,
-                PublicationPhase.VALIDATED,
-                PublicationPhase.BACKUPS_READY,
-                PublicationPhase.ROLLED_BACK,
-            } and (item.publishing or item.published):
-                raise ExtractionError(
-                    self.source_path,
-                    'Artifact publication phase is inconsistent',
-                )
+            self._validate_artifact(manifest, item)
+
+    def _validate_artifact(
+        self, manifest: PublicationManifest, item: ArtifactIntent
+    ) -> None:
+        bind_artifact_destination(item.final_path, self.destination_dir)
+        require_strict_descendant(item.staged_path, manifest.staging_dir)
+        if item.staged_path.relative_to(manifest.staging_dir).parts[0] in {
+            JOURNAL_NAME,
+            BACKUP_DIR_NAME,
+        }:
+            raise ExtractionError(
+                self.source_path, 'Staged artifact uses recovery state'
+            )
+        if item.existed_before != (item.backup_path is not None):
+            raise ExtractionError(
+                self.source_path,
+                'Artifact backup ownership is inconsistent',
+            )
+        in_publication = item.publishing or item.published
+        if in_publication and not item.records_recovery_identity():
+            raise ExtractionError(
+                self.source_path, 'Recovery artifact identity is missing'
+            )
+        if item.backup_path is not None:
+            require_strict_descendant(
+                item.backup_path, manifest.staging_dir / BACKUP_DIR_NAME
+            )
+        if in_publication and manifest.phase in {
+            PublicationPhase.OPEN,
+            PublicationPhase.VALIDATED,
+            PublicationPhase.BACKUPS_READY,
+            PublicationPhase.ROLLED_BACK,
+        }:
+            raise ExtractionError(
+                self.source_path,
+                'Artifact publication phase is inconsistent',
+            )
 
     def write_json_atomically(
         self,

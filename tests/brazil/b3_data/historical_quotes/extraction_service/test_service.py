@@ -150,7 +150,8 @@ async def test_source_failure_keeps_previous_final_output_and_all_inputs(
     assert result['total_records'] == 0
     assert result['output_file'] == ''
     assert output.read_bytes() == before
-    assert valid.exists() and malformed.exists()
+    assert valid.exists()
+    assert malformed.exists()
     assert list(tmp_path.glob('.globaldatafinance-transaction-*')) == []
 
 

@@ -2,17 +2,12 @@
 
 from __future__ import annotations
 
-import importlib.util
-import sys
 from pathlib import Path
-from types import ModuleType
-from typing import Any
 
 import pytest
 
-HOOK_PATH = (
-    Path(__file__).resolve().parents[2] / 'scripts' / 'check-init-imports.py'
-)
+from scripts import check_init_imports as checker
+
 BASE_TREE = {
     'pkg/__init__.py': '',
     'pkg/core/__init__.py': '',
@@ -37,30 +32,6 @@ LAUNDERED_RESULT = [
 pytestmark = pytest.mark.unit
 
 
-def load_checker() -> ModuleType:
-    """Load the hook module from its executable script path."""
-    spec = importlib.util.spec_from_file_location(
-        'check_init_imports', HOOK_PATH
-    )
-    if spec is None or spec.loader is None:
-        raise AssertionError(f'Unable to load checker from {HOOK_PATH}')
-
-    module = importlib.util.module_from_spec(spec)
-    # Dataclasses resolve postponed annotations through sys.modules.
-    sys.modules[spec.name] = module
-    try:
-        spec.loader.exec_module(module)
-    finally:
-        sys.modules.pop(spec.name, None)
-    return module
-
-
-@pytest.fixture(scope='module')
-def checker() -> Any:
-    """Return the loaded initializer import checker module."""
-    return load_checker()
-
-
 def write_tree(root: Path, overrides: dict[str, str]) -> Path:
     """Write the base package tree with overrides and return its src root."""
     source_root = root / 'src'
@@ -72,7 +43,7 @@ def write_tree(root: Path, overrides: dict[str, str]) -> Path:
 
 
 def reported(
-    checker: Any, root: Path, overrides: dict[str, str]
+    root: Path, overrides: dict[str, str]
 ) -> list[tuple[str, int, str]]:
     """Return each violation as its relative path, line, and message."""
     source_root = write_tree(root, overrides)
@@ -255,13 +226,12 @@ def reported(
     ],
 )
 def test_initializer_rejects_names_owned_outside_its_package(
-    checker: Any,
     tmp_path: Path,
     overrides: dict[str, str],
     expected: list[tuple[str, int, str]],
 ) -> None:
     """Imports that leave the package are reported, even when laundered."""
-    assert reported(checker, tmp_path, overrides) == expected
+    assert reported(tmp_path, overrides) == expected
 
 
 @pytest.mark.parametrize(
@@ -332,14 +302,14 @@ def test_initializer_rejects_names_owned_outside_its_package(
     ],
 )
 def test_initializer_accepts_names_defined_inside_its_package(
-    checker: Any, tmp_path: Path, overrides: dict[str, str]
+    tmp_path: Path, overrides: dict[str, str]
 ) -> None:
     """Exports owned by the package or its descendants pass."""
-    assert reported(checker, tmp_path, overrides) == []
+    assert reported(tmp_path, overrides) == []
 
 
 def test_main_passes_for_the_current_package(
-    checker: Any, capsys: pytest.CaptureFixture[str]
+    capsys: pytest.CaptureFixture[str],
 ) -> None:
     """The product package keeps every initializer inside its package."""
     assert checker.main() == 0
@@ -349,7 +319,6 @@ def test_main_passes_for_the_current_package(
 
 
 def test_main_reports_the_location_and_the_fix(
-    checker: Any,
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
@@ -371,7 +340,6 @@ def test_main_reports_the_location_and_the_fix(
 
 
 def test_main_fails_when_no_initializer_is_found(
-    checker: Any,
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],

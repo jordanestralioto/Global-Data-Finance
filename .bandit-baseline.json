@@ -1,0 +1,19 @@
+{
+  "version": 1,
+  "entries": [
+    {
+      "path": "scripts/process_runner.py",
+      "code": "B404",
+      "symbol": "<module>",
+      "message": "Consider possible security implications associated with the subprocess module.",
+      "count": 1
+    },
+    {
+      "path": "scripts/process_runner.py",
+      "code": "B603",
+      "symbol": "run_process",
+      "message": "subprocess call - check for execution of untrusted input.",
+      "count": 1
+    }
+  ]
+}

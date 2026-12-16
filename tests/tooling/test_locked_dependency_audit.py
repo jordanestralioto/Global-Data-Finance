@@ -4,7 +4,6 @@ import json
 import secrets
 from pathlib import Path
 from subprocess import CompletedProcess
-from typing import Any
 
 import pytest
 
@@ -31,7 +30,7 @@ def test_audit_classifies_complete_reports(
     commands: list[list[str]] = []
 
     def fake_run_process(
-        command: list[str], **_kwargs: Any
+        command: list[str], **_kwargs: object
     ) -> CompletedProcess[str]:
         commands.append(command)
         if command[:2] == ['uv', 'export']:
@@ -74,7 +73,7 @@ def test_audit_reports_external_failure_without_a_complete_report(
     capsys: pytest.CaptureFixture[str],
 ) -> None:
     def fake_run_process(
-        command: list[str], **_kwargs: Any
+        command: list[str], **_kwargs: object
     ) -> CompletedProcess[str]:
         if command[:2] == ['uv', 'export']:
             Path(command[command.index('--output-file') + 1]).write_text(
@@ -99,7 +98,7 @@ def test_audit_error_keeps_a_bounded_redacted_cause(
     cause = f'ProxyError: tunnel through {proxy} failed ' + 'x' * 400
 
     def fake_run_process(
-        command: list[str], **_kwargs: Any
+        command: list[str], **_kwargs: object
     ) -> CompletedProcess[str]:
         if command[:2] == ['uv', 'export']:
             Path(command[command.index('--output-file') + 1]).write_text(
@@ -130,7 +129,7 @@ def test_audit_failure_masks_query_credentials(
     index = f'https://index.invalid/simple/?access_token={secret}'
 
     def fake_run_process(
-        command: list[str], **_kwargs: Any
+        command: list[str], **_kwargs: object
     ) -> CompletedProcess[str]:
         if command[:2] == ['uv', 'export']:
             Path(command[command.index('--output-file') + 1]).write_text(
@@ -179,7 +178,7 @@ def test_audit_rejects_malformed_report(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     def fake_run_process(
-        command: list[str], **_kwargs: Any
+        command: list[str], **_kwargs: object
     ) -> CompletedProcess[str]:
         if command[:2] == ['uv', 'export']:
             Path(command[command.index('--output-file') + 1]).write_text(

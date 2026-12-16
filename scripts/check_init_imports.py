@@ -125,17 +125,23 @@ def _module_level(body: list[ast.stmt]) -> Iterator[ast.stmt]:
                 yield from _module_level(child.body)
 
 
+def _plain_import_binding(statement: ast.Import, name: str) -> _Binding | None:
+    """Return the binding ``import a.b [as c]`` makes for ``name``, if any."""
+    for alias in statement.names:
+        if alias.asname == name:
+            return _Binding(alias.name)
+        if alias.asname is None and alias.name.split('.')[0] == name:
+            return _Binding(name)
+    return None
+
+
 def _import_binding(
     statement: ast.stmt, name: str, context: str
 ) -> _Binding | None:
     """Return the binding an import statement makes for ``name``, if any."""
     if isinstance(statement, ast.Import):
-        for alias in statement.names:
-            if alias.asname == name:
-                return _Binding(alias.name)
-            if alias.asname is None and alias.name.split('.')[0] == name:
-                return _Binding(name)
-    elif isinstance(statement, ast.ImportFrom):
+        return _plain_import_binding(statement, name)
+    if isinstance(statement, ast.ImportFrom):
         for alias in statement.names:
             if (alias.asname or alias.name) == name:
                 source = _absolute_from(context, statement)
@@ -342,35 +348,31 @@ def main() -> int:
     """Check that package initializers export only their own modules."""
     initializers = package_initializers(SOURCE_ROOT, PACKAGE)
     if not initializers:
-        print(
-            f'No package initializer found below {SOURCE_ROOT / PACKAGE}',
-            file=sys.stderr,
+        sys.stderr.write(
+            f'No package initializer found below {SOURCE_ROOT / PACKAGE}\n'
         )
         return 1
 
     violations = find_violations(SOURCE_ROOT, PACKAGE)
     if not violations:
-        print(
+        sys.stdout.write(
             f'  ok {len(initializers)} package initializers export only '
-            'their own modules'
+            'their own modules\n'
         )
         return 0
 
-    print(
-        'Package initializer(s) export names owned by another package:',
-        file=sys.stderr,
+    sys.stderr.write(
+        'Package initializer(s) export names owned by another package:\n'
     )
     for violation in violations:
         location = violation.path.relative_to(SOURCE_ROOT.parent)
-        print(
-            f'  {location.as_posix()}:{violation.line}: {violation.message}',
-            file=sys.stderr,
+        sys.stderr.write(
+            f'  {location.as_posix()}:{violation.line}: {violation.message}\n'
         )
-    print(
+    sys.stderr.write(
         '\nAn __init__.py exports only names defined inside its own package. '
         'Export a name from the initializer of a package that contains the '
-        'module defining it, or import it from that module directly.',
-        file=sys.stderr,
+        'module defining it, or import it from that module directly.\n'
     )
     return 1
 

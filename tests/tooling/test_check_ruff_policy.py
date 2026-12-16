@@ -2,31 +2,16 @@
 
 from __future__ import annotations
 
-import importlib.util
 from pathlib import Path
 
 import pytest
 
+from scripts import check_ruff_policy as checker
+
 REPOSITORY_ROOT = Path(__file__).parents[2]
-SCRIPTS_ROOT = REPOSITORY_ROOT / 'scripts'
-CHECKER_PATH = SCRIPTS_ROOT / 'check-ruff-policy.py'
 
 
 pytestmark = pytest.mark.unit
-
-
-@pytest.fixture
-def checker(monkeypatch: pytest.MonkeyPatch):
-    """Load the hyphenated Ruff policy CLI as a test module."""
-    monkeypatch.syspath_prepend(str(SCRIPTS_ROOT))
-    spec = importlib.util.spec_from_file_location(
-        'check_ruff_policy', CHECKER_PATH
-    )
-    if spec is None or spec.loader is None:
-        raise AssertionError('Unable to load check-ruff-policy.py')
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    return module
 
 
 def write_policy(tmp_path: Path, *, ignore: str = '') -> Path:
@@ -62,14 +47,14 @@ line-ending = "auto"
     return path
 
 
-def test_real_pyproject_has_only_the_adapter_exception(checker) -> None:
+def test_real_pyproject_has_only_the_adapter_exception() -> None:
     """The repository policy must contain no broad Ruff suppression."""
     assert (
         checker.validate_ruff_policy(REPOSITORY_ROOT / 'pyproject.toml') == []
     )
 
 
-def test_policy_rejects_a_global_ignore(checker, tmp_path: Path) -> None:
+def test_policy_rejects_a_global_ignore(tmp_path: Path) -> None:
     """A global ignore must fail even when the exception table is narrow."""
     policy = write_policy(tmp_path, ignore='"E501"')
 
@@ -80,9 +65,7 @@ def test_policy_rejects_a_global_ignore(checker, tmp_path: Path) -> None:
     )
 
 
-def test_policy_rejects_extended_scopes_and_exceptions(
-    checker, tmp_path: Path
-) -> None:
+def test_policy_rejects_extended_scopes_and_exceptions(tmp_path: Path) -> None:
     """Global rule extensions must not bypass the explicit profile scopes."""
     policy = write_policy(tmp_path).read_text(encoding='utf-8')
     policy = policy.replace(
@@ -106,7 +89,6 @@ def test_policy_rejects_extended_scopes_and_exceptions(
 
 
 def test_policy_rejects_any_per_file_exception_other_than_the_adapter(
-    checker,
     tmp_path: Path,
 ) -> None:
     """Test and script-wide exceptions must not return to the policy."""
@@ -139,7 +121,6 @@ def test_policy_rejects_any_per_file_exception_other_than_the_adapter(
     ids=['ruff', 'lint', 'pydocstyle', 'isort', 'mccabe', 'format'],
 )
 def test_policy_rejects_unexpected_keys_in_every_ruff_table(
-    checker,
     tmp_path: Path,
     section: str,
     extra_key: str,
@@ -169,7 +150,6 @@ def test_policy_rejects_unexpected_keys_in_every_ruff_table(
     ids=['boolean', 'lower', 'higher', 'string', 'exact'],
 )
 def test_policy_requires_exact_mccabe_complexity(
-    checker,
     tmp_path: Path,
     configured_value: str,
     expected_error: bool,
@@ -187,9 +167,7 @@ def test_policy_requires_exact_mccabe_complexity(
     assert any('max-complexity' in error for error in errors) is expected_error
 
 
-def test_policy_rejects_missing_mccabe_complexity(
-    checker, tmp_path: Path
-) -> None:
+def test_policy_rejects_missing_mccabe_complexity(tmp_path: Path) -> None:
     """A missing complexity limit must be reported as an incomplete policy."""
     policy = write_policy(tmp_path).read_text(encoding='utf-8')
     policy = policy.replace('max-complexity = 10\n', '')
@@ -205,7 +183,7 @@ def test_policy_rejects_missing_mccabe_complexity(
     ['C901', 'BLE001', 'TRY203', 'TRY400', 'TRY401'],
 )
 def test_policy_rejects_removing_a_focused_rule(
-    checker, tmp_path: Path, focused_rule: str
+    tmp_path: Path, focused_rule: str
 ) -> None:
     """Every conditional and exception rule must remain in the base gate."""
     policy = write_policy(tmp_path).read_text(encoding='utf-8')
@@ -218,7 +196,7 @@ def test_policy_rejects_removing_a_focused_rule(
     assert any('[tool.ruff.lint].select' in error for error in errors)
 
 
-def test_profile_commands_have_exact_scopes_and_exceptions(checker) -> None:
+def test_profile_commands_have_exact_scopes_and_exceptions() -> None:
     """Each profile must expose its paths and the two deliberate exclusions."""
     base = checker.build_profile_commands('base')[0]
     docs = checker.build_profile_commands('docs')[0]
@@ -234,7 +212,7 @@ def test_profile_commands_have_exact_scopes_and_exceptions(checker) -> None:
     assert security[1][-1] == 'tests'
 
 
-def test_base_profile_bans_module_level_pyarrow_in_src(checker) -> None:
+def test_base_profile_bans_module_level_pyarrow_in_src() -> None:
     """Product code defers PyArrow except the lazily loaded CSV modules."""
     lazy_arrow = checker.build_profile_commands('base')[1]
     boundary = 'src/globaldatafinance/brazil/cvm/ingestion/csv_pipeline'
@@ -251,7 +229,7 @@ def test_base_profile_bans_module_level_pyarrow_in_src(checker) -> None:
 
 
 def test_all_profile_runs_all_three_profiles(
-    checker, monkeypatch, tmp_path: Path
+    monkeypatch, tmp_path: Path
 ) -> None:
     """The aggregate profile must execute every configured Ruff scope."""
     commands: list[tuple[str, ...]] = []

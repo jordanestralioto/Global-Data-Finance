@@ -298,11 +298,14 @@ class TestDomainExceptionsIntegration:
                 raise exc
 
     def test_specific_exception_catching(self):
-        with pytest.raises(InvalidLastYear):
+        def raise_past_first_year_handler() -> None:
             try:
                 raise InvalidLastYear(2000, 2023)
             except InvalidFirstYear:
                 pass
+
+        with pytest.raises(InvalidLastYear):
+            raise_past_first_year_handler()
 
     def test_all_exceptions_have_non_empty_messages(self):
         exceptions = [
@@ -373,7 +376,8 @@ class TestDomainExceptionsIntegration:
         assert '2023' in str(exc1)
 
         exc2 = InvalidFirstYear(1900, 2100)
-        assert '1900' in str(exc2) and '2100' in str(exc2)
+        assert '1900' in str(exc2)
+        assert '2100' in str(exc2)
 
     def test_doc_exceptions_with_many_documents(self):
         docs = [f'DOC_{i}' for i in range(1000)]

@@ -57,7 +57,9 @@ class TestInvalidDestinationPathError:
         assert isinstance(error, Exception)
 
     def test_can_be_raised_and_caught_as_value_error(self):
-        with pytest.raises(ValueError):
+        with pytest.raises(
+            ValueError, match='Invalid destination path: Invalid path'
+        ):
             raise InvalidDestinationPathError('Invalid path')
 
     def test_can_be_raised_and_caught_specifically(self):
@@ -120,7 +122,8 @@ class TestPathIsNotDirectoryError:
     def test_with_windows_path(self):
         path = 'C:\\Documents\\file.docx'
         error = PathIsNotDirectoryError(path)
-        assert 'Documents' in str(error) and 'file' in str(error)
+        assert 'Documents' in str(error)
+        assert 'file' in str(error)
 
 
 class TestPathPermissionError:
@@ -153,7 +156,7 @@ class TestPathPermissionError:
         assert isinstance(error, Exception)
 
     def test_can_be_raised_and_caught_as_os_error(self):
-        with pytest.raises(OSError):
+        with pytest.raises(OSError, match='Permission denied'):
             raise PathPermissionError('/protected')
 
     def test_can_be_raised_and_caught_specifically(self):
@@ -461,7 +464,7 @@ class TestDiskFullError:
         assert isinstance(error, Exception)
 
     def test_can_be_raised_and_caught_as_os_error(self):
-        with pytest.raises(OSError):
+        with pytest.raises(OSError, match='Insufficient disk space'):
             raise DiskFullError('/full/disk/file.parquet')
 
     def test_can_be_raised_and_caught_specifically(self):
@@ -590,15 +593,15 @@ class TestExceptionIntegration:
         def simulate_operation(operation_type):
             if operation_type == 'network':
                 raise NetworkError('data.zip', 'Connection failed')
-            elif operation_type == 'timeout':
+            if operation_type == 'timeout':
                 raise DownloadTimeoutError('data.zip', 30)
-            elif operation_type == 'permission':
+            if operation_type == 'permission':
                 raise PathPermissionError('/protected')
-            elif operation_type == 'disk':
+            if operation_type == 'disk':
                 raise DiskFullError('/full')
-            elif operation_type == 'corrupt':
+            if operation_type == 'corrupt':
                 raise CorruptedZipError('/bad.zip', 'Invalid')
-            elif operation_type == 'security':
+            if operation_type == 'security':
                 raise SecurityError('Access denied', '/etc')
 
         operations = [
@@ -654,11 +657,14 @@ class TestExceptionIntegration:
     def test_exception_chaining(self):
         original_error = ValueError('Original error')
 
-        with pytest.raises(ExtractionError) as exc_info:
+        def wrap_original_error() -> None:
             try:
                 raise original_error
             except ValueError as e:
                 raise ExtractionError('/path', 'Failed') from e
+
+        with pytest.raises(ExtractionError) as exc_info:
+            wrap_original_error()
 
         assert exc_info.value.__cause__ is original_error
 

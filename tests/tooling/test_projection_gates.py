@@ -21,7 +21,7 @@ SCRIPTS = Path(__file__).parents[2] / 'scripts'
 DIFF_SANITY = SCRIPTS / 'check_diff_sanity.py'
 TEST_INTEGRITY = SCRIPTS / 'check_test_integrity.py'
 LOCKFILE_SYNC = SCRIPTS / 'check_lockfile_sync.py'
-SHELL_SYNTAX = SCRIPTS / 'check-shell-syntax.py'
+SHELL_SYNTAX = SCRIPTS / 'check_shell_syntax.py'
 
 pytestmark = pytest.mark.unit
 

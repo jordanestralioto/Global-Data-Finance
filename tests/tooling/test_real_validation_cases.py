@@ -12,8 +12,8 @@ import pytest
 import scripts.real_validation_cases as case_module
 import scripts.real_validation_runner as runner
 from scripts.real_validation_types import (
-    ExternalFailure,
-    NotPublished,
+    ExternalFailureError,
+    NotPublishedError,
     ValidationCase,
 )
 
@@ -101,8 +101,8 @@ def test_execute_case_dispatches_cvm_boundary(
 @pytest.mark.parametrize(
     ('raised', 'expected_status'),
     [
-        (NotPublished('not published'), 'not_published'),
-        (ExternalFailure('network unavailable'), 'external_failure'),
+        (NotPublishedError('not published'), 'not_published'),
+        (ExternalFailureError('network unavailable'), 'external_failure'),
         (ValueError('invalid artifact'), 'failed'),
     ],
 )

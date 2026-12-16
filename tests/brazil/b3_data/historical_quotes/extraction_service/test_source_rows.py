@@ -2,14 +2,19 @@
 
 from __future__ import annotations
 
-from typing import Any
+from collections.abc import Callable, Iterable
+from typing import Concatenate, NoReturn
 
 import pyarrow as pa
 import pytest
 
 from globaldatafinance.brazil.b3_data.historical_quotes import (
     CotahistParserB3,
+    cotahist_parser,
     extraction_service,
+)
+from globaldatafinance.brazil.b3_data.historical_quotes.integrity import (
+    B3RecordContext,
 )
 from globaldatafinance.brazil.b3_data.historical_quotes.parquet_writer import (
     build_b3_schema,
@@ -48,12 +53,47 @@ def _rows(
     )
 
 
+def _observe_runs[**P, R](
+    convert: Callable[
+        Concatenate[CotahistParserB3, cotahist_parser.columnar.QuoteRun, P], R
+    ],
+    observe: Callable[[cotahist_parser.columnar.QuoteRun], object],
+) -> Callable[
+    Concatenate[CotahistParserB3, cotahist_parser.columnar.QuoteRun, P], R
+]:
+    """Show each run to ``observe`` before the real converter consumes it."""
+
+    def observed(
+        parser: CotahistParserB3,
+        run: cotahist_parser.columnar.QuoteRun,
+        /,
+        *args: P.args,
+        **kwargs: P.kwargs,
+    ) -> R:
+        observe(run)
+        return convert(parser, run, *args, **kwargs)
+
+    return observed
+
+
+def _observe_calls[**P, R](
+    target: Callable[P, R], observe: Callable[[], object]
+) -> Callable[P, R]:
+    """Notify ``observe`` of each call before delegating to ``target``."""
+
+    def observed(*args: P.args, **kwargs: P.kwargs) -> R:
+        observe()
+        return target(*args, **kwargs)
+
+    return observed
+
+
 def _consume(
     rows: extraction_service.zip_processor.source_rows.SourceRows,
     records: list[str],
-) -> list[Any]:
+) -> list[pa.RecordBatch]:
     """Feed physical lines in order and collect every released batch."""
-    batches: list[Any] = []
+    batches: list[pa.RecordBatch] = []
     for number, record in enumerate(records, start=2):
         raw = _raw_line_with_context(
             record.encode('latin-1') + b'\r\n', _SOURCE, '', number
@@ -123,8 +163,24 @@ def test_parser_subclass_keeps_its_own_scalar_contract() -> None:
     """A customized parser never has its rows replaced by columnar values."""
 
     class RenamingParser(CotahistParserB3):
-        def parse_line_to_csv_row(self, *args: Any, **kwargs: Any) -> Any:
-            row = super().parse_line_to_csv_row(*args, **kwargs)
+        def parse_line_to_csv_row(
+            self,
+            line: str,
+            target_tpmerc_codes: set[str],
+            context: B3RecordContext | None = None,
+            *,
+            all_markets: bool = False,
+            source_year: int | None = None,
+            source_sha256: str = '',
+        ) -> cotahist_parser.CsvRow | None:
+            row = super().parse_line_to_csv_row(
+                line,
+                target_tpmerc_codes,
+                context,
+                all_markets=all_markets,
+                source_year=source_year,
+                source_sha256=source_sha256,
+            )
             return None if row is None else (*row[:2], 'RENAMED', *row[3:])
 
     batches = _consume(_rows(RenamingParser()), [_quote('A1'), _quote('A2')])
@@ -138,7 +194,7 @@ def test_conversion_failure_releases_every_buffer(
 ) -> None:
     """A failed conversion drops in-flight rows; clear drops the rest."""
 
-    def fail(*_args: Any, **_kwargs: Any) -> list[Any]:
+    def fail(*_args: object, **_kwargs: object) -> NoReturn:
         raise RuntimeError('injected conversion failure')
 
     monkeypatch.setattr(
@@ -153,10 +209,12 @@ def test_conversion_failure_releases_every_buffer(
         _consume(rows, records)
 
     assert rows._rows == []
-    assert rows._run is not None and rows._run.lines == []
+    assert rows._run is not None
+    assert rows._run.lines == []
     assert rows._pending_rows == 1
     rows.clear()
-    assert rows._pending == [] and rows._pending_rows == 0
+    assert rows._pending == []
+    assert rows._pending_rows == 0
 
 
 def test_latin1_quotations_stay_in_one_columnar_run(
@@ -169,20 +227,21 @@ def test_latin1_quotations_stay_in_one_columnar_run(
     convert = source_rows.typed_quote_batch
     bridge = source_rows.B3ParquetWriterSession._csv_rows_to_batches
 
-    def count_columnar(parser: Any, run: Any, **options: Any) -> Any:
-        columnar_sizes.append(len(run.lines))
-        return convert(parser, run, **options)
-
-    def count_scalar(*args: Any, **kwargs: Any) -> Any:
+    def count_scalar() -> None:
         nonlocal scalar_calls
         scalar_calls += 1
-        return bridge(*args, **kwargs)
 
-    monkeypatch.setattr(source_rows, 'typed_quote_batch', count_columnar)
+    monkeypatch.setattr(
+        source_rows,
+        'typed_quote_batch',
+        _observe_runs(
+            convert, lambda run: columnar_sizes.append(len(run.lines))
+        ),
+    )
     monkeypatch.setattr(
         source_rows.B3ParquetWriterSession,
         '_csv_rows_to_batches',
-        staticmethod(count_scalar),
+        staticmethod(_observe_calls(bridge, count_scalar)),
     )
     records = [
         _quote(
@@ -218,17 +277,22 @@ def test_frequent_scalar_interruptions_keep_fallback_rows_batched(
     convert = source_rows.typed_quote_batch
     bridge = source_rows.B3ParquetWriterSession._csv_rows_to_batches
 
-    def count_columnar(parser: Any, run: Any, **options: Any) -> Any:
+    def count_columnar() -> None:
         nonlocal columnar_calls
         columnar_calls += 1
-        return convert(parser, run, **options)
 
-    def count_bridge(rows: Any, schema: Any) -> Any:
+    def count_bridge(
+        rows: Iterable[Iterable[str | bytes | None]], schema: pa.Schema
+    ) -> list[pa.RecordBatch]:
         row_list = list(rows)
         bridge_sizes.append(len(row_list))
         return bridge(row_list, schema)
 
-    monkeypatch.setattr(source_rows, 'typed_quote_batch', count_columnar)
+    monkeypatch.setattr(
+        source_rows,
+        'typed_quote_batch',
+        _observe_calls(convert, count_columnar),
+    )
     monkeypatch.setattr(
         source_rows.B3ParquetWriterSession,
         '_csv_rows_to_batches',
@@ -257,17 +321,13 @@ def test_runs_stay_bounded_while_chunks_keep_the_record_limit(
     sizes: list[int] = []
     convert = extraction_service.zip_processor.source_rows.typed_quote_batch
 
-    def measure(parser: Any, run: Any, **options: Any) -> Any:
-        sizes.append(len(run.lines))
-        return convert(parser, run, **options)
-
     monkeypatch.setattr(
         extraction_service.zip_processor.source_rows, 'QUOTE_RUN_LIMIT', 2
     )
     monkeypatch.setattr(
         extraction_service.zip_processor.source_rows,
         'typed_quote_batch',
-        measure,
+        _observe_runs(convert, lambda run: sizes.append(len(run.lines))),
     )
     records = [_quote(f'A{index}') for index in range(7)]
 

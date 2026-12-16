@@ -107,7 +107,9 @@ def test_windows_directory_sync_policy_allows_a_complete_publication(
         ),
     )
     operations = FileOperations()
-    with pytest.raises(OSError) as unsupported:
+    with pytest.raises(
+        OSError, match='directory fsync is unavailable on Windows'
+    ) as unsupported:
         operations.fsync_directory(tmp_path)
     assert unsupported.value.errno == errno.ENOTSUP
 
@@ -147,7 +149,7 @@ def test_supported_platform_directory_sync_preserves_real_failures(
         publication_types.os, 'open', Mock(side_effect=failure)
     )
 
-    with pytest.raises(OSError) as raised:
+    with pytest.raises(OSError, match='injected directory failure') as raised:
         durability.sync_directory(FileOperations(), tmp_path)
 
     assert raised.value is failure
@@ -179,7 +181,7 @@ def test_manifest_write_failure_preserves_a_reused_descriptor(
     )
 
     try:
-        with pytest.raises(OSError) as raised:
+        with pytest.raises(OSError, match='injected flush failure') as raised:
             FileOperations().write_bytes(target, b'manifest')
 
         assert raised.value is failure
@@ -209,11 +211,13 @@ def test_fdopen_failure_closes_the_untransferred_descriptor(
         SimpleNamespace(**(vars(os) | {'fdopen': failing_fdopen})),
     )
 
-    with pytest.raises(OSError) as raised:
+    with pytest.raises(OSError, match='injected fdopen failure') as raised:
         FileOperations().write_bytes(tmp_path / 'manifest.json', b'manifest')
 
     assert raised.value is failure
     assert len(descriptors) == 1
-    with pytest.raises(OSError) as closed:
+    with pytest.raises(
+        OSError, check=lambda error: error.errno == errno.EBADF
+    ) as closed:
         os.fstat(descriptors[0])
     assert closed.value.errno == errno.EBADF

@@ -87,17 +87,19 @@ class _SignalCollector(ast.NodeVisitor):
         for statement in statements:
             if isinstance(statement, ast.ClassDef):
                 self._bind_marker_aliases(statement.body)
-                continue
-            if not isinstance(statement, ast.Assign):
-                continue
-            value = statement.value
-            target = value.func if isinstance(value, ast.Call) else value
-            classification = self._classification(target)
-            if classification is None:
-                continue
-            for name in statement.targets:
-                if isinstance(name, ast.Name) and name.id != 'pytestmark':
-                    self._local[name.id] = classification
+            elif isinstance(statement, ast.Assign):
+                self._bind_assigned_alias(statement)
+
+    def _bind_assigned_alias(self, statement: ast.Assign) -> None:
+        """Bind the plain names one assignment gives a skip-capable value."""
+        value = statement.value
+        target = value.func if isinstance(value, ast.Call) else value
+        classification = self._classification(target)
+        if classification is None:
+            return
+        for name in statement.targets:
+            if isinstance(name, ast.Name) and name.id != 'pytestmark':
+                self._local[name.id] = classification
 
     def _classification(self, node: ast.AST) -> Classification | None:
         """Classify one expression that may denote a skip construct."""

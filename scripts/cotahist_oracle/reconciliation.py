@@ -14,7 +14,7 @@ from typing import Any, cast
 
 import pyarrow.parquet as pq
 
-from scripts.cotahist_oracle.errors import OracleMismatch
+from scripts.cotahist_oracle.errors import OracleMismatchError
 from scripts.cotahist_oracle.manifest_validation import (
     validate_expected_checksums,
     validate_manifest_counts,
@@ -25,7 +25,10 @@ from scripts.cotahist_oracle.parquet_reader import (
     open_oracle_parquet,
 )
 from scripts.cotahist_oracle.row_decoder import decode_quote
-from scripts.cotahist_oracle.row_digest import update_rows_digest
+from scripts.cotahist_oracle.row_digest import (
+    Sha256Stream,
+    update_rows_digest,
+)
 from scripts.cotahist_oracle.schema import COLUMN_NAMES, OLD_COLUMNS
 from scripts.cotahist_oracle.source_reader import (
     SourceFacts,
@@ -48,8 +51,12 @@ KNOWN_MARKETS = PREVIOUS_MARKETS | {'021'}
 class _ReconciliationTotals:
     total_rows: int = 0
     previous_count: int = 0
-    previous_source_digest: Any = field(default_factory=hashlib.sha256)
-    previous_output_digest: Any = field(default_factory=hashlib.sha256)
+    previous_source_digest: Sha256Stream = field(
+        default_factory=hashlib.sha256
+    )
+    previous_output_digest: Sha256Stream = field(
+        default_factory=hashlib.sha256
+    )
     markets: Counter[str] = field(default_factory=Counter)
     unknown_markets: Counter[str] = field(default_factory=Counter)
     block_rows_by_year: Counter[int] = field(default_factory=Counter)
@@ -112,7 +119,7 @@ def _reconcile_source_facts(
         _reconcile_source(fact, output_rows, totals)
         _validate_source_fact(fact)
     if next(output_rows, None) is not None:
-        raise OracleMismatch('Parquet contains extra quotation rows')
+        raise OracleMismatchError('Parquet contains extra quotation rows')
     return totals
 
 
@@ -147,12 +154,12 @@ def _consume_source_line(
         fact.trailer = content
         return
     if record_type != b'01':
-        raise OracleMismatch(
+        raise OracleMismatchError(
             f'{fact.path.name}: line {line_number} has unsupported '
             f'record type {record_type!r}'
         )
     if fact.header is None or fact.trailer is not None:
-        raise OracleMismatch(
+        raise OracleMismatchError(
             f'{fact.path.name}: quotation at line {line_number} is '
             'outside the header/trailer boundary'
         )
@@ -176,7 +183,7 @@ def _reconcile_quote(
     )
     observed = next(output_rows, None)
     if observed is None:
-        raise OracleMismatch(
+        raise OracleMismatchError(
             f'{fact.path.name}: output ended before source line {line_number}'
         )
     _compare_row(fact.path.name, line_number, expected, observed)
@@ -228,12 +235,12 @@ def _max_date(current: date | None, candidate: date) -> date:
 
 def _validate_source_fact(fact: SourceFacts) -> None:
     if fact.header is None or fact.trailer is None or fact.quote_count == 0:
-        raise OracleMismatch(
+        raise OracleMismatchError(
             f'{fact.path.name}: expected one header, at least one quote, '
             'and one trailer'
         )
     if fact.declared_count not in {fact.quote_count, fact.quote_count + 2}:
-        raise OracleMismatch(
+        raise OracleMismatchError(
             f'{fact.path.name}: unsupported trailer count '
             f'{fact.declared_count} for {fact.quote_count} quotations'
         )
@@ -251,7 +258,7 @@ def _validate_reconciled_output(
     total_rows: int,
 ) -> None:
     if parquet.metadata is None or parquet.metadata.num_rows != total_rows:
-        raise OracleMismatch(
+        raise OracleMismatchError(
             'Parquet footer row count differs from raw sources'
         )
     validate_manifest_counts(manifest, source_facts, total_rows)
@@ -321,13 +328,13 @@ def _compare_row(
 ) -> None:
     for name in COLUMN_NAMES:
         if observed.get(name) != expected[name]:
-            raise OracleMismatch(
+            raise OracleMismatchError(
                 f'{source_name}: line {line_number} field {name} differs: '
                 f'expected={expected[name]!r}; observed={observed.get(name)!r}'
             )
 
 
-def _update_old_digest(digest: Any, row: dict[str, Any]) -> None:
+def _update_old_digest(digest: Sha256Stream, row: dict[str, Any]) -> None:
     payload = json.dumps(
         [row[name] for name in OLD_COLUMNS],
         default=str,

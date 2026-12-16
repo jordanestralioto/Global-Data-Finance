@@ -30,7 +30,7 @@ def test_signature_read_refuses_a_replacement_symlink(tmp_path: Path) -> None:
     staged = tmp_path / 'archive.zip.part'
     staged.symlink_to(other)
 
-    with pytest.raises(OSError):
+    with pytest.raises(OSError, match=r'archive\.zip\.part'):
         download_transfer._read_signature(staged)
 
     assert other.read_bytes() == b'PK\x03\x04'

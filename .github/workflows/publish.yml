@@ -181,7 +181,7 @@ jobs:
       - name: Static security analysis
         run: >-
           uv run --locked --no-sync python
-          scripts/check-ruff-policy.py --profile security
+          scripts/check_ruff_policy.py --profile security
 
       - name: Check for vulnerable dependencies
         run: >-

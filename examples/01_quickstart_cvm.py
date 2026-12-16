@@ -20,7 +20,7 @@ AUTOMATIC_EXTRACTOR = True  # Set True to also convert the ZIPs to Parquet.
 def main() -> None:
     """Run the CVM quickstart example."""
     cvm = FundamentalStocksDataCVM()
-    print('Starting CVM download...')
+    support.print_status('Starting CVM download...')
     result = cvm.download(
         destination_path=DESTINATION_PATH,
         list_docs=DOCUMENTS,

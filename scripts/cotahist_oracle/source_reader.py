@@ -12,8 +12,8 @@ from datetime import date
 from pathlib import Path
 from typing import Any
 
-from scripts.cotahist_oracle.errors import OracleMismatch
-from scripts.cotahist_oracle.row_digest import new_rows_digest
+from scripts.cotahist_oracle.errors import OracleMismatchError
+from scripts.cotahist_oracle.row_digest import Sha256Stream, new_rows_digest
 from scripts.file_digests import sha256_file
 
 _FILE_PATTERN = re.compile(r'^COTAHIST_A(?P<year>[0-9]{4})\.(ZIP|TXT)$', re.I)
@@ -48,7 +48,7 @@ class SourceFacts:
     last_date: date | None = None
     market_counts: dict[str, int] = field(default_factory=dict)
     unknown_market_counts: dict[str, int] = field(default_factory=dict)
-    rows_digest: Any = field(default_factory=new_rows_digest)
+    rows_digest: Sha256Stream = field(default_factory=new_rows_digest)
 
     def layout_record(self, physical: bytes, line_number: int) -> bytes:
         """Recover the fixed-width row and establish one source encoding."""
@@ -60,17 +60,21 @@ class SourceFacts:
         else:
             label = f'{self.path.name}: line {line_number}'
             if len(physical) < 245 or physical[:2] != b'01':
-                raise OracleMismatch(f'{label}: expected a 245-byte record')
+                raise OracleMismatchError(
+                    f'{label}: expected a 245-byte record'
+                )
             try:
                 text = physical.decode('utf-8')
                 layout = text.encode('latin-1')
             except UnicodeError as error:
-                raise OracleMismatch(f'{label}: invalid encoding') from error
+                raise OracleMismatchError(
+                    f'{label}: invalid encoding'
+                ) from error
             if len(text) != 245:
-                raise OracleMismatch(f'{label}: expected 245 characters')
+                raise OracleMismatchError(f'{label}: expected 245 characters')
             self.utf8_quotes += 1
         if self.utf8_quotes and self.has_latin1_quotes:
-            raise OracleMismatch(
+            raise OracleMismatchError(
                 f'{self.path.name}: mixed encodings at line {line_number}'
             )
         return layout
@@ -80,7 +84,7 @@ def inspect_source(path: Path) -> SourceFacts:
     """Inspect a COTAHIST file and collect independently validated facts."""
     match = _FILE_PATTERN.fullmatch(path.name)
     if match is None or not path.is_file():
-        raise OracleMismatch(f'invalid COTAHIST input path: {path}')
+        raise OracleMismatchError(f'invalid COTAHIST input path: {path}')
     year = int(match.group('year'))
     member = _resolve_member(path, year)
     digest = hashlib.sha256()
@@ -119,13 +123,13 @@ def _resolve_member(path: Path, year: int) -> str:
                 ):
                     candidates.append(info.filename)
             if len(candidates) != 1:
-                raise OracleMismatch(
+                raise OracleMismatchError(
                     f'{path.name}: expected one root COTAHIST member, found '
                     f'{len(candidates)}'
                 )
             return candidates[0]
     except (OSError, zipfile.BadZipFile) as error:
-        raise OracleMismatch(
+        raise OracleMismatchError(
             f'{path.name}: cannot open ZIP: {error}'
         ) from error
 
@@ -151,7 +155,7 @@ def iter_bounded_lines(path: Path, member: str) -> Iterator[tuple[int, bytes]]:
         while raw_line := stream.readline(max_bytes + 1):
             line_number += 1
             if len(raw_line) > max_bytes:
-                raise OracleMismatch(
+                raise OracleMismatchError(
                     f'{path.name}: physical line {line_number} exceeds '
                     f'{max_bytes} bytes'
                 )
@@ -176,17 +180,21 @@ def validate_header(
         or source.quote_count
         or source.trailer is not None
     ):
-        raise OracleMismatch(
+        raise OracleMismatchError(
             f'{source.path.name}: duplicate or misplaced header at line '
             f'{line_number}'
         )
     if record[2:15] != f'COTAHIST.{source.year:04d}'.encode():
-        raise OracleMismatch(f'{source.path.name}: invalid header file id')
+        raise OracleMismatchError(
+            f'{source.path.name}: invalid header file id'
+        )
     if record[15:23] != b'BOVESPA ':
-        raise OracleMismatch(f'{source.path.name}: invalid header origin')
+        raise OracleMismatchError(f'{source.path.name}: invalid header origin')
     generation_date = _parse_control_date(record[23:31], source.path.name)
     if record[31:245] != b' ' * 214:
-        raise OracleMismatch(f'{source.path.name}: invalid header reserve')
+        raise OracleMismatchError(
+            f'{source.path.name}: invalid header reserve'
+        )
     return generation_date
 
 
@@ -199,15 +207,17 @@ def validate_trailer(
         or source.trailer is not None
         or not source.quote_count
     ):
-        raise OracleMismatch(
+        raise OracleMismatchError(
             f'{source.path.name}: misplaced trailer at line {line_number}'
         )
     if record[2:31] != source.header[2:31]:
-        raise OracleMismatch(
+        raise OracleMismatchError(
             f'{source.path.name}: header/trailer identity differs'
         )
     if record[42:245] != b' ' * 203:
-        raise OracleMismatch(f'{source.path.name}: invalid trailer reserve')
+        raise OracleMismatchError(
+            f'{source.path.name}: invalid trailer reserve'
+        )
     count = record[31:42]
     require_ascii_digits(count, f'{source.path.name}: trailer count')
     source.declared_count = int(count)
@@ -221,7 +231,7 @@ def _parse_control_date(raw_value: bytes, source_name: str) -> date:
             int(raw_value[0:4]), int(raw_value[4:6]), int(raw_value[6:8])
         )
     except ValueError as error:
-        raise OracleMismatch(
+        raise OracleMismatchError(
             f'{source_name}: invalid generation date'
         ) from error
 
@@ -229,7 +239,7 @@ def _parse_control_date(raw_value: bytes, source_name: str) -> date:
 def require_ascii_digits(value: bytes, label: str) -> None:
     """Require a byte field to contain only ASCII digits."""
     if not value or not value.isascii() or not value.isdigit():
-        raise OracleMismatch(f'{label} must contain ASCII digits')
+        raise OracleMismatchError(f'{label} must contain ASCII digits')
 
 
 def source_sort_key(path: Path) -> tuple[int, str, str]:

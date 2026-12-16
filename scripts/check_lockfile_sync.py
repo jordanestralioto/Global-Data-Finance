@@ -261,8 +261,8 @@ def check_manifest_lockfile_sync(
 ) -> list[str]:
     """Verify staged manifests; true deletions still require lock sync.
 
-    Rename and copy sources are represented only as ``old_path`` on their
-    change record, so they are not mistaken for deleted manifests.
+    A rename or copy is one record at its destination path, so its source is
+    not mistaken for a deleted manifest.
     """
     root = repo_root or Path.cwd()
     if staged_changes is not None:

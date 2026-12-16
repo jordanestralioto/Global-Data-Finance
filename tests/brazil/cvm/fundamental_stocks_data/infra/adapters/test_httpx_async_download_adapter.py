@@ -483,7 +483,7 @@ class TestHttpxAsyncDownloadAdapterDownloadAndExtract:
         'globaldatafinance.brazil.cvm.ingestion.http.remove_owned_staging_file'
     )
     async def test_download_and_extract_without_automatic_extractor(
-        self, _mock_remove, tmp_path
+        self, mock_remove, tmp_path
     ):
         output_dir = tmp_path / 'output'
         output_dir.mkdir()
@@ -523,6 +523,7 @@ class TestHttpxAsyncDownloadAdapterDownloadAndExtract:
         assert 'DRE_2023' in result.successful_downloads
 
         mock_extractor.extract.assert_not_called()
+        mock_remove.assert_not_called()
 
     @patch(
         'globaldatafinance.brazil.cvm.ingestion.http.remove_owned_staging_file'
@@ -680,7 +681,7 @@ class TestHttpxAsyncDownloadAdapterDownloadAndExtract:
         'globaldatafinance.brazil.cvm.ingestion.http.remove_owned_staging_file'
     )
     async def test_download_and_extract_extraction_error(
-        self, _mock_remove, tmp_path
+        self, mock_remove, tmp_path
     ):
         output_dir = tmp_path / 'output'
         output_dir.mkdir()
@@ -723,6 +724,7 @@ class TestHttpxAsyncDownloadAdapterDownloadAndExtract:
         assert result.error_count_downloads == 1
         assert 'DRE_2023' in result.failed_downloads
         assert 'ExtractionFailed' in result.failed_downloads['DRE_2023']
+        mock_remove.assert_not_called()
 
     @patch(
         'globaldatafinance.brazil.cvm.ingestion.http.remove_owned_staging_file'
@@ -775,7 +777,7 @@ class TestHttpxAsyncDownloadAdapterDownloadAndExtract:
         'globaldatafinance.brazil.cvm.ingestion.http.remove_owned_staging_file'
     )
     async def test_download_and_extract_unexpected_extraction_error(
-        self, _mock_remove, tmp_path
+        self, mock_remove, tmp_path
     ):
         output_dir = tmp_path / 'output'
         output_dir.mkdir()
@@ -815,6 +817,7 @@ class TestHttpxAsyncDownloadAdapterDownloadAndExtract:
 
         assert result.error_count_downloads == 1
         assert 'UnexpectedError' in result.failed_downloads['DRE_2023']
+        mock_remove.assert_not_called()
 
     async def test_download_and_extract_download_failure(self, tmp_path):
         mock_extractor = MagicMock()

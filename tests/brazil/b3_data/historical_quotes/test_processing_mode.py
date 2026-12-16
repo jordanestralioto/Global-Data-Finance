@@ -33,7 +33,9 @@ class TestProcessingModeEnumB3:
         assert ProcessingModeEnumB3('slow') == ProcessingModeEnumB3.SLOW
 
     def test_invalid_value_raises_error(self):
-        with pytest.raises(ValueError):
+        with pytest.raises(
+            ValueError, match="'invalid' is not a valid ProcessingModeEnumB3"
+        ):
             ProcessingModeEnumB3('invalid')
 
     def test_case_sensitive_comparison(self):

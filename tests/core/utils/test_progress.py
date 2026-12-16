@@ -65,12 +65,14 @@ class TestSimpleProgressBar:
         self, error_type, capsys
     ):
         """Errors and cancellation close the line at the observed count."""
-        with (
-            pytest.raises(error_type),
-            SimpleProgressBar(total=2, desc='B3') as bar,
-        ):
-            bar.update()
-            raise error_type
+
+        def fail_after_one_update() -> None:
+            with SimpleProgressBar(total=2, desc='B3') as bar:
+                bar.update()
+                raise error_type
+
+        with pytest.raises(error_type):
+            fail_after_one_update()
 
         output = capsys.readouterr().out
         assert '1/2 (50%)' in output

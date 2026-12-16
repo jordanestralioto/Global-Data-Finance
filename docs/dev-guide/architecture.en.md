@@ -93,7 +93,7 @@ and English. Keep dependencies acyclic and restrict `__init__.py` to explicit
 exports of names defined inside its own package; a type owned elsewhere is
 exported by the `__init__.py` of a package that contains its defining module, as
 the root does with `DownloadResultCVM`. The `init-imports` hook
-(`scripts/check-init-imports.py`) blocks both the direct import and a re-export
+(`scripts/check_init_imports.py`) blocks both the direct import and a re-export
 through a submodule. Sources under `brazil/` stay mutually independent through
 the import-linter contract, including new ones. A new top-level area in
 `globaldatafinance` must join the layered contract in `pyproject.toml`; the

@@ -53,44 +53,15 @@ def build_integrity_report(
         and intentional_exclusions == 0
         and raw_quotes == written_rows == verified_rows
     )
-    unknown_counts: dict[str, int] = {}
-    warnings: list[dict[str, Any]] = []
-    for source in selected_sources:
-        for code, count in source.unknown_market_counts:
-            unknown_counts[code] = unknown_counts.get(code, 0) + count
-        for warning in source.warnings:
-            warnings.append(
-                {
-                    'code': warning.code,
-                    'source': source.path.name,
-                    'count': warning.count,
-                    'explanation': warning.explanation,
-                }
-            )
-        if source.raw_quotes and source.selected_quotes == 0:
-            warnings.append(
-                {
-                    'code': 'NO_SELECTED_QUOTES',
-                    'source': source.path.name,
-                    'count': source.intentional_exclusions,
-                    'explanation': (
-                        'The source passed validation, but the requested '
-                        'market selection excluded every quotation.'
-                    ),
-                }
-            )
-    for duplicate in ignored_duplicate_sources:
-        warnings.append(
-            {
-                'code': 'IGNORED_EQUIVALENT_TXT',
-                'source': Path(duplicate).name,
-                'count': 1,
-                'explanation': (
-                    'The TXT source was fully validated and its uncompressed '
-                    'bytes matched the selected ZIP source.'
-                ),
-            }
-        )
+    warnings = [
+        warning
+        for source in selected_sources
+        for warning in _source_warnings(source)
+    ]
+    warnings.extend(
+        _duplicate_warning(duplicate)
+        for duplicate in ignored_duplicate_sources
+    )
     sources = [
         _source_report(
             source,
@@ -100,11 +71,7 @@ def build_integrity_report(
         )
         for source in selected_sources
     ]
-    source_dates = [
-        value
-        for source in selected_sources
-        for value in (source.first_trading_date, source.last_trading_date)
-    ]
+    source_first_date, source_last_date = _source_date_range(selected_sources)
     method = (
         'bounded full Parquet readback against preflight source digests'
         if readback is not None
@@ -130,24 +97,84 @@ def build_integrity_report(
         'verified_rows': verified_rows,
         'selection_complete': selection_complete,
         'source_complete': source_complete,
-        'source_first_trading_date': _date_text(min(source_dates))
-        if source_dates
-        else None,
-        'source_last_trading_date': _date_text(max(source_dates))
-        if source_dates
-        else None,
+        'source_first_trading_date': source_first_date,
+        'source_last_trading_date': source_last_date,
         'output_first_trading_date': _date_text(readback.first_trading_date)
         if readback is not None
         else None,
         'output_last_trading_date': _date_text(readback.last_trading_date)
         if readback is not None
         else None,
-        'unknown_market_counts': dict(sorted(unknown_counts.items())),
+        'unknown_market_counts': _unknown_market_counts(selected_sources),
         'warnings': warnings,
         'sources': sources,
         'ignored_duplicate_sources': list(ignored_duplicate_sources),
         'output_sha256': output_sha256,
     }
+
+
+def _source_warnings(source: ValidatedCotahistSource) -> list[dict[str, Any]]:
+    """Attribute validation warnings and a fully excluded selection."""
+    warnings: list[dict[str, Any]] = [
+        {
+            'code': warning.code,
+            'source': source.path.name,
+            'count': warning.count,
+            'explanation': warning.explanation,
+        }
+        for warning in source.warnings
+    ]
+    if source.raw_quotes and source.selected_quotes == 0:
+        warnings.append(
+            {
+                'code': 'NO_SELECTED_QUOTES',
+                'source': source.path.name,
+                'count': source.intentional_exclusions,
+                'explanation': (
+                    'The source passed validation, but the requested '
+                    'market selection excluded every quotation.'
+                ),
+            }
+        )
+    return warnings
+
+
+def _duplicate_warning(duplicate: str) -> dict[str, Any]:
+    """Explain why an equivalent TXT source was validated but not used."""
+    return {
+        'code': 'IGNORED_EQUIVALENT_TXT',
+        'source': Path(duplicate).name,
+        'count': 1,
+        'explanation': (
+            'The TXT source was fully validated and its uncompressed '
+            'bytes matched the selected ZIP source.'
+        ),
+    }
+
+
+def _unknown_market_counts(
+    sources: Sequence[ValidatedCotahistSource],
+) -> dict[str, int]:
+    """Sum unmapped market codes across sources, ordered by code."""
+    counts: dict[str, int] = {}
+    for source in sources:
+        for code, count in source.unknown_market_counts:
+            counts[code] = counts.get(code, 0) + count
+    return dict(sorted(counts.items()))
+
+
+def _source_date_range(
+    sources: Sequence[ValidatedCotahistSource],
+) -> tuple[str | None, str | None]:
+    """Return the ISO trading-date bounds observed across selected sources."""
+    dates = [
+        value
+        for source in sources
+        for value in (source.first_trading_date, source.last_trading_date)
+    ]
+    if not dates:
+        return None, None
+    return _date_text(min(dates)), _date_text(max(dates))
 
 
 def _source_report(

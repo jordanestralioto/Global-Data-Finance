@@ -27,7 +27,7 @@ git switch -c fix/cotahist-validation develop
   docstrings Google e mantenha o formato Ruff de 79 caracteres.
 - Em `src/`, importe PyArrow dentro das funções que o usam. O Ruff (TID253,
   perfil `base`) bloqueia import no nível do módulo, exceto nos módulos de
-  fronteira listados em `scripts/check-ruff-policy.py`.
+  fronteira listados em `scripts/check_ruff_policy.py`.
 - Use `_` para helpers restritos ao módulo. Um nome compartilhado entre
   módulos não se torna, por isso, parte da API pública. Mantenha estado mutável
   privado e exponha operações quando outro módulo precisar acessá-lo.
@@ -59,9 +59,9 @@ Os hooks instalados distribuem as verificações por custo:
 
 | Estágio | O que verifica |
 | --- | --- |
-| `pre-commit` | Integridade do diff, lockfile, sintaxe, formatação, lint e contratos. |
+| `pre-commit` | Integridade do diff, lockfile, sintaxe, formatação, lint (limites estruturais, complexidade cognitiva, SAST/Bandit, snapshot de política e ratchet de baselines) e contratos. |
 | `commit-msg` | Formato Conventional Commits. |
-| `pre-push` | Snapshot enviado, tipos, testes com cobertura e auditoria de dependências. |
+| `pre-push` | Snapshot enviado, histórico de segredos, lint/SAST/complexidade, código morto (Vulture), tipos, testes com cobertura e auditoria de dependências. |
 
 As entradas canônicas ficam em `.pre-commit-config.yaml` e `pyproject.toml`.
 Para reproduzir o estágio completo de push, execute
@@ -98,6 +98,40 @@ baseados em diff podem retornar `SKIP` mesmo com `--all-files`; isso não
 comprova aprovação desses gates. O Gitleaks local examina o índice; a CI também
 verifica o checkout completo.
 
+### Baselines de dívida e snapshot de política
+
+Os gates estritos de lint, complexidade cognitiva, código morto e SAST usam
+baselines por identidade de achado (`.ruff-strict-baseline.json`,
+`.complexipy-baseline.json`, `.vulture-baseline.json`, `.bandit-baseline.json`
+e `.gitleaks-history-baseline.json`), além de `.max-lines-baseline.json`:
+
+- `NEW`: achado novo que não existe na baseline. Corrija no código; nunca
+  absorva um achado novo na baseline.
+- `GREW`: rotina já listada em `.complexipy-baseline.json` ultrapassou o teto
+  de complexidade cognitiva registrado. Simplifique a rotina até voltar ao
+  limite ou abaixo do teto anterior.
+- `STALE`: achado antigo foi resolvido. Remova a entrada resolvida (ou reduza
+  sua contagem/teto) no arquivo de baseline.
+
+A opção `--write-baseline` dos scripts de gate é permitida apenas na adoção
+inicial de uma baseline nova ou para podar entradas `STALE` após corrigir
+dívida; quando a baseline já existe, `--write-baseline` recusa adicionar
+achados ou elevar contagens e tetos. Além disso, o hook `baseline-ratchet`
+(`scripts/check_baseline_ratchet.py`) falha no `pre-commit`, no `pre-push` e na
+CI sempre que uma baseline rastreada ganha achados, aumenta contagens ou tetos,
+é removida ou é reintroduzida em relação ao `HEAD` (ou ao intervalo enviado).
+Qualquer expansão deliberada de dívida — como após atualizar um analisador —
+exige revisão e aprovação explícitas.
+
+O hook `lint-policy` (`scripts/check_lint_policy.py` com
+`scripts/print_lint_policy.py`) congela em `.lint-policy.snapshot` a política
+efetiva do `.ruff-strict.toml`, das regras de teste (`PT`, `B011`), dos perfis
+de `check_ruff_policy.py` e dos limites, escopos e flags de `complexipy`,
+`vulture`, `bandit` e `baseline-ratchet` (incluindo os hooks correspondentes em
+`.pre-commit-config.yaml`). Nunca regere `.lint-policy.snapshot` apenas para
+fazer um gate passar; atualize o snapshot somente no mesmo commit revisado de
+uma mudança deliberada de política ou de atualização de ferramenta.
+
 ## Enviar o PR
 
 Revise o diff e adicione somente os caminhos da alteração. Formatação automática
@@ -110,6 +144,20 @@ git commit -m "fix: validate COTAHIST inputs before writing"
 Descreva o problema, o comportamento final, os comandos de validação e os checks
 pulados ou dependentes de ambiente externo. Para exclusões ou consolidações de
 testes, registre a justificativa em `.test-integrity-policy.json`.
+
+Uma redução líquida de asserções num arquivo de teste exige uma entrada em
+`allowed_assertion_reductions` com `diff_sha256`, `reason` e
+`replacement_test_ids`. Depois de colocar o teste no índice, gere o hash com:
+
+```bash
+uv run --locked --no-sync python scripts/check_test_integrity.py --print-hash
+```
+
+O comando imprime o hash exigido de cada arquivo de teste no índice. Quando o
+arquivo já perdeu asserções desde a tag base, o hash é o do patch acumulado
+desde essa tag, o mesmo que os commits seguintes e a CI verificam. Qualquer nova
+alteração no arquivo invalida o hash e exige renovar a entrada. Para inspecionar
+arquivos já commitados, use `--print-hash --range <tag>...HEAD`.
 
 ## Dependências e tooling interno
 

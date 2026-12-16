@@ -8,11 +8,17 @@ from concurrent.futures import (
     Future,
 )
 from concurrent.futures.process import BrokenProcessPool
+from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, Protocol
+from typing import Protocol
 
 from .....core import SimpleProgressBar, get_logger
-from ..async_execution import run_blocking_phase
+from ..async_execution import (
+    CancellationEvent,
+    CancellationSignal,
+    CancellationTrigger,
+    run_blocking_phase,
+)
 from ..executors import create_b3_executor, process_pool_failure_message
 from ..models import ValidatedCotahistSource
 from ..processing import ProcessingModeEnumB3
@@ -21,7 +27,7 @@ from .process_worker import init_worker, process_source_worker
 from .resource_policy import ResourcePolicyB3
 from .retry import retry_unpublished_io
 from .types import SourceExtractionResult
-from .zip_processor import ProcessingCancelled, ZipProcessorB3
+from .zip_processor import ProcessingCancelledError, ZipProcessorB3
 
 logger = get_logger(__name__)
 
@@ -53,6 +59,22 @@ class ExtractionState:
         self.effective_worker_limit: int = 1
 
 
+@dataclass(frozen=True)
+class _SourceRun:
+    """Inputs shared by every source submitted during one scheduling run."""
+
+    sources: list[str]
+    target_tpmerc_codes: set[str]
+    staging_dir: Path
+    executor: Executor
+    cancel_event: CancellationEvent | None
+    use_processes: bool
+    worker_limit: int
+    source_descriptors: dict[str, ValidatedCotahistSource] | None
+    all_markets: bool
+    schema_metadata: dict[bytes, bytes] | None
+
+
 class ExtractionSchedulerB3:
     """Schedules extraction tasks across threads or spawned child processes."""
 
@@ -76,7 +98,7 @@ class ExtractionSchedulerB3:
         self,
         source_count: int,
         worker_limit: int,
-    ) -> tuple[Executor, Any | None, bool]:
+    ) -> tuple[Executor, CancellationEvent | None, bool]:
         """Instantiate configured thread or process worker executor."""
         return create_b3_executor(
             source_count,
@@ -94,7 +116,7 @@ class ExtractionSchedulerB3:
         temp_output: Path,
         *,
         use_processes: bool,
-        cancel_event: Any | None,
+        cancel_event: CancellationSignal | None,
         source_descriptor: ValidatedCotahistSource | None,
         all_markets: bool,
         schema_metadata: dict[bytes, bytes] | None,
@@ -143,7 +165,7 @@ class ExtractionSchedulerB3:
             try:
                 state.results[index] = task.result()
                 self.resource_policy.collect_after_critical_flush()
-            except ProcessingCancelled:
+            except ProcessingCancelledError:
                 raise
             except Exception as error:
                 logger.exception('B3 source failed: %s', source)
@@ -162,7 +184,7 @@ class ExtractionSchedulerB3:
     @staticmethod
     async def _shutdown_executor(
         executor: _ShutdownExecutor,
-        cancel_event: Any | None,
+        cancel_event: CancellationTrigger | None,
         *,
         cancel_futures: bool,
     ) -> None:
@@ -183,7 +205,7 @@ class ExtractionSchedulerB3:
         source_descriptor: ValidatedCotahistSource | None,
         all_markets: bool,
         schema_metadata: dict[bytes, bytes] | None,
-        cancel_event: Any | None,
+        cancel_event: CancellationSignal | None,
     ) -> SourceExtractionResult:
         """Retry only a transient unpublished source worker operation."""
         processor = ZipProcessorB3(
@@ -202,6 +224,47 @@ class ExtractionSchedulerB3:
                 schema_metadata=schema_metadata,
             )
         )
+
+    async def _admit_sources(
+        self,
+        run: _SourceRun,
+        active: dict[asyncio.Future[SourceExtractionResult], tuple[int, str]],
+        next_index: int,
+        state: ExtractionState,
+    ) -> tuple[int, bool]:
+        """Submit sources until the worker limit fills or admission stops.
+
+        Returns:
+            The next unsubmitted source index, and whether admission stopped
+            because resources did not recover.
+        """
+        while next_index < len(run.sources) and len(active) < run.worker_limit:
+            if not await self.resource_policy.await_admission():
+                state.errors['resources'] = (
+                    'B3 extraction stopped because resources did not recover'
+                )
+                return next_index, True
+            source = run.sources[next_index]
+            submitted = self._submit_source(
+                run.executor,
+                source,
+                run.target_tpmerc_codes,
+                run.staging_dir / 'sources' / f'{next_index:05d}.parquet',
+                use_processes=run.use_processes,
+                cancel_event=run.cancel_event,
+                source_descriptor=(
+                    run.source_descriptors.get(source)
+                    if run.source_descriptors is not None
+                    else None
+                ),
+                all_markets=run.all_markets,
+                schema_metadata=run.schema_metadata,
+            )
+            future = asyncio.wrap_future(submitted)
+            future.add_done_callback(_observe_source_result)
+            active[future] = (next_index, source)
+            next_index += 1
+        return next_index, False
 
     async def run_sources(
         self,
@@ -234,45 +297,27 @@ class ExtractionSchedulerB3:
             state.effective_backend = 'process' if use_processes else 'thread'
             state.effective_worker_limit = worker_limit
 
+            run = _SourceRun(
+                sources=sources,
+                target_tpmerc_codes=target_tpmerc_codes,
+                staging_dir=staging_dir,
+                executor=executor,
+                cancel_event=cancel_event,
+                use_processes=use_processes,
+                worker_limit=worker_limit,
+                source_descriptors=source_descriptors,
+                all_markets=all_markets,
+                schema_metadata=schema_metadata,
+            )
             try:
                 while active or next_index < len(sources):
-                    while (
-                        not admission_stopped
-                        and next_index < len(sources)
-                        and len(active) < worker_limit
-                    ):
-                        if not await self.resource_policy.await_admission():
-                            state.errors['resources'] = (
-                                'B3 extraction stopped because resources did '
-                                'not recover'
-                            )
-                            admission_stopped = True
-                            break
-                        source = sources[next_index]
-                        temp_output = (
-                            staging_dir
-                            / 'sources'
-                            / f'{next_index:05d}.parquet'
+                    if not admission_stopped:
+                        (
+                            next_index,
+                            admission_stopped,
+                        ) = await self._admit_sources(
+                            run, active, next_index, state
                         )
-                        submitted = self._submit_source(
-                            executor,
-                            source,
-                            target_tpmerc_codes,
-                            temp_output,
-                            use_processes=use_processes,
-                            cancel_event=cancel_event,
-                            source_descriptor=(
-                                source_descriptors.get(source)
-                                if source_descriptors is not None
-                                else None
-                            ),
-                            all_markets=all_markets,
-                            schema_metadata=schema_metadata,
-                        )
-                        future = asyncio.wrap_future(submitted)
-                        future.add_done_callback(_observe_source_result)
-                        active[future] = (next_index, source)
-                        next_index += 1
 
                     if not active:
                         break
@@ -288,7 +333,7 @@ class ExtractionSchedulerB3:
             except BrokenProcessPool as error:
                 logger.exception('B3 worker pool failed during submission')
                 state.errors['executor'] = process_pool_failure_message(error)
-            except (asyncio.CancelledError, ProcessingCancelled):
+            except (asyncio.CancelledError, ProcessingCancelledError):
                 await self._shutdown_executor(
                     executor,
                     cancel_event,

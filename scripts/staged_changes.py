@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Inspect staged Git changes without flattening rename/copy relationships."""
+"""Inspect staged Git changes; rename and copy sources are not deletions."""
 
 from __future__ import annotations
 
@@ -13,10 +13,9 @@ from scripts.workspace_members import GitInspectionError, normalize_path
 
 @dataclass(frozen=True)
 class StagedChange:
-    """One staged change, retaining both sides of renames and copies."""
+    """One staged change at its effective path after a rename or copy."""
 
     status: str
-    old_path: str | None
     new_path: str
 
 
@@ -41,23 +40,19 @@ def _parse_name_status(output: str) -> list[StagedChange]:
                     'malformed Git name-status output for rename/copy'
                 )
             changes.append(
-                StagedChange(
-                    kind,
-                    normalize_path(fields[index]),
-                    normalize_path(fields[index + 1]),
-                )
+                StagedChange(kind, normalize_path(fields[index + 1]))
             )
             index += 2
             continue
         if index >= len(fields):
             raise GitInspectionError('malformed Git name-status output')
-        changes.append(StagedChange(kind, None, normalize_path(fields[index])))
+        changes.append(StagedChange(kind, normalize_path(fields[index])))
         index += 1
     return changes
 
 
 def get_staged_changes(repo_root: Path | None = None) -> list[StagedChange]:
-    """Return staged changes with rename and copy relationships intact."""
+    """Return staged changes, keeping renames and copies as one record."""
     try:
         result = run_process(
             ['git', 'diff', '--cached', '--name-status', '-z', '-M', '-C'],

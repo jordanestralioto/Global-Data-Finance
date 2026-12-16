@@ -23,13 +23,13 @@ environment or dependency work. Run every other Python tool through
 | Run the structural test-quality gate | `uv run --locked --no-sync python scripts/check_test_quality.py`                                                                 |
 | Run local COTAHIST fast tests        | `COTAHIST_PATH=./cotahist_b3_local COTAHIST_TEST_YEAR=2023 uv run --locked --no-sync pytest -m "real_data and not slow"`         |
 | Type-check product code              | `uv run --locked --no-sync mypy src --pretty`                                                                                    |
-| Run the complete Ruff contract       | `uv run --locked --no-sync python scripts/check-ruff-policy.py --profile all`                                                    |
+| Run the complete Ruff contract       | `uv run --locked --no-sync python scripts/check_ruff_policy.py --profile all`                                                    |
 | Audit dependencies                   | `uv run --locked --no-sync python scripts/audit_locked_dependencies.py`                                                          |
 | Build documentation strictly         | `uv run --locked --no-sync mkdocs build --strict`                                                                                |
 | Build the distribution               | `uv build`                                                                                                                       |
 
 Coverage policy lives in `pyproject.toml`, not `pytest.ini`.
-`scripts/check-ruff-policy.py` runs path-scoped `ruff check` profiles and
+`scripts/check_ruff_policy.py` runs path-scoped `ruff check` profiles and
 validates the format configuration; the `ruff-format` pre-commit hook formats
 the code.
 
@@ -89,7 +89,7 @@ globally.
   casually.
 - In `src/`, import PyArrow inside the functions that use it. The Ruff
   `TID253` check in the `base` profile blocks module-level imports, except in
-  the boundary modules listed in `scripts/check-ruff-policy.py`.
+  the boundary modules listed in `scripts/check_ruff_policy.py`.
 - After a clean cutover, remove dead code, compatibility paths, duplicated
   ownership, and stale documentation unless compatibility is an explicit
   requirement.
@@ -118,7 +118,7 @@ Code owners, relative to `src/globaldatafinance/`; the
 | Shared base exceptions                          | `macro_exceptions/`                             |
 
 Layer and independence contracts live in `[tool.importlinter]` in
-[pyproject.toml](pyproject.toml); `scripts/check-import-cycles.py` blocks import
+[pyproject.toml](pyproject.toml); `scripts/check_import_cycles.py` blocks import
 cycles.
 
 Open only the document that answers the current question:

@@ -225,7 +225,8 @@ async def test_concurrent_source_change_at_final_checkpoint_preserves_output(
         mutator.cancel()
         await asyncio.gather(mutator, return_exceptions=True)
 
-    assert checkpoint.is_set() and changed.is_set()
+    assert checkpoint.is_set()
+    assert changed.is_set()
     _assert_failed_publication(dict(result), output, before)
     expected = 'source changed' if mutation == 'append' else 'Cannot recheck'
     assert expected in ' '.join(result['errors'].values())

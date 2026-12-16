@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import json
 import re
+from collections.abc import Iterator
 from functools import cache
 from pathlib import Path
 
@@ -62,27 +63,35 @@ def _quoted_values(value: str) -> list[str]:
 
 
 def _parse_pnpm_workspace(content: str) -> list[str]:
-    patterns: list[str] = []
-    in_packages = False
-    for line in content.splitlines():
-        without_comment = line.split('#', 1)[0]
-        stripped = without_comment.strip()
-        indent = len(without_comment) - len(without_comment.lstrip())
-        if not in_packages:
-            if not stripped.startswith('packages:'):
-                continue
+    lines = [line.split('#', 1)[0] for line in content.splitlines()]
+    for index, line in enumerate(lines):
+        stripped = line.strip()
+        if stripped.startswith('packages:'):
             inline = stripped.partition(':')[2].strip()
             if inline:
-                patterns.extend(_quoted_values(inline))
-                if not patterns and inline.startswith('['):
-                    patterns.extend(
-                        item.strip().strip('"\'')
-                        for item in inline.strip('[]').split(',')
-                        if item.strip()
-                    )
-                return patterns
-            in_packages = True
-            continue
+                return _inline_pnpm_packages(inline)
+            return _pnpm_block_items(lines[index + 1 :])
+    return []
+
+
+def _inline_pnpm_packages(inline: str) -> list[str]:
+    """Read an inline ``packages:`` value as quoted or bare flow items."""
+    patterns = _quoted_values(inline)
+    if not patterns and inline.startswith('['):
+        patterns = [
+            item.strip().strip('"\'')
+            for item in inline.strip('[]').split(',')
+            if item.strip()
+        ]
+    return patterns
+
+
+def _pnpm_block_items(lines: list[str]) -> list[str]:
+    """Collect block-sequence items until the next top-level mapping key."""
+    patterns: list[str] = []
+    for line in lines:
+        stripped = line.strip()
+        indent = len(line) - len(line.lstrip())
         if indent == 0 and stripped and ':' in stripped:
             break
         if stripped.startswith('-'):
@@ -127,32 +136,40 @@ def _toml_workspace_members(
     content = get_workspace_config_content(filename, root)
     if content is None:
         return None
-
-    in_section = False
-    arrays: dict[str, list[str]] = {}
-    lines = content.splitlines()
-    index = 0
-    while index < len(lines):
-        line = lines[index].split('#', 1)[0].strip()
-        if line.startswith('['):
-            in_section = line == f'[{section}]'
-            index += 1
-            continue
-        if in_section and '=' in line:
-            key, _, value = line.partition('=')
-            key = key.strip()
-            if key in {'members', 'exclude'}:
-                array_text = value
-                while ']' not in array_text and index + 1 < len(lines):
-                    index += 1
-                    array_text += lines[index].split('#', 1)[0]
-                if ']' in array_text:
-                    arrays[key] = _quoted_values(array_text)
-        index += 1
-
+    arrays = _toml_section_arrays(content, section)
     members = arrays.get('members', [])
     excludes = [f'!{item}' for item in arrays.get('exclude', [])]
     return [*members, *excludes]
+
+
+def _toml_section_arrays(content: str, section: str) -> dict[str, list[str]]:
+    """Read the quoted ``members`` and ``exclude`` arrays of one table."""
+    in_section = False
+    arrays: dict[str, list[str]] = {}
+    lines = iter(content.splitlines())
+    for raw_line in lines:
+        line = raw_line.split('#', 1)[0].strip()
+        if line.startswith('['):
+            in_section = line == f'[{section}]'
+            continue
+        key, separator, value = line.partition('=')
+        key = key.strip()
+        if in_section and separator and key in {'members', 'exclude'}:
+            array_text = _join_toml_array(value, lines)
+            if ']' in array_text:
+                arrays[key] = _quoted_values(array_text)
+    return arrays
+
+
+def _join_toml_array(value: str, lines: Iterator[str]) -> str:
+    """Append continuation lines until the array closes or input ends."""
+    array_text = value
+    while ']' not in array_text:
+        following = next(lines, None)
+        if following is None:
+            break
+        array_text += following.split('#', 1)[0]
+    return array_text
 
 
 def _get_python_workspace_members(root: Path) -> list[str] | None:

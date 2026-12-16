@@ -3,5 +3,5 @@
 from __future__ import annotations
 
 
-class OracleMismatch(AssertionError):
+class OracleMismatchError(AssertionError):
     """Identify a raw-source or published-artifact disagreement."""

@@ -138,7 +138,7 @@ def main() -> int:
                 if args.revision_range
                 else 'staged shell files'
             )
-            print(f'SKIP [SHELL_SYNTAX]: No {scope} to inspect.')
+            sys.stdout.write(f'SKIP [SHELL_SYNTAX]: No {scope} to inspect.\n')
             return 0
 
         errors = [
@@ -148,20 +148,16 @@ def main() -> int:
             is not None
         ]
     except (GitInspectionError, ShellInspectionError) as err:
-        print(f'ERROR [SHELL_SYNTAX]: {err}', file=sys.stderr)
+        sys.stderr.write(f'ERROR [SHELL_SYNTAX]: {err}\n')
         return 2
 
     if errors:
-        print(
-            'FAIL [SHELL_SYNTAX]: Invalid shell syntax:',
-            file=sys.stderr,
-        )
+        sys.stderr.write('FAIL [SHELL_SYNTAX]: Invalid shell syntax:\n')
         for error in errors:
-            print(f'  • {error}', file=sys.stderr)
-        print(
+            sys.stderr.write(f'  • {error}\n')
+        sys.stderr.write(
             '\nResolution: Fix the shell syntax and rerun the matching '
-            'shell -n command.',
-            file=sys.stderr,
+            'shell -n command.\n'
         )
         return 1
 

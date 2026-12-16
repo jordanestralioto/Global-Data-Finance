@@ -163,21 +163,24 @@ def test_zip_metadata_policy_rejects_win32_namespace_names(
 
 @pytest.mark.unit
 @pytest.mark.parametrize(
-    'name',
+    ('name', 'message'),
     [
-        *_RESERVED_WIN32_BASENAMES,
-        'report?.csv',
-        'report<.csv',
-        'report|.csv',
-        'report.',
-        'report ',
+        *(
+            (name, 'reserved by the Win32 device namespace')
+            for name in _RESERVED_WIN32_BASENAMES
+        ),
+        ('report?.csv', 'contains invalid or path-separator characters'),
+        ('report<.csv', 'contains invalid or path-separator characters'),
+        ('report|.csv', 'contains invalid or path-separator characters'),
+        ('report.', 'cannot end with a space or dot'),
+        ('report ', 'cannot end with a space or dot'),
     ],
 )
 def test_portable_basename_validator_rejects_win32_namespace_names(
-    name: str,
+    name: str, message: str
 ) -> None:
     """Shared basename rules cover names before source-specific translation."""
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError, match=message):
         validate_portable_basename(name)
 
 

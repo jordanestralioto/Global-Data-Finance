@@ -122,7 +122,7 @@ def _inspect_raw_member(
 
 
 def _select_encoding(
-    decoder: Any,
+    decoder: codecs.IncrementalDecoder,
     valid_utf8: bool,
     prefix: bytes,
     defined_cp1252: bool,
@@ -219,7 +219,7 @@ def _compare_rows(
     return row_count, digest.hexdigest()
 
 
-def _parquet_rows(parquet: Any) -> Iterator[list[str]]:
+def _parquet_rows(parquet: pq.ParquetFile) -> Iterator[list[str]]:
     """Yield output records with memory bounded by the stored row groups."""
     max_rows = max(
         (

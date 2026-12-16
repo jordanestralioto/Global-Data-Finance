@@ -47,7 +47,7 @@ requirements, are available in both supported documentation languages:
    uv run --locked --no-sync pytest -m "not slow and not real_data and not perf" \
        --cov --cov-report=term-missing
    uv run --locked --no-sync mypy src --pretty
-   uv run --locked --no-sync python scripts/check-ruff-policy.py --profile all
+   uv run --locked --no-sync python scripts/check_ruff_policy.py --profile all
    uv run --locked --no-sync mkdocs build --strict
    ```
 

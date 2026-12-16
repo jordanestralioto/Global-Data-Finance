@@ -162,13 +162,20 @@ class Campaign:
             existing=self.report['scenario']['existing'],
         )
 
-    def child(self, destination: Path, **kwargs: Any) -> dict[str, Any]:
+    def child(
+        self,
+        destination: Path,
+        *,
+        action: str = 'commit',
+        fault: dict[str, Any] | None = None,
+    ) -> dict[str, Any]:
         """Run the common worker with this scenario's backup policy."""
         return run_child(
             destination,
             self.payload_root,
+            action=action,
             copy_backups=self.report['scenario']['copy_backups'],
-            **kwargs,
+            fault=fault,
         )
 
     def recover(

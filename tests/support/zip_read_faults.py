@@ -6,7 +6,7 @@ import io
 import os
 from collections.abc import Callable
 from pathlib import Path
-from typing import Any, Literal
+from typing import IO, Any, Literal
 
 import pytest
 
@@ -55,11 +55,11 @@ class FailingZipReads:
                     fail_at(target + (0, self.tell(), end)[whence])
                 return super().seek(target, whence)
 
-        real_open = Path.open
+        real_open: Callable[..., IO[Any]] = Path.open
 
         def open_path(
-            path: Path, mode: str = 'r', *args: Any, **kwargs: Any
-        ) -> Any:
+            path: Path, mode: str = 'r', *args: object, **kwargs: object
+        ) -> IO[Any]:
             if mode == 'rb' and selects(str(path)):
                 return _FailingReader(io.FileIO(path, 'r'))
             return real_open(path, mode, *args, **kwargs)

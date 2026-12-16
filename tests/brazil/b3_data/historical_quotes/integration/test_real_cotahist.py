@@ -198,7 +198,8 @@ def _summary(parquet: pq.ParquetFile) -> dict[str, Any]:
         last_date = (
             current_last if last_date is None else max(last_date, current_last)
         )
-    assert first_date is not None and last_date is not None
+    assert first_date is not None
+    assert last_date is not None
     return {
         'row_count': row_count,
         'first_date': first_date,

@@ -11,7 +11,6 @@ from globaldatafinance.brazil.b3_data.historical_quotes.catalog import (
     index_cotahist_catalog,
     resolve_cotahist_sources,
     select_cotahist_file,
-    validate_cotahist_catalog,
 )
 from globaldatafinance.brazil.b3_data.historical_quotes.errors import (
     CotahistCatalogError,
@@ -25,6 +24,7 @@ from tests.support.builders import (
     write_cotahist_zip,
     write_zip,
 )
+from tests.support.cotahist_catalog import validate_cotahist_catalog
 
 pytestmark = pytest.mark.integration
 

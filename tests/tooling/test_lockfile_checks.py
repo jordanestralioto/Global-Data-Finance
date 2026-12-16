@@ -6,7 +6,6 @@ import secrets
 from collections.abc import Callable
 from pathlib import Path
 from subprocess import CompletedProcess
-from typing import Any
 
 import pytest
 
@@ -23,7 +22,7 @@ def _uv_exiting(
     """Return a process runner that simulates one uv exit status."""
 
     def fake_run_process(
-        command: list[str], **_kwargs: Any
+        command: list[str], **_kwargs: object
     ) -> CompletedProcess[str]:
         return CompletedProcess(command, returncode, '', stderr)
 

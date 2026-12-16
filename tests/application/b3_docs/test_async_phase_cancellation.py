@@ -105,9 +105,8 @@ async def test_actual_heavy_phases_allow_async_heartbeat(
     assert result['success'] is True
     assert result['total_records'] == 5_000
     assert ticks
-    assert phase_threads and all(
-        ident != threading.get_ident() for ident in phase_threads
-    )
+    assert phase_threads
+    assert all(ident != threading.get_ident() for ident in phase_threads)
 
 
 @pytest.mark.parametrize(

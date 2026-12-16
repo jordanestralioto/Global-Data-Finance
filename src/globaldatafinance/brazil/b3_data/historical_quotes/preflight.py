@@ -9,12 +9,13 @@ from contextlib import closing
 from dataclasses import dataclass
 from functools import partial
 from pathlib import Path
-from typing import Any, NoReturn
+from typing import NoReturn
 
 from ....core.archive_safety import ArchiveSafetyLimits
 from ....core.utils import SimpleProgressBar
 from ....macro_exceptions import ExtractionError
 from .async_execution import (
+    CancellationSignal,
     check_phase_cancellation,
     set_phase_cancellation,
 )
@@ -106,7 +107,7 @@ def resolve_extraction_sources(
     )
 
 
-def init_preflight_worker(cancel_event: Any) -> None:
+def init_preflight_worker(cancel_event: CancellationSignal) -> None:
     """Bind cooperative cancellation to this child process's phase context."""
     set_phase_cancellation(cancel_event)
 

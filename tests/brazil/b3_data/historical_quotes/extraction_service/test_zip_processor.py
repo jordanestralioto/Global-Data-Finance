@@ -239,7 +239,7 @@ def test_worker_cleanup_failure_is_logged_without_replacing_the_error(
             python_record_limit=1,
             cancel_event=CancelOnceArtifactExists(),
         )
-        expected = extraction_service.zip_processor.ProcessingCancelled
+        expected = extraction_service.zip_processor.ProcessingCancelledError
         message = 'cancelled by parent'
 
     with (

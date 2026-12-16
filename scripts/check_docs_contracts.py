@@ -170,12 +170,11 @@ def extract_code_blocks(content: str) -> list[tuple[int, str, str]]:
                 block_start = idx
                 lang = line[3:].strip()
                 block_lines = []
+        elif line.startswith('```'):
+            in_block = False
+            blocks.append((block_start, lang, '\n'.join(block_lines)))
         else:
-            if line.startswith('```'):
-                in_block = False
-                blocks.append((block_start, lang, '\n'.join(block_lines)))
-            else:
-                block_lines.append(line)
+            block_lines.append(line)
 
     return blocks
 
@@ -296,7 +295,7 @@ def main() -> int:
     repo_root = DOCS_DIR.parent
 
     if not DOCS_DIR.exists():
-        print(f'Docs directory {DOCS_DIR} not found', file=sys.stderr)
+        sys.stderr.write(f'Docs directory {DOCS_DIR} not found\n')
         return 1
 
     all_errors.extend(check_bilingual_parity(DOCS_DIR))
@@ -317,10 +316,10 @@ def main() -> int:
 
     if all_errors:
         for err in all_errors:
-            print(err)
+            sys.stdout.write(f'{err}\n')
         return 1
 
-    print('All documentation contracts passed successfully.')
+    sys.stdout.write('All documentation contracts passed successfully.\n')
     return 0
 
 

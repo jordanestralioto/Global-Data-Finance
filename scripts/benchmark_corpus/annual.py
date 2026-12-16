@@ -2,11 +2,12 @@
 
 from __future__ import annotations
 
+import os
 from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
 
-from scripts.benchmark_support.digests import logical_digest
+from scripts.benchmark_support.digests import directory_digest, logical_digest
 from scripts.benchmark_support.models import ScenarioInput
 
 ANNUAL_B3_YEARS = tuple(range(2000, 2027))
@@ -37,6 +38,54 @@ def annual_corpus_available(path: Path | None) -> bool:
     if path is None or not path.is_dir():
         return False
     return len(_annual_b3_source_paths(path)) == len(ANNUAL_B3_YEARS)
+
+
+def prepare_b3_annual_input(
+    annual_path: Path | None,
+    *,
+    backend: str,
+    processing_mode: str,
+    source_count: int | None,
+    worker_limit: int | None,
+) -> ScenarioInput:
+    """Locate the complete annual corpus under bounded worker settings."""
+    if source_count is not None:
+        raise ValueError(
+            'source_count is not supported for b3_annual; it always '
+            f'uses all {len(ANNUAL_B3_YEARS)} source files'
+        )
+    if worker_limit is not None and worker_limit < 1:
+        raise ValueError(
+            f'worker_limit must be at least 1, got {worker_limit}'
+        )
+    effective_sources = len(ANNUAL_B3_YEARS)
+    effective_limit = (
+        worker_limit
+        if worker_limit is not None
+        else min(effective_sources, os.cpu_count() or 1)
+    )
+    if annual_path is None or not annual_corpus_available(annual_path):
+        return ScenarioInput(
+            'b3_annual',
+            None,
+            0,
+            '',
+            executor_backend=backend,
+            processing_mode=processing_mode,
+            source_count=effective_sources,
+            worker_limit=effective_limit,
+        )
+    return ScenarioInput(
+        'b3_annual',
+        annual_path,
+        0,
+        directory_digest(annual_path),
+        expected_digest=expected_b3_annual_digest(annual_path),
+        executor_backend=backend,
+        processing_mode=processing_mode,
+        source_count=effective_sources,
+        worker_limit=effective_limit,
+    )
 
 
 def expected_b3_annual_digest(path: Path) -> str:

@@ -23,11 +23,9 @@ from scripts import benchmark_support as _support
 from scripts.process_runner import ProcessRunnerError, run_process
 
 ScenarioInput = _support.ScenarioInput
-RssSampler = _support.RssSampler
 _SCENARIOS = _support.SCENARIOS
 _SCHEMA_VERSION = _support.SCHEMA_VERSION
 sha256_file = _support.sha256_file
-write_cvm_zip = _corpus.write_cvm_zip
 _prepare_input = _corpus.prepare_input
 run_parent_scenario = _runtime.run_parent_scenario
 median_records = _runtime.median_records
@@ -137,10 +135,8 @@ def _child_source(arguments: argparse.Namespace) -> ScenarioInput:
     )
 
 
-def _validate_arguments(
-    arguments: argparse.Namespace, selected: tuple[str, ...]
-) -> None:
-    """Reject unsupported benchmark arguments before starting a measurement."""
+def _validate_counts(arguments: argparse.Namespace) -> None:
+    """Reject repeat, row, source, and worker counts below one."""
     if arguments.repeats < 1:
         raise SystemExit('--repeats must be at least one')
     if arguments.rows is not None and arguments.rows < 1:
@@ -149,6 +145,13 @@ def _validate_arguments(
         raise SystemExit('--source-count must be at least one')
     if arguments.worker_limit is not None and arguments.worker_limit < 1:
         raise SystemExit('--worker-limit must be at least one')
+
+
+def _validate_arguments(
+    arguments: argparse.Namespace, selected: tuple[str, ...]
+) -> None:
+    """Reject unsupported benchmark arguments before starting a measurement."""
+    _validate_counts(arguments)
     if arguments.b3_input_format is not None and any(
         scenario not in {'b3_100k', 'b3_250k', 'b3_multi_4x25k'}
         for scenario in selected

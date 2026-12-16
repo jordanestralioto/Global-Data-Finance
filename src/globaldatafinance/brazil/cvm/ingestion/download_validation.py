@@ -7,7 +7,7 @@ import zlib
 from collections.abc import Iterator
 from contextlib import contextmanager
 from pathlib import Path
-from typing import BinaryIO
+from typing import TYPE_CHECKING, BinaryIO
 
 from ....core import get_logger
 from ....core.archive_safety import (
@@ -20,6 +20,9 @@ from ....macro_exceptions import CorruptedZipError
 from .content_defects import ArchiveDefectCVM, describe_error
 from .parquet_metadata import SOURCE_ARCHIVE_SHA256_KEY, SOURCE_MEMBER_KEY
 from .parquet_validation import validate_parquet_data
+
+if TYPE_CHECKING:
+    from pyarrow.parquet import ParquetFile
 
 logger = get_logger(__name__)
 
@@ -212,6 +215,22 @@ def _verify_member_crcs(
     return None
 
 
+def _require_cvm_source(
+    parquet: 'ParquetFile',
+    archive_sha256: str,
+    expected_members: dict[Path, str] | None,
+    parquet_file: Path,
+) -> None:
+    """Reject a Parquet whose footer names another CVM archive or member."""
+    metadata_map = parquet.schema_arrow.metadata or {}
+    if metadata_map.get(SOURCE_ARCHIVE_SHA256_KEY) != archive_sha256.encode(
+        'ascii'
+    ) or metadata_map.get(SOURCE_MEMBER_KEY) != (expected_members or {})[
+        parquet_file
+    ].encode('utf-8'):
+        raise ValueError('Parquet does not match its CVM source')
+
+
 def validate_parquet_files(
     parquet_files: list[Path],
     doc_name: str,
@@ -258,17 +277,12 @@ def validate_parquet_files(
                 parquet_file, page_checksum_verification=True
             ) as parquet:
                 if expected_archive_sha256 is not None:
-                    metadata_map = parquet.schema_arrow.metadata or {}
-                    if metadata_map.get(
-                        SOURCE_ARCHIVE_SHA256_KEY
-                    ) != expected_archive_sha256.encode(
-                        'ascii'
-                    ) or metadata_map.get(SOURCE_MEMBER_KEY) != (
-                        expected_members or {}
-                    )[parquet_file].encode('utf-8'):
-                        raise ValueError(
-                            'Parquet does not match its CVM source'
-                        )
+                    _require_cvm_source(
+                        parquet,
+                        expected_archive_sha256,
+                        expected_members,
+                        parquet_file,
+                    )
                 parquet_metadata = parquet.metadata
                 if (
                     parquet_metadata is None

@@ -2,16 +2,19 @@
 
 from __future__ import annotations
 
-from typing import Any
+from typing import TYPE_CHECKING
 
 from .content_fingerprint import RecordDigest
 from .parquet_metadata import CONTENT_SHA256_KEY
+
+if TYPE_CHECKING:
+    from pyarrow.parquet import ParquetFile
 
 _VALIDATION_BATCH_SIZE = 8_192
 
 
 def validate_parquet_data(
-    parquet: Any,
+    parquet: ParquetFile,
     expected_rows: int,
     *,
     expected_content_sha256: str | None = None,

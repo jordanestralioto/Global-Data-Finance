@@ -1,0 +1,96 @@
+{
+  "version": 1,
+  "entries": [
+    {
+      "path": "examples/01_quickstart_cvm.py",
+      "code": "N999",
+      "symbol": "<module>",
+      "message": "Invalid module name: '<N>_quickstart_cvm'",
+      "count": 1
+    },
+    {
+      "path": "examples/02_quickstart_b3.py",
+      "code": "N999",
+      "symbol": "<module>",
+      "message": "Invalid module name: '<N>_quickstart_b<N>'",
+      "count": 1
+    },
+    {
+      "path": "examples/03_advanced_options_b3.py",
+      "code": "N999",
+      "symbol": "<module>",
+      "message": "Invalid module name: '<N>_advanced_options_b<N>'",
+      "count": 1
+    },
+    {
+      "path": "examples/04_yearly_b3.py",
+      "code": "N999",
+      "symbol": "<module>",
+      "message": "Invalid module name: '<N>_yearly_b<N>'",
+      "count": 1
+    },
+    {
+      "path": "src/globaldatafinance/brazil/b3_data/historical_quotes/errors.py",
+      "code": "N818",
+      "symbol": "InvalidAssetsName",
+      "message": "Exception name `InvalidAssetsName` should be named with an Error suffix",
+      "count": 1
+    },
+    {
+      "path": "src/globaldatafinance/brazil/b3_data/historical_quotes/errors.py",
+      "code": "N818",
+      "symbol": "InvalidFirstYear",
+      "message": "Exception name `InvalidFirstYear` should be named with an Error suffix",
+      "count": 1
+    },
+    {
+      "path": "src/globaldatafinance/brazil/b3_data/historical_quotes/errors.py",
+      "code": "N818",
+      "symbol": "InvalidLastYear",
+      "message": "Exception name `InvalidLastYear` should be named with an Error suffix",
+      "count": 1
+    },
+    {
+      "path": "src/globaldatafinance/brazil/b3_data/historical_quotes/errors.py",
+      "code": "N818",
+      "symbol": "InvalidOutputFilename",
+      "message": "Exception name `InvalidOutputFilename` should be named with an Error suffix",
+      "count": 1
+    },
+    {
+      "path": "src/globaldatafinance/brazil/b3_data/historical_quotes/errors.py",
+      "code": "N818",
+      "symbol": "InvalidProcessingMode",
+      "message": "Exception name `InvalidProcessingMode` should be named with an Error suffix",
+      "count": 1
+    },
+    {
+      "path": "src/globaldatafinance/brazil/cvm/fundamental_stocks_data/errors.py",
+      "code": "N818",
+      "symbol": "InvalidDocumentName",
+      "message": "Exception name `InvalidDocumentName` should be named with an Error suffix",
+      "count": 1
+    },
+    {
+      "path": "src/globaldatafinance/brazil/cvm/fundamental_stocks_data/errors.py",
+      "code": "N818",
+      "symbol": "InvalidDocumentType",
+      "message": "Exception name `InvalidDocumentType` should be named with an Error suffix",
+      "count": 1
+    },
+    {
+      "path": "src/globaldatafinance/brazil/cvm/fundamental_stocks_data/errors.py",
+      "code": "N818",
+      "symbol": "InvalidFirstYear",
+      "message": "Exception name `InvalidFirstYear` should be named with an Error suffix",
+      "count": 1
+    },
+    {
+      "path": "src/globaldatafinance/brazil/cvm/fundamental_stocks_data/errors.py",
+      "code": "N818",
+      "symbol": "InvalidLastYear",
+      "message": "Exception name `InvalidLastYear` should be named with an Error suffix",
+      "count": 1
+    }
+  ]
+}

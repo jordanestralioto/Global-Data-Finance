@@ -282,7 +282,15 @@ def build_profile_commands(profile: str) -> tuple[tuple[str, ...], ...]:
             f'Unknown Ruff profile {profile!r}; choose from {PROFILE_NAMES}'
         )
 
-    ruff_check = ('uv', 'run', '--locked', '--no-sync', 'ruff', 'check')
+    ruff_check = (
+        'uv',
+        'run',
+        '--locked',
+        '--no-sync',
+        'ruff',
+        'check',
+        '--ignore-noqa',
+    )
     base_commands = (
         (*ruff_check, '--select', ','.join(BASE_RULES), *RUFF_PATHS),
         (
@@ -323,15 +331,14 @@ def _emit_result(
     command: tuple[str, ...], returncode: int, stdout: str, stderr: str
 ) -> None:
     """Forward a profile result while retaining an actionable command label."""
-    print(f'RUN [RUFF_POLICY]: {shlex.join(command)}')
+    sys.stdout.write(f'RUN [RUFF_POLICY]: {shlex.join(command)}\n')
     if stdout:
         sys.stdout.write(stdout)
     if stderr:
         sys.stderr.write(stderr)
     if returncode:
-        print(
-            f'FAIL [RUFF_POLICY]: command exited with status {returncode}',
-            file=sys.stderr,
+        sys.stderr.write(
+            f'FAIL [RUFF_POLICY]: command exited with status {returncode}\n'
         )
 
 
@@ -342,7 +349,7 @@ def run_profile(profile: str, repo_root: Path) -> int:
         try:
             result = run_process(command, cwd=repo_root, check=False)
         except ProcessRunnerError as err:
-            print(f'ERROR [RUFF_POLICY]: {err}', file=sys.stderr)
+            sys.stderr.write(f'ERROR [RUFF_POLICY]: {err}\n')
             return 2
         _emit_result(
             command,
@@ -365,15 +372,14 @@ def main() -> int:
             REPOSITORY_ROOT / 'pyproject.toml'
         )
     except RuffPolicyError as err:
-        print(f'ERROR [RUFF_POLICY]: {err}', file=sys.stderr)
+        sys.stderr.write(f'ERROR [RUFF_POLICY]: {err}\n')
         return 2
     if policy_errors:
-        print(
-            'FAIL [RUFF_POLICY]: Invalid Ruff policy configuration:',
-            file=sys.stderr,
+        sys.stderr.write(
+            'FAIL [RUFF_POLICY]: Invalid Ruff policy configuration:\n'
         )
         for error in policy_errors:
-            print(f'  • {error}', file=sys.stderr)
+            sys.stderr.write(f'  • {error}\n')
         return 1
 
     return run_profile(args.profile, REPOSITORY_ROOT)

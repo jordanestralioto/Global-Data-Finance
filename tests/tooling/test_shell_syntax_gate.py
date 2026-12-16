@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import importlib.util
 import sys
 from collections.abc import Callable
 from importlib import import_module
@@ -12,8 +11,10 @@ from zipfile import ZipFile
 
 import pytest
 
+from scripts import check_shell_syntax as shell_syntax_module
+
 REPOSITORY_ROOT = Path(__file__).parents[2]
-SHELL_SYNTAX = REPOSITORY_ROOT / 'scripts' / 'check-shell-syntax.py'
+SHELL_SYNTAX = REPOSITORY_ROOT / 'scripts' / 'check_shell_syntax.py'
 
 
 class ProcessResult(Protocol):
@@ -51,20 +52,6 @@ def run_gate(script: Path, repo: Path, *arguments: str) -> ProcessResult:
         cwd=repo,
         check=False,
     )
-
-
-@pytest.fixture
-def shell_syntax_module(monkeypatch: pytest.MonkeyPatch):
-    """Load the hyphenated shell syntax gate as a test module."""
-    monkeypatch.syspath_prepend(str(REPOSITORY_ROOT / 'scripts'))
-    spec = importlib.util.spec_from_file_location(
-        'check_shell_syntax', SHELL_SYNTAX
-    )
-    if spec is None or spec.loader is None:
-        raise AssertionError('Unable to load check-shell-syntax.py')
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    return module
 
 
 def test_shell_syntax_rejects_then_accepts_staged_shell_script(
@@ -215,7 +202,6 @@ def test_shell_syntax_handles_binary_candidates_in_git_snapshots(
 
 
 def test_shell_validation_preserves_non_utf8_bytes(
-    shell_syntax_module,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """The shell must receive the original non-UTF-8 script bytes."""
@@ -239,12 +225,11 @@ def test_shell_validation_preserves_non_utf8_bytes(
 
 
 def test_shell_syntax_allocation_failure_returns_gate_error(
-    shell_syntax_module,
     monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
     """Temporary-file allocation failures must return the gate error status."""
-    monkeypatch.setattr(sys, 'argv', ['check-shell-syntax.py'])
+    monkeypatch.setattr(sys, 'argv', ['check_shell_syntax.py'])
     monkeypatch.setattr(
         shell_syntax_module,
         'staged_shell_files',
@@ -267,7 +252,6 @@ def test_shell_syntax_allocation_failure_returns_gate_error(
 
 
 def test_shell_syntax_write_failure_is_translated_and_cleaned(
-    shell_syntax_module,
     monkeypatch: pytest.MonkeyPatch,
     tmp_path: Path,
 ) -> None:
@@ -306,7 +290,6 @@ def test_shell_syntax_write_failure_is_translated_and_cleaned(
 
 
 def test_shell_syntax_process_runner_failure_preserves_its_cause(
-    shell_syntax_module,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """A process adapter failure must become a contextual shell error."""
@@ -326,7 +309,6 @@ def test_shell_syntax_process_runner_failure_preserves_its_cause(
 
 
 def test_shell_syntax_cleanup_failure_is_translated(
-    shell_syntax_module,
     monkeypatch: pytest.MonkeyPatch,
     tmp_path: Path,
 ) -> None:

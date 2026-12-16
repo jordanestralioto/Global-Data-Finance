@@ -35,7 +35,7 @@ class ReportFormatError(ValueError):
     """Indicate malformed manifest or result evidence."""
 
 
-def redact(value: Any) -> Any:
+def redact(value: object) -> object:
     """Redact common credential-shaped values recursively."""
     if isinstance(value, str):
         return _SECRET_PATTERN.sub(r'\1[REDACTED]', value)

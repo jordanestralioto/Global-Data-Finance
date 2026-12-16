@@ -43,7 +43,7 @@ jobs:
       # security scopes; pyproject.toml contains only the base selection.
       - name: Lint with Ruff
         run: >-
-          uv run --locked --no-sync python scripts/check-ruff-policy.py
+          uv run --locked --no-sync python scripts/check_ruff_policy.py
           --profile all
 
       - name: Type check with Mypy
@@ -124,7 +124,7 @@ jobs:
 
       - name: Static security analysis (Ruff flake8-bandit rules)
         run: >-
-          uv run --locked --no-sync python scripts/check-ruff-policy.py
+          uv run --locked --no-sync python scripts/check_ruff_policy.py
           --profile security
 
       - name: Audit dependency vulnerabilities

@@ -213,7 +213,7 @@ class TestLoggingConfiguration:
         side_effect=[10.0, 11.25],
     )
     def test_log_execution_time_failure_emits_error_and_reraises(
-        self, _mock_perf_counter, caplog
+        self, mock_perf_counter, caplog
     ):
         logger = get_logger('test_module')
 
@@ -230,6 +230,7 @@ class TestLoggingConfiguration:
         assert failed.operation == 'Failing operation'
         assert failed.elapsed_seconds == '1.25'
         assert failed.error == 'Test error'
+        assert mock_perf_counter.call_count == 2
 
     def test_different_log_levels_emit_exact_levels(self, caplog):
         logger = get_logger('test_module')

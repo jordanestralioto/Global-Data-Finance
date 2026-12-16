@@ -2,36 +2,10 @@
 
 from __future__ import annotations
 
-import importlib.util
-from pathlib import Path
-from types import ModuleType
-from typing import Any
-
 import grimp
 import pytest
 
-HOOK_PATH = (
-    Path(__file__).resolve().parents[2] / 'scripts' / 'check-import-cycles.py'
-)
-
-
-def load_checker() -> ModuleType:
-    """Load the hook module from its executable script path."""
-    spec = importlib.util.spec_from_file_location(
-        'check_import_cycles', HOOK_PATH
-    )
-    if spec is None or spec.loader is None:
-        raise AssertionError(f'Unable to load checker from {HOOK_PATH}')
-
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    return module
-
-
-@pytest.fixture(scope='module')
-def checker() -> Any:
-    """Return the loaded import-cycle checker module."""
-    return load_checker()
+from scripts import check_import_cycles as checker
 
 
 def make_graph(
@@ -49,7 +23,7 @@ def make_graph(
 
 
 @pytest.mark.unit
-def test_find_cycles_returns_empty_for_acyclic_graph(checker: Any) -> None:
+def test_find_cycles_returns_empty_for_acyclic_graph() -> None:
     """An acyclic graph has no strongly connected components."""
     graph = make_graph([('a', 'b'), ('b', 'c')])
 
@@ -57,7 +31,7 @@ def test_find_cycles_returns_empty_for_acyclic_graph(checker: Any) -> None:
 
 
 @pytest.mark.unit
-def test_find_cycles_finds_two_module_cycle(checker: Any) -> None:
+def test_find_cycles_finds_two_module_cycle() -> None:
     """A mutual import is reported as one component."""
     graph = make_graph([('a', 'b'), ('b', 'a')])
 
@@ -65,9 +39,7 @@ def test_find_cycles_finds_two_module_cycle(checker: Any) -> None:
 
 
 @pytest.mark.unit
-def test_find_cycles_finds_three_module_component_with_extra_edges(
-    checker: Any,
-) -> None:
+def test_find_cycles_finds_three_module_component_with_extra_edges() -> None:
     """A component remains one cycle when it has a tail and an extra edge."""
     graph = make_graph(
         [
@@ -83,7 +55,7 @@ def test_find_cycles_finds_three_module_component_with_extra_edges(
 
 
 @pytest.mark.unit
-def test_find_cycles_reports_self_loop(checker: Any) -> None:
+def test_find_cycles_reports_self_loop() -> None:
     """A self-import is reported as a singleton cycle."""
     graph = make_graph([('a', 'a')])
 
@@ -91,7 +63,7 @@ def test_find_cycles_reports_self_loop(checker: Any) -> None:
 
 
 @pytest.mark.unit
-def test_find_cycles_reports_multiple_components(checker: Any) -> None:
+def test_find_cycles_reports_multiple_components() -> None:
     """Disconnected strongly connected components remain separate cycles."""
     graph = make_graph(
         [('a', 'b'), ('b', 'a'), ('c', 'd'), ('d', 'e'), ('e', 'c')]
@@ -101,9 +73,7 @@ def test_find_cycles_reports_multiple_components(checker: Any) -> None:
 
 
 @pytest.mark.unit
-def test_find_cycles_handles_deep_cycle_without_recursion(
-    checker: Any,
-) -> None:
+def test_find_cycles_handles_deep_cycle_without_recursion() -> None:
     """Deep graphs are processed iteratively instead of via recursion."""
     module_count = 1_500
     graph = make_graph(
@@ -125,7 +95,6 @@ def test_find_cycles_handles_deep_cycle_without_recursion(
 
 @pytest.mark.unit
 def test_main_returns_failure_and_line_details_for_cycle(
-    checker: Any,
     monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
@@ -157,7 +126,6 @@ def test_main_returns_failure_and_line_details_for_cycle(
 @pytest.mark.unit
 @pytest.mark.parametrize('subpackage', ['utils', 'utils.paths'])
 def test_main_rejects_cycles_through_package_initializers(
-    checker: Any,
     monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
     subpackage: str,
@@ -190,7 +158,6 @@ def test_main_rejects_cycles_through_package_initializers(
 
 @pytest.mark.unit
 def test_main_accepts_exports_and_imports_within_initialized_packages(
-    checker: Any,
     monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
 ) -> None:

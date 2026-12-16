@@ -26,9 +26,6 @@ _KNOWN_TPMERC_CODES = AvailableAssetsServiceB3.get_known_tpmerc_codes()
 class B3ParserMetrics:
     """Per-source record classification counts produced by the parser."""
 
-    blank_lines: int = 0
-    header_records: int = 0
-    trailer_records: int = 0
     raw_quotes: int = 0
     filtered_records: int = 0
     selected_records: int = 0
@@ -121,14 +118,9 @@ class CotahistParserB3:
     ) -> CsvRow | None:
         """Share validation, metrics and selection across entrypoints."""
         if not normalized:
-            self.metrics.blank_lines += 1
             return None
         record_type = normalized[:2]
-        if record_type == '00':
-            self.metrics.header_records += 1
-            return None
-        if record_type == '99':
-            self.metrics.trailer_records += 1
+        if record_type in {'00', '99'}:
             return None
         if record_type != '01':
             raise self._record_error(

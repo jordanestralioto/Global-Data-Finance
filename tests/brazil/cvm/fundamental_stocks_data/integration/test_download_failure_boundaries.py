@@ -169,7 +169,8 @@ def test_readable_parquet_from_another_source_cannot_confirm_extraction(
     result = download_extraction.extract_downloaded_file(
         StaleExtractor(), str(path), str(tmp_path), 'DFP', '2024'
     )
-    assert result is not None and 'Parquet validation failed' in result.message
+    assert result is not None
+    assert 'Parquet validation failed' in result.message
     assert result.kind is FailureKind.LOCAL
     assert (tmp_path / 'data.parquet').read_bytes() == previous
     assert path.read_bytes() == new_bytes

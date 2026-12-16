@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from pathlib import Path
-from typing import Any
+from types import ModuleType
 
 from scripts.benchmark_corpus.synthetic import B3_SYNTHETIC_DIGEST_COLUMNS
 from scripts.benchmark_support.digests import (
@@ -12,10 +12,10 @@ from scripts.benchmark_support.digests import (
 )
 from scripts.benchmark_support.models import ScenarioInput
 
-_pq: Any = None
+_pq: ModuleType | None = None
 
 
-def _get_pq() -> Any:
+def _get_pq() -> ModuleType:
     """Return ``pyarrow.parquet``, importing lazily on first call."""
     global _pq
     if _pq is None:

@@ -112,43 +112,6 @@ repos:
         entry: >-
           uv run --locked --no-sync python
           scripts/check_diff_sanity.py
-        args:
-          - --allow-print-file
-          - scripts/check-import-cycles.py
-          - --allow-print-file
-          - scripts/check-init-imports.py
-          - --allow-print-file
-          - scripts/check-shell-syntax.py
-          - --allow-print-file
-          - scripts/check-docs-contracts.py
-          - --allow-print-file
-          - scripts/check-ruff-policy.py
-          - --allow-print-file
-          - scripts/check_test_quality.py
-          - --allow-print-file
-          - examples/01_quickstart_cvm.py
-          - --allow-print-file
-          - examples/02_quickstart_b3.py
-          - --allow-print-file
-          - examples/03_advanced_options_b3.py
-          - --allow-print-file
-          - examples/04_yearly_b3.py
-          # These benchmark CLIs intentionally emit their result reports.
-          - --allow-print-file
-          - scripts/benchmark_cvm_http.py
-          - --allow-print-file
-          - scripts/benchmark_cvm_full.py
-          # Gate CLIs intentionally print their validation results.
-          - --allow-print-file
-          - scripts/audit_locked_dependencies.py
-          - --allow-print-file
-          - scripts/check_commit_msg.py
-          - --allow-print-file
-          - scripts/check_release_evidence.py
-          - --allow-print-file
-          - scripts/check_distributions.py
-          - --allow-print-file
-          - scripts/release_acceptance.py
         language: system
         pass_filenames: false
         always_run: true
@@ -197,7 +160,7 @@ repos:
 
       - id: shell-syntax
         name: shell-syntax
-        entry: uv run --locked --no-sync python scripts/check-shell-syntax.py
+        entry: uv run --locked --no-sync python scripts/check_shell_syntax.py
         language: system
         pass_filenames: false
         always_run: true
@@ -247,6 +210,15 @@ repos:
       - id: check-merge-conflict
       - id: debug-statements
       - id: check-ast
+      - id: check-docstring-first
+        exclude: |
+          (?x)^(
+            \.agents/|
+            \.claude/|
+            \.codex/|
+            \.opencode/|
+            \.github/prompts/
+          )
       - id: check-added-large-files
         args: ["--maxkb=500"]
         stages: [pre-commit]
@@ -301,6 +273,18 @@ repos:
         args: [--redact, --config=.gitleaks.toml]
         pass_filenames: false
         always_run: true
+      - id: gitleaks
+        alias: gitleaks-history
+        name: gitleaks-history
+        entry: >-
+          bash -c 'exec gitleaks git --redact --no-banner
+          --config=.gitleaks.toml
+          --baseline-path=.gitleaks-history-baseline.json
+          --log-opts="--full-history
+          ${PRE_COMMIT_TO_REF:-${PRE_COMMIT_LOCAL_BRANCH:-HEAD}}"'
+        pass_filenames: false
+        always_run: true
+        stages: [pre-push]
 
   # CI/CD supply-chain audit of GitHub Actions workflows
   - repo: https://github.com/zizmorcore/zizmor-pre-commit
@@ -308,6 +292,7 @@ repos:
     rev: 451b56af716f9f0d0c2b816503a3fd0cf8b036fa  # pragma: allowlist secret
     hooks:
       - id: zizmor
+        args: [--offline]
 
   # --------------------------------------------------------------------------
   # 4. Formatting & Linting
@@ -326,7 +311,7 @@ repos:
         language: system
         types_or: [python, pyi, jupyter]
         require_serial: true
-        args: [--fix, --exit-non-zero-on-fix, --fixable=I]
+        args: [--ignore-noqa, --fix, --exit-non-zero-on-fix, --fixable=I]
         exclude: |
           (?x)^(
             \.agents/|
@@ -351,11 +336,66 @@ repos:
             \.github/prompts/
           )
 
+      - id: ruff-format-config-scope
+        name: ruff-format-config-scope
+        entry: >-
+          uv run --locked --no-sync ruff format --check --force-exclude
+          src tests scripts examples
+        language: system
+        files: ^(?:pyproject\.toml|\.?ruff(?:-strict)?\.toml|uv\.lock)$
+        pass_filenames: false
+        stages: [pre-commit]
+
       - id: ruff-policy
         name: ruff-policy
         entry: >-
-          uv run --locked --no-sync python scripts/check-ruff-policy.py
+          uv run --locked --no-sync python scripts/check_ruff_policy.py
           --profile all
+        language: system
+        pass_filenames: false
+        always_run: true
+        stages: [pre-commit, pre-push]
+
+      - id: ruff-strict
+        name: ruff-strict
+        entry: >-
+          uv run --locked --no-sync python scripts/check_ruff_strict.py
+        language: system
+        pass_filenames: false
+        always_run: true
+        stages: [pre-commit, pre-push]
+
+      - id: lint-policy
+        name: lint-policy
+        entry: >-
+          uv run --locked --no-sync python scripts/check_lint_policy.py
+          --snapshot .lint-policy.snapshot --drop '^cache_dir = ' --
+          uv run --locked --no-sync python scripts/print_lint_policy.py
+        language: system
+        pass_filenames: false
+        always_run: true
+        stages: [pre-commit, pre-push]
+
+      - id: complexipy
+        name: complexipy
+        entry: uv run --locked --no-sync python scripts/check_complexipy.py
+        language: system
+        pass_filenames: false
+        always_run: true
+        stages: [pre-commit, pre-push]
+
+      - id: bandit
+        name: bandit
+        entry: uv run --locked --no-sync python scripts/check_bandit.py
+        language: system
+        pass_filenames: false
+        always_run: true
+        stages: [pre-commit, pre-push]
+
+      - id: baseline-ratchet
+        name: baseline-ratchet
+        entry: >-
+          uv run --locked --no-sync python scripts/check_baseline_ratchet.py
         language: system
         pass_filenames: false
         always_run: true
@@ -370,9 +410,10 @@ repos:
         entry: uv run --locked --no-sync mdformat
         language: system
         types: [markdown]
+        # `--check` keeps documentation verification read-only in hooks;
         # `--number` keeps 1./2./3. numbering instead of collapsing every
         # ordered-list item to "1.", which reads badly in raw Markdown.
-        args: ["--number"]
+        args: ["--check", "--number"]
         # docs/ is built and strictly validated by MkDocs Material; mdformat
         # does not support Python-Markdown admonitions (!!!) and would corrupt
         # 4-space callout indentations.
@@ -422,6 +463,30 @@ repos:
             uv\.lock$|
             \.secrets\.baseline$
           )
+      - id: codespell
+        alias: codespell-docs
+        name: codespell-docs
+        args: ["--ignore-words=.codespellignore"]
+        files: |
+          (?x)^(
+            (?:AGENTS|CODE_OF_CONDUCT|CONTRIBUTING|SECURITY)\.md|
+            README\.en\.md|
+            (?:docs|examples|src)/.*\.en\.md
+          )$
+        exclude: |
+          (?x)^(
+            \.agents/|
+            \.claude/|
+            \.codex/|
+            \.opencode/|
+            \.github/prompts/
+          )
+
+  - repo: https://github.com/shellcheck-py/shellcheck-py
+    # v0.11.0.1-1
+    rev: a6564f5d57444e123433a5c9af733e3975c77229  # pragma: allowlist secret
+    hooks:
+      - id: shellcheck
 
   # --------------------------------------------------------------------------
   # 4.1. Import Graph & Documentation Contracts
@@ -430,7 +495,7 @@ repos:
     hooks:
       - id: check-docs-contracts
         name: check-docs-contracts
-        entry: uv run --locked --no-sync python scripts/check-docs-contracts.py
+        entry: uv run --locked --no-sync python scripts/check_docs_contracts.py
         language: system
         pass_filenames: false
         always_run: true
@@ -438,7 +503,7 @@ repos:
 
       - id: import-cycles
         name: import-cycles
-        entry: uv run --locked --no-sync python scripts/check-import-cycles.py
+        entry: uv run --locked --no-sync python scripts/check_import_cycles.py
         language: system
         pass_filenames: false
         always_run: true
@@ -448,7 +513,7 @@ repos:
       # stop an __init__.py from re-exporting a name another package owns.
       - id: init-imports
         name: init-imports
-        entry: uv run --locked --no-sync python scripts/check-init-imports.py
+        entry: uv run --locked --no-sync python scripts/check_init_imports.py
         language: system
         pass_filenames: false
         always_run: true
@@ -499,11 +564,18 @@ repos:
         entry: >-
           uv run --locked --no-sync python
           .agents/scripts/check-max-lines.py
-        args: [src, tests, scripts, examples]
         language: system
         pass_filenames: false
         always_run: true
         stages: [pre-commit, pre-push]
+
+      - id: vulture
+        name: vulture
+        entry: uv run --locked --no-sync python scripts/check_vulture.py
+        language: system
+        pass_filenames: false
+        always_run: true
+        stages: [pre-push]
 
       # Same selection as the CI `quality` job. Bare `--cov` picks up source
       # and the fail_under floor from [tool.coverage.*] in pyproject.toml,

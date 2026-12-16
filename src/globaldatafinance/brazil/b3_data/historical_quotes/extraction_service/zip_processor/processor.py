@@ -7,10 +7,10 @@ import hashlib
 from collections.abc import Callable
 from functools import partial
 from pathlib import Path
-from typing import Any
 
 from ......core import get_logger
 from ......macro_exceptions import ExtractionError
+from ...async_execution import CancellationSignal
 from ...cotahist_parser import CotahistParserB3
 from ...integrity import sha256_file
 from ...models import ValidatedCotahistSource
@@ -30,7 +30,7 @@ logger = get_logger(__name__)
 CANCELLATION_LINE_STRIDE: int = 1_000
 
 
-class ProcessingCancelled(ExtractionError):
+class ProcessingCancelledError(ExtractionError):
     """Internal cooperative cancellation requested by the parent process."""
 
     def __init__(
@@ -54,7 +54,7 @@ class ZipProcessorB3:
         parser_factory: Callable[[], CotahistParserB3] = CotahistParserB3,
         *,
         python_record_limit: int = RECORD_BATCH_LIMIT,
-        cancel_event: Any | None = None,
+        cancel_event: CancellationSignal | None = None,
     ) -> None:
         """Store factories; each worker receives an isolated parser state."""
         if python_record_limit <= 0:
@@ -65,9 +65,9 @@ class ZipProcessorB3:
         self.cancel_event = cancel_event
 
     def _check_cancellation(self, source: Path) -> None:
-        """Raise ProcessingCancelled when cancellation event was signaled."""
+        """Raise ProcessingCancelledError once cancellation is signaled."""
         if self.cancel_event is not None and self.cancel_event.is_set():
-            raise ProcessingCancelled(str(source))
+            raise ProcessingCancelledError(str(source))
 
     def process(
         self,
@@ -133,7 +133,7 @@ class ZipProcessorB3:
                 expected_rows_sha256=descriptor.expected_rows_sha256,
                 parsed_rows_sha256=parsed_digest,
             )
-        except ProcessingCancelled:
+        except ProcessingCancelledError:
             if session is not None:
                 with contextlib.suppress(Exception):
                     session.close()

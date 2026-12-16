@@ -18,7 +18,7 @@ def emit_progress(message: str) -> None:
     sys.stderr.flush()
 
 
-def failed_details(public_result: Any, message: str) -> dict[str, Any]:
+def failed_details(public_result: object, message: str) -> dict[str, Any]:
     """Build the common failed-case payload without losing public output."""
     return {
         'status': 'failed',

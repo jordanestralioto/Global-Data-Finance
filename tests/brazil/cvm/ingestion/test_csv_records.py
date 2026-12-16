@@ -176,13 +176,16 @@ def test_invalid_utf8_fails_with_its_line_after_earlier_records(
     payload = 'h;ç\r\n1;€\r'.encode() + b'2;' + invalid + b'\n3;4\n'
     seen: list[bytes] = []
 
-    with pytest.raises(
-        ExtractionError, match=r'not valid UTF-8; line=3$'
-    ) as raised:
+    def read_every_block() -> None:
         for block in records.read_record_blocks(
             io.BytesIO(payload), 'source.zip'
         ):
             seen.extend(block)
+
+    with pytest.raises(
+        ExtractionError, match=r'not valid UTF-8; line=3$'
+    ) as raised:
+        read_every_block()
 
     assert isinstance(raised.value.__cause__, UnicodeDecodeError)
     assert seen == ['h;ç'.encode(), '1;€'.encode()]

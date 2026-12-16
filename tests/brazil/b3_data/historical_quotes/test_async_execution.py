@@ -2,7 +2,7 @@
 
 import asyncio
 import threading
-from contextvars import ContextVar
+from contextvars import ContextVar, copy_context
 
 import pytest
 
@@ -211,3 +211,16 @@ async def test_publication_verification_failure_preserves_cause() -> None:
 
     assert caught.value is error
     assert published == []
+
+
+async def test_worker_binding_cancels_only_its_own_context() -> None:
+    """A worker binds cancellation once; its caller's context stays unbound."""
+    stop = threading.Event()
+    worker = copy_context()
+    worker.run(async_execution.set_phase_cancellation, stop)
+
+    worker.run(async_execution.check_phase_cancellation)
+    stop.set()
+    with pytest.raises(asyncio.CancelledError):
+        worker.run(async_execution.check_phase_cancellation)
+    async_execution.check_phase_cancellation()

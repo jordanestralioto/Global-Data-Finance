@@ -7,12 +7,13 @@ from dataclasses import dataclass
 from pathlib import Path
 from types import NoneType, UnionType
 from typing import (
-    Any,
     Literal,
     NamedTuple,
     NoReturn,
+    Protocol,
     TypedDict,
     Union,
+    cast,
     get_args,
     get_origin,
     get_type_hints,
@@ -41,10 +42,18 @@ NUMERIC_TYPES: dict[type, tuple[type, ...]] = {
 }
 
 
-def contract_violations(value: object, hint: Any, path: str) -> list[str]:
+class _TypedDictClass(Protocol):
+    """Runtime attributes that every TypedDict class exposes."""
+
+    __required_keys__: frozenset[str]
+
+
+def contract_violations(value: object, hint: object, path: str) -> list[str]:
     """Describe every difference between a value and a type annotation."""
     if is_typeddict(hint):
-        return _typed_dict_violations(value, hint, path)
+        return _typed_dict_violations(
+            value, cast('_TypedDictClass', hint), path
+        )
     origin = get_origin(hint)
     if origin is Literal:
         options = get_args(hint)
@@ -57,13 +66,13 @@ def contract_violations(value: object, hint: Any, path: str) -> list[str]:
         return _list_violations(value, get_args(hint)[0], path)
     if origin is dict:
         return _dict_violations(value, get_args(hint), path)
-    if origin is not None:
+    if origin is not None or not isinstance(hint, type):
         return [f'{path}: extend the checker for annotation {hint!r}']
     return _scalar_violations(value, hint, path)
 
 
 def _typed_dict_violations(
-    value: object, contract: Any, path: str
+    value: object, contract: _TypedDictClass, path: str
 ) -> list[str]:
     if not isinstance(value, dict):
         return [f'{path}: expected mapping, got {type(value).__name__}']
@@ -83,7 +92,7 @@ def _typed_dict_violations(
     return violations
 
 
-def _union_violations(value: object, hint: Any, path: str) -> list[str]:
+def _union_violations(value: object, hint: object, path: str) -> list[str]:
     if any(
         not contract_violations(value, option, path)
         for option in get_args(hint)
@@ -92,7 +101,7 @@ def _union_violations(value: object, hint: Any, path: str) -> list[str]:
     return [f'{path}: {type(value).__name__} matches none of {hint}']
 
 
-def _list_violations(value: object, item_hint: Any, path: str) -> list[str]:
+def _list_violations(value: object, item_hint: object, path: str) -> list[str]:
     if not isinstance(value, list):
         return [f'{path}: expected list, got {type(value).__name__}']
     return [
@@ -105,7 +114,7 @@ def _list_violations(value: object, item_hint: Any, path: str) -> list[str]:
 
 
 def _dict_violations(
-    value: object, hints: tuple[Any, ...], path: str
+    value: object, hints: tuple[object, ...], path: str
 ) -> list[str]:
     if not isinstance(value, dict):
         return [f'{path}: expected dict, got {type(value).__name__}']
@@ -121,7 +130,7 @@ def _dict_violations(
     return violations
 
 
-def _scalar_violations(value: object, hint: Any, path: str) -> list[str]:
+def _scalar_violations(value: object, hint: type, path: str) -> list[str]:
     if hint is NoneType:
         accepted = value is None
     elif hint in NUMERIC_TYPES:

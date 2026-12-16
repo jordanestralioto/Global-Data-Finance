@@ -111,7 +111,7 @@ def test_missing_installed_distribution_execution_is_rejected(
     acceptance_bundle(tmp_path, SHA)
     (tmp_path / 'release-package-evidence' / f'smoke-{kind}.status').unlink()
 
-    with pytest.raises(OSError):
+    with pytest.raises(OSError, match=f'smoke-{kind}'):
         collect_acceptance(tmp_path, '0.2.0', SHA, STATUSES)
 
 

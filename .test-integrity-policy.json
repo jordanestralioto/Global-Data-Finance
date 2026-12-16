@@ -94,7 +94,12 @@
     "tests/application/b3_docs/result_formatters/test_historical_quotes_formatter.py::TestHistoricalQuotesResultFormatter::test_determine_success_with_negative_error_count": "Removed because error_count no longer decides success. test_enrich_result_follows_integrity_over_error_count shows that a failed integrity report fails an extraction whose error_count is 0.",
     "tests/application/b3_docs/result_formatters/test_historical_quotes_formatter.py::TestHistoricalQuotesResultFormatter::test_enrich_result_returns_modified_dict": "Replaced by test_enrich_result_builds_a_new_result: enrich_result builds the public ExtractionResultB3 field by field instead of casting the raw dict it mutated. test_enrich_result_returns_exactly_the_public_contract pins the fields and their order.",
     "tests/application/b3_docs/result_formatters/test_historical_quotes_formatter.py::TestHistoricalQuotesResultFormatter::test_formatter_operations_work_from_instance_and_class": "Removed because it only showed that static methods are callable from an instance, and no code instantiates HistoricalQuotesResultFormatter. The remaining tests call each method on the class, as extraction_flow.py does.",
-    "tests/application/b3_docs/test_historical_quotes.py::TestHistoricalQuotes": "Flattened into module-level tests in 703d9ab without a policy entry. test_initialization, test_get_available_assets, and test_get_available_years became test_initialization_and_reference_queries_have_public_contract, which also restores the opções and current_year checks that the flattening dropped. test_extract_with_all_parameters became test_extract_forwards_normalized_arguments_and_enriches_result. test_extract_with_minimal_parameters, test_extract_with_errors, and test_extract_async_returns_result became test_extract_async_applies_defaults_and_preserves_error and test_extract_async_propagates_use_case_error_once. test_extract_verbose_false_suppresses_print and test_extract_verbose_true_prints_by_default became test_extract_formats_only_when_verbose."
+    "tests/application/b3_docs/test_historical_quotes.py::TestHistoricalQuotes": "Flattened into module-level tests in 703d9ab without a policy entry. test_initialization, test_get_available_assets, and test_get_available_years became test_initialization_and_reference_queries_have_public_contract, which also restores the opções and current_year checks that the flattening dropped. test_extract_with_all_parameters became test_extract_forwards_normalized_arguments_and_enriches_result. test_extract_with_minimal_parameters, test_extract_with_errors, and test_extract_async_returns_result became test_extract_async_applies_defaults_and_preserves_error and test_extract_async_propagates_use_case_error_once. test_extract_verbose_false_suppresses_print and test_extract_verbose_true_prints_by_default became test_extract_formats_only_when_verbose.",
+    "tests/tooling/test_local_quality_gates.py::test_diff_sanity_print_allowlist_matches_ci": "Replaced by test_diff_sanity_exempts_no_file_from_print_detection after the --allow-print-file option was removed. Every script and example now writes through sys.stdout or sys.stderr, so the hook and the CI range step must both call check_diff_sanity.py without any print exemption; the test asserts both.",
+    "tests/tooling/test_local_quality_gates.py::test_diff_sanity_allows_console_output_in_examples": "Replaced by test_diff_sanity_rejects_console_output_in_gate_clis after the --allow-print-file option was removed: a staged print() in a scripts/ CLI now fails with [DEBUG]. Examples keep the same rejection in test_diff_sanity_rejects_console_output_in_examples.",
+    "tests/tooling/test_local_quality_gates.py::test_diff_sanity_rejects_unconfigured_console_output_in_examples": "Renamed to test_diff_sanity_rejects_console_output_in_examples with identical setup and assertions; no configured print exemption exists anymore.",
+    "tests/core/utils/test_retry_strategy.py::TestRetryStrategy::test_is_retryable_with_requests_connection_error": "Renamed to test_is_retryable_with_unclassified_connection_error when the test stopped importing requests. RetryStrategy.is_retryable treats requests.exceptions.ConnectionError and the builtin ConnectionError alike: neither matches its type checks, so both reach the message-keyword fallback, and the test keeps the same 'Connection refused' input and assertion.",
+    "tests/brazil/b3_data/historical_quotes/test_cotahist_parser.py::test_controls_and_blank_lines_are_counted_without_persisting": "Renamed to test_controls_and_blank_lines_are_skipped_without_persisting when B3ParserMetrics dropped its write-only header_records and trailer_records counters. The test keeps the None results for blank, header, and trailer lines, blank_lines == 1, and selected_records == 0; raw_quotes == 0 and market_counts == {} replace the two removed counter assertions."
   },
   "allowed_assertion_reductions": [
     {
@@ -110,12 +115,13 @@
     },
     {
       "path": "tests/brazil/b3_data/historical_quotes/test_cotahist_parser.py",
-      "diff_sha256": "315666146ea4b278473231c11a74c73f9c428f29993b828f4101029a01fd28ce",
+      "diff_sha256": "a1ab897a823844a36c4f4c7de20de061f5b09066d0821b4a3740ab5dac642f66",
       "replacement_test_ids": [
         "tests/brazil/b3_data/historical_quotes/test_cotahist_parser.py::test_parser_emits_all_typed_fields_and_precise_decimals",
-        "tests/brazil/b3_data/historical_quotes/test_cotahist_parser.py::test_arrow_csv_row_preserves_the_same_strict_typed_values"
+        "tests/brazil/b3_data/historical_quotes/test_cotahist_parser.py::test_arrow_csv_row_preserves_the_same_strict_typed_values",
+        "tests/brazil/b3_data/historical_quotes/test_cotahist_parser.py::test_controls_and_blank_lines_are_skipped_without_persisting"
       ],
-      "reason": "Monolithic parser assertions refactored into focused tests and migrated from the user-authorized removal of CotahistParserB3.parse_line to parse_line_to_csv_row with strict Arrow conversion checks; decimal precision and parsing invariants remain strictly tested. The absence of parse_line and EXPECTED_LINE_LENGTH is asserted once in test_b3_legacy_api_removal.py. Hash bound to cumulative diff against v0.1.4."
+      "reason": "Monolithic parser assertions refactored into focused tests and migrated from the user-authorized removal of CotahistParserB3.parse_line to parse_line_to_csv_row with strict Arrow conversion checks; decimal precision and parsing invariants remain strictly tested. The absence of parse_line and EXPECTED_LINE_LENGTH is asserted once in test_b3_legacy_api_removal.py. Hash bound to cumulative diff against v0.1.4. The renewed hash also covers the removal of the write-only B3ParserMetrics.header_records and trailer_records counters, which no production path read: source validation scans header and trailer records itself, and the public report keeps its own control counts. Their two assertions become raw_quotes == 0 and market_counts == {} checks that control lines are never counted as quotations. The write-only B3ParserMetrics.blank_lines counter is removed for the same reason, since the public blank-line count comes from the source-validation scanner; its assertion becomes a check that controls and blank lines leave every parser metric at its initial value."
     },
     {
       "path": "tests/brazil/b3_data/historical_quotes/test_extract_historical_quotes_use_case.py",
@@ -139,13 +145,13 @@
     },
     {
       "path": "tests/brazil/b3_data/historical_quotes/test_processing_mode.py",
-      "diff_sha256": "be4e14101bec6e00dc5d0e213eccbf2b4980f0c4b3cab74e28707d6597fac1d3",
+      "diff_sha256": "3f0ae69d48af6e14e95c7720ac1d2f149dcdcd3e7efa181a3119cc695f6f674e",
       "replacement_test_ids": [
         "tests/brazil/b3_data/historical_quotes/test_processing_mode.py::TestProcessingModeEnumB3::test_enum_has_exactly_two_members",
         "tests/brazil/b3_data/historical_quotes/extraction_service/test_resource_policy.py::test_fast_worker_limit_is_bounded_by_cpu_memory_and_file_count",
         "tests/brazil/b3_data/historical_quotes/extraction_service/test_resource_policy.py::test_slow_worker_limit_is_always_one"
       ],
-      "reason": "The user explicitly authorized removal of the four unused exported enum properties and _ProcessingModeConfig on 2026-10-20. Remove their two tests of obsolete, nonoperative constants. Retained enum value/construction tests and ResourcePolicyB3 tests cover supported modes and actual admission/worker limits."
+      "reason": "The user explicitly authorized removal of the four unused exported enum properties and _ProcessingModeConfig on 2026-10-20. Remove their two tests of obsolete, nonoperative constants. Retained enum value/construction tests and ResourcePolicyB3 tests cover supported modes and actual admission/worker limits. The renewed hash binds the same removal to the cumulative diff against v0.1.4 after the strict Ruff cleanup added the expected error message to the retained test_invalid_value_raises_error check."
     }
   ]
 }

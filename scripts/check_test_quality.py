@@ -230,8 +230,8 @@ def _structural_findings(path: str, tree: ast.Module) -> list[Finding]:
     """Find debug output and private name-mangled seams in a test module."""
     findings: list[Finding] = []
     for node in ast.walk(tree):
-        if isinstance(node, ast.Call):
-            if isinstance(node.func, ast.Name) and node.func.id == 'print':
+        match node:
+            case ast.Call(func=ast.Name(id='print')):
                 findings.append(
                     _finding(
                         path,
@@ -241,40 +241,35 @@ def _structural_findings(path: str, tree: ast.Module) -> list[Finding]:
                         'pytest failure output.',
                     )
                 )
-            if isinstance(node.func, ast.Attribute) and _is_name_mangled(
-                node.func.attr
-            ):
-                findings.append(
-                    _finding(
-                        path,
-                        node,
-                        'NAME_MANGLED',
-                        'Use a public behavior seam instead of a '
-                        'name-mangled private attribute.',
-                    )
-                )
-        elif isinstance(node, ast.Attribute) and _is_name_mangled(node.attr):
-            findings.append(
-                _finding(
-                    path,
-                    node,
-                    'NAME_MANGLED',
-                    'Use a public behavior seam instead of a name-mangled '
-                    'private attribute.',
-                )
-            )
-        elif isinstance(node, ast.Constant) and isinstance(node.value, str):
-            if NAME_MANGLED_PATTERN.search(node.value):
-                findings.append(
-                    _finding(
-                        path,
-                        node,
-                        'NAME_MANGLED',
-                        'Do not encode name-mangled private attributes in '
-                        'patch paths or test data.',
-                    )
-                )
+        mangled = _name_mangling_message(node)
+        if mangled is not None:
+            findings.append(_finding(path, node, 'NAME_MANGLED', mangled))
     return findings
+
+
+def _name_mangling_message(node: ast.AST) -> str | None:
+    """Return the name-mangling diagnostic one test-module node raises."""
+    seam = (
+        'Use a public behavior seam instead of a name-mangled private '
+        'attribute.'
+    )
+    if isinstance(node, ast.Call):
+        target = node.func
+        if isinstance(target, ast.Attribute) and _is_name_mangled(target.attr):
+            return seam
+        return None
+    if isinstance(node, ast.Attribute) and _is_name_mangled(node.attr):
+        return seam
+    if (
+        isinstance(node, ast.Constant)
+        and isinstance(node.value, str)
+        and NAME_MANGLED_PATTERN.search(node.value)
+    ):
+        return (
+            'Do not encode name-mangled private attributes in patch paths or '
+            'test data.'
+        )
+    return None
 
 
 def inspect_test_file(path: Path) -> list[Finding]:
@@ -340,25 +335,25 @@ def main(argv: list[str] | None = None) -> int:
             finding for path in files for finding in inspect_test_file(path)
         ]
     except (FileNotFoundError, OSError) as error:
-        print(f'ERROR [TEST_QUALITY]: {error}', file=sys.stderr)
+        sys.stderr.write(f'ERROR [TEST_QUALITY]: {error}\n')
         return 2
 
     findings.sort(key=lambda item: (item.path, item.line, item.code))
     if findings:
-        print(
-            'FAIL [TEST_QUALITY]: Structural test-quality violations:',
-            file=sys.stderr,
+        sys.stderr.write(
+            'FAIL [TEST_QUALITY]: Structural test-quality violations:\n'
         )
         for finding in findings:
-            print(f'  • {finding.render()}', file=sys.stderr)
-        print(
+            sys.stderr.write(f'  • {finding.render()}\n')
+        sys.stderr.write(
             '\nResolution: classify each test with exactly one primary tier, '
-            'make its behavior observable, and remove private/debug seams.',
-            file=sys.stderr,
+            'make its behavior observable, and remove private/debug seams.\n'
         )
         return 1
 
-    print(f'PASS [TEST_QUALITY]: Inspected {len(files)} Python files.')
+    sys.stdout.write(
+        f'PASS [TEST_QUALITY]: Inspected {len(files)} Python files.\n'
+    )
     return 0
 
 
