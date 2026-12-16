@@ -10,6 +10,7 @@ from pathlib import Path
 import pytest
 
 from scripts.process_runner import run_process
+from tests.support.package_smoke import ROOT_EXPORTS
 
 REPOSITORY_ROOT = Path(__file__).resolve().parents[2]
 SOURCE_ROOT = REPOSITORY_ROOT / 'src'
@@ -120,6 +121,10 @@ def test_root_exports_the_canonical_cvm_result_and_failure_types() -> None:
         assert getattr(package, name) is getattr(models, name)
         assert not hasattr(application, name)
         assert not hasattr(cvm_docs, name)
+
+
+def test_release_package_smoke_expects_the_root_exports() -> None:
+    assert set(EXPECTED_ROOT_EXPORTS) == ROOT_EXPORTS
 
 
 def test_historical_quotes_exports_only_its_facade() -> None:

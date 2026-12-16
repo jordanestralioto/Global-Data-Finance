@@ -8,6 +8,17 @@ import sys
 import zipfile
 from pathlib import Path
 
+ROOT_EXPORTS = frozenset(
+    {
+        'DownloadFailureCVM',
+        'DownloadResultCVM',
+        'ExtractionResultB3',
+        'FailureKind',
+        'FundamentalStocksDataCVM',
+        'HistoricalQuotesB3',
+    }
+)
+
 
 def prepare_inputs(root: Path) -> None:
     """Reuse source-owned builders before leaving the source checkout."""
@@ -53,11 +64,7 @@ def check_installation(root: Path, environment: Path, version: str) -> None:
         .is_relative_to(environment.resolve())
     )
     assert importlib.metadata.version('globaldatafinance') == version
-    assert set(globaldatafinance.__all__) == {
-        'ExtractionResultB3',
-        'FundamentalStocksDataCVM',
-        'HistoricalQuotesB3',
-    }
+    assert set(globaldatafinance.__all__) == ROOT_EXPORTS
     assert (
         'DFP'
         in globaldatafinance.FundamentalStocksDataCVM().get_available_docs()

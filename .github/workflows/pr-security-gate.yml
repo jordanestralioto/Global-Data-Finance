@@ -178,6 +178,9 @@ jobs:
               "FundamentalStocksDataCVM",
               "HistoricalQuotesB3",
               "ExtractionResultB3",
+              "DownloadResultCVM",
+              "DownloadFailureCVM",
+              "FailureKind",
           ]
 
           missing = [
