@@ -191,13 +191,17 @@ def get_base_staged_deleted_paths(
     base_tag: str,
     repo_root: Path | None = None,
 ) -> set[str]:
-    """Return paths deleted between base_tag and the staged index."""
+    """Return paths deleted between base_tag and the staged index.
+
+    Renames count as deletions, as in the base diff and ranged checks.
+    """
     root = _root(repo_root)
     command = [
         'diff',
         '--no-color',
         '--name-only',
         '--diff-filter=D',
+        '--no-renames',
         '--cached',
         base_tag,
     ]

@@ -1,5 +1,6 @@
 """Regression tests for hash-bound test-integrity authorizations."""
 
+import json
 from pathlib import Path
 
 import pytest
@@ -376,3 +377,33 @@ def test_reduction_absent_from_the_base_diff_binds_to_the_commit_patch(
 
     assert digest == _commit_patch_hash(tmp_path)
     assert result.returncode == 0, result.stderr
+
+
+def _stage_deletion_policy(repo: Path, path: str) -> None:
+    """Stage a policy that authorizes deleting one test module."""
+    policy = {
+        'allowed_deletions': {path: 'Renamed without changing its tests.'},
+        'allowed_assertion_reductions': [],
+    }
+    (repo / '.test-integrity-policy.json').write_text(
+        json.dumps(policy), encoding='utf-8'
+    )
+    run_git(repo, 'add', '--', '.test-integrity-policy.json')
+
+
+def test_deletion_paired_as_a_rename_since_the_base_tag_is_not_stale(
+    tmp_path: Path,
+) -> None:
+    """The commit hook and the ranged CI check agree on a renamed module."""
+    _tag_guarded_baseline(tmp_path, 1, 2, 3)
+    run_git(tmp_path, 'mv', 'tests/test_guarded.py', 'tests/test_renamed.py')
+    _stage_deletion_policy(tmp_path, 'tests/test_guarded.py')
+    run_git(tmp_path, 'commit', '--quiet', '-m', 'rename the module')
+    (tmp_path / 'README.md').write_text('Unrelated.\n', encoding='utf-8')
+    run_git(tmp_path, 'add', '--', 'README.md')
+
+    staged = run_gate(TEST_INTEGRITY, tmp_path)
+    ranged = run_gate(TEST_INTEGRITY, tmp_path, '--range', 'v0.0.1...HEAD')
+
+    assert staged.returncode == 0, staged.stderr
+    assert ranged.returncode == 0, ranged.stderr
