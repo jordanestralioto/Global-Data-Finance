@@ -1,8 +1,5 @@
 {
-  "allowed_deletions": {
-    "tests/brazil/b3_data/historical_quotes/test_file_system_service.py": "Split by owner after the user-authorized removal of FileSystemServiceB3.find_files_by_years. Its FileSystemServiceB3 and path-safety tests moved to test_filesystem.py with the same class and test names, except two duplicates of test_type_validation_paths.py and two workflow tests whose count checks became exact source checks. Its catalog resolution tests moved unchanged to test_cotahist_catalog.py under behavior names; test_replacements maps each moved, renamed, or removed test.",
-    "tests/brazil/b3_data/historical_quotes/test_set_docs_to_download_use_case.py": "Removed under user-authorized clean cut of legacy CreateSetToDownloadUseCaseB3 and FileSystemServiceB3.find_files_by_years; directory validation, path type checks, and catalog discovery remain covered by test_filesystem.py, test_type_validation_paths.py, test_cotahist_catalog.py, and test_b3_legacy_api_removal.py."
-  },
+  "allowed_deletions": {},
   "uncommitted_test_removals": {
     "tests/tooling/test_release_reviews.py": "Removed before its first commit because release acceptance no longer requires versioned planning or reviewer records. Native, campaign, SHA, coverage, and distribution checks remain covered by test_release_acceptance.py, including acceptance without planning files."
   },
