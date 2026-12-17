@@ -15,7 +15,7 @@
         <link rel="canonical" href="https://jordanestralioto.github.io/Global-Data-Finance/en/dev-guide/api-reference/">
       
       
-        <link rel="prev" href="../../decisions/shared-infrastructure-clean-cut/">
+        <link rel="prev" href="../../decisions/cvm-download-failure-classification/">
       
       
         <link rel="next" href="../../reference/cvm-api/">
@@ -1226,6 +1226,34 @@
 
               
             
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../decisions/cvm-download-failure-classification/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    CVM Failure Classification
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
           </ul>
         </nav>
       
@@ -1828,6 +1856,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../../user-guide/migration-cvm-failure-kinds/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Migration 0.3.0
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../../user-guide/migration-pyarrow-integrity/" class="md-nav__link">
         
   
@@ -1951,6 +2007,9 @@ describe validation and persistence in detail.</p>
     <span class="n">FundamentalStocksDataCVM</span><span class="p">,</span>
     <span class="n">HistoricalQuotesB3</span><span class="p">,</span>
     <span class="n">ExtractionResultB3</span><span class="p">,</span>
+    <span class="n">DownloadResultCVM</span><span class="p">,</span>
+    <span class="n">DownloadFailureCVM</span><span class="p">,</span>
+    <span class="n">FailureKind</span><span class="p">,</span>
 <span class="p">)</span>
 </code></pre></div>
 <hr />
@@ -1998,6 +2057,7 @@ persisted contract and consumer changes.</p>
 <li><code>error_count_downloads</code> (<code>int</code>): Count of failed downloads.</li>
 <li><code>successful_downloads</code> (<code>list[str]</code>): List of completed document identifiers in <code>{DOC}_{YEAR}</code> format (e.g., <code>DFP_2023</code>). These values are logical identifiers, not full filesystem paths or filenames.</li>
 <li><code>failed_downloads</code> (<code>dict[str, str]</code>): Mapping of failed document identifiers to failure messages.</li>
+<li><code>failures</code> (<code>dict[str, DownloadFailureCVM]</code>): The same keys as <code>failed_downloads</code>, with <code>kind</code> (<code>FailureKind.NETWORK</code>, <code>CONTENT</code>, or <code>LOCAL</code>), <code>message</code> equal to the <code>failed_downloads</code> text, <code>member</code>, <code>retry_after_seconds</code>, and <code>http_status</code>. See the <a href="../../reference/cvm-api/#failure-classification">failure classification</a>.</li>
 <li><code>elapsed_time</code> (<code>float</code>): Total wall-clock execution time in seconds.</li>
 <li><code>has_errors()</code> (<code>bool</code>): Helper method returning <code>True</code> if any download failed.</li>
 </ul>
@@ -2025,7 +2085,7 @@ persisted contract and consumer changes.</p>
 <p>Returns an <code>AvailableYearsInfoCVM</code> named tuple with the first supported years<br />
 and the current system year:</p>
 <ul>
-<li><code>general_min_year</code> (<code>int</code>): Minimum available year for standard documents (e.g. 2010).</li>
+<li><code>general_min_year</code> (<code>int</code>) gives the first year for DFP, FCA, and FRE (2010).</li>
 <li><code>itr_min_year</code> (<code>int</code>): Minimum available year for quarterly ITR filings (e.g. 2011).</li>
 <li><code>cgvn_vlmo_min_year</code> (<code>int</code>): Minimum available year for CGVN / VLMO filings (e.g. 2018).</li>
 <li><code>current_year</code> (<code>int</code>): Current system year.</li>

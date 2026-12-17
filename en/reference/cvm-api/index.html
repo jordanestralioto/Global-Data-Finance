@@ -1226,6 +1226,34 @@
 
               
             
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../decisions/cvm-download-failure-classification/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    CVM Failure Classification
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
           </ul>
         </nav>
       
@@ -1883,6 +1911,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../../user-guide/migration-cvm-failure-kinds/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Migration 0.3.0
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../../user-guide/migration-pyarrow-integrity/" class="md-nav__link">
         
   
@@ -2072,17 +2128,24 @@ used. See <a href="../../dev-guide/advanced-usage/">configuration</a>.</p>
 </tr>
 </tbody>
 </table>
+<p>The API accepts <code>initial_year</code> from the first catalog year (2003) through the<br />
+current year. With <code>initial_year=None</code>, the start depends on the selected types.<br />
+Each type gets annual URLs and directories starting with its first ZIP.<br />
+For example, <code>list_docs=["IPE", "DFP"]</code> from 2009 through 2010 selects <code>IPE_2009</code>,<br />
+<code>IPE_2010</code>, and <code>DFP_2010</code>. See the <a href="#supported-document-classifications">first years by type</a>.</p>
 <p>With <code>automatic_extractor=True</code>, every CVM column is Arrow <code>string</code><br />
 under the <code>exact-text-v1</code> contract. Each field keeps its original text:<br />
 decimals, leading zeroes, signs, case, and literals such as <code>N/A</code>, <code>NULL</code>, or<br />
 <code>None</code>; empty fields are <code>""</code>. Header-only CSVs produce zero rows with string<br />
-columns. <code>QUOTE_NONE</code> retains literal quotes. Short rows receive trailing<br />
-empty fields; excess fields, empty or duplicate headers, more than 4,096<br />
-columns, and physical records exceeding 8 MiB UTF-8 fail explicitly.</p>
+columns. <code>QUOTE_NONE</code> retains literal quotes. Every record must have exactly<br />
+the header&rsquo;s fields: short rows, including blank lines, and excess fields fail<br />
+as content defects, without padding or truncating fields. Empty or duplicate<br />
+headers, more than 4,096 columns, and physical records exceeding 8 MiB UTF-8<br />
+also fail. A single terminator at the end of the file, LF, CRLF, or CR, is not<br />
+a blank line. In a single-column CSV, an empty line lacks no field: it is an<br />
+empty value, published as <code>""</code>.</p>
 <p>Automatic extraction resolves its extractor per operation without changing<br />
-the adapter&rsquo;s configuration. Short-row normalization uses a separate spool<br />
-for each member; it is removed when conversion finishes, including failures.<br />
-Transaction staging retains its normal cleanup.</p>
+the adapter&rsquo;s configuration. Transaction staging retains its normal cleanup.</p>
 <p>The SHA-256 of all decoded records is compared with reopened Parquet content<br />
 before publication. Files include page checksums, ZIP and CSV member identity<br />
 in metadata, and <code>fsync</code> synchronization. Confirmation requires all expected<br />
@@ -2096,7 +2159,11 @@ through <code>cvm.source-archive</code> metadata.</p>
 of unidentified files follow the<br />
 <a href="../../user-guide/migration-cvm-exact-text/#output-inventory">inventory contract</a>.</p>
 <p>The original ZIP is retained after success and failure, including non-CSV<br />
-members. Concurrent calls to one destination fail before ZIP promotion.<br />
+members. After a content failure the ZIP stays in the destination under its<br />
+final name, and no Parquet from that ZIP is published. This includes a ZIP<br />
+rejected by the safety policy, such as one with a member path outside the<br />
+destination; do not unpack it on your own without checking <code>failures</code>.<br />
+Concurrent calls to one destination fail before ZIP promotion.<br />
 After abrupt termination, <code>.cvm-write-lock</code> requires explicit inspection<br />
 before recovery. Multi-Parquet publication is recoverable as a batch; its<br />
 visibility to concurrent readers is not instantaneously atomic. Undeclared<br />
@@ -2105,8 +2172,8 @@ encoding can be ambiguous, and accounting consistency is not inferred.</p>
 <p>The local filename is the URL path&rsquo;s final component after one<br />
 percent-encoding decode. The library rejects separators, invalid Win32<br />
 characters, controls, trailing periods or spaces, and reserved DOS devices<br />
-such as <code>CON</code>, <code>AUX</code>, <code>COM1</code>, and <code>LPT1</code> with <code>SecurityError</code>, before starting<br />
-the download or creating staging.</p>
+such as <code>CON</code>, <code>AUX</code>, <code>COM1</code>, and <code>LPT1</code> before starting the download or<br />
+creating staging. That <code>SecurityError</code> is recorded as a <code>local</code> item failure.</p>
 <p><strong>Returns</strong>:</p>
 <p>Returns a <code>DownloadResultCVM</code> object:</p>
 <ul>
@@ -2114,9 +2181,57 @@ the download or creating staging.</p>
 <li><code>error_count_downloads: int</code> — Total count of failed download tasks.</li>
 <li><code>successful_downloads: list[str]</code> — List of completed document identifiers in <code>{DOC}_{YEAR}</code> format (e.g., <code>"DFP_2023"</code>).</li>
 <li><code>failed_downloads: dict[str, str]</code> — Dictionary mapping failed items to specific error messages.</li>
+<li><code>failures: dict[str, DownloadFailureCVM]</code> — The same keys as <code>failed_downloads</code> with the classified failure; <code>message</code> is the same text.</li>
 <li><code>elapsed_time: float</code> — Total execution duration in seconds.</li>
 <li><code>has_errors() -&gt; bool</code> — Boolean indicator signaling whether failures occurred.</li>
+<li><code>add_failure(item, failure)</code> — Records one classified failure in both views; <code>add_error_downloads(item, text)</code> records an unclassified failure as <code>local</code>.</li>
 </ul>
+<p><code>DownloadResultCVM</code>, <code>DownloadFailureCVM</code>, and <code>FailureKind</code> are imported from<br />
+<code>globaldatafinance</code> and can be built without network access, for example in a<br />
+consumer&rsquo;s tests. A result built only from <code>failed_downloads</code> receives <code>local</code><br />
+failures; diverging text between both views is rejected with <code>ValueError</code>. The<br />
+result keeps copies of the given list and dictionaries: it never changes the<br />
+caller&rsquo;s collections or shares them with another result.</p>
+<h4 id="failure-classification">Failure classification<a class="headerlink" href="#failure-classification" title="Link para esta seção">&para;</a></h4>
+<table>
+<thead>
+<tr>
+<th><code>kind</code></th>
+<th>When</th>
+<th>Additional fields</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>network</code></td>
+<td>The complete ZIP did not arrive: an HTTP status error, including 404; a timeout; a connection, TLS, or DNS failure; a body truncated or different from <code>Content-Length</code>; a refused redirect; the byte limit; or an HTTP 200 body without the ZIP signature.</td>
+<td><code>http_status</code> for HTTP errors; <code>retry_after_seconds</code> when the error response carries a valid <code>Retry-After</code>.</td>
+</tr>
+<tr>
+<td><code>content</code></td>
+<td>The ZIP arrived whole and the defect is in its bytes: a corrupt ZIP, an invalid CRC, or a member that fails to decompress; an encrypted or unsafely named member; member, size, or compression ratio limits; a ZIP without CSV; colliding output names; invalid encoding; an empty or duplicate header; a row with fewer fields, including a blank line, or more fields; a record above 8 MiB or with more than 4,096 columns.</td>
+<td><code>member</code> with the defective CSV, or <code>None</code> for a whole-archive or unsafe-name defect.</td>
+</tr>
+<tr>
+<td><code>local</code></td>
+<td>Full disk, permission, read, seek, or write errors, even when the ZIP reader reports one as an invalid ZIP or discards it; an invalid or changed destination (<code>SecurityError</code>); a held lock; verification that fails after writing; a ZIP changed during extraction; and every unexpected error.</td>
+<td>—</td>
+</tr>
+</tbody>
+</table>
+<p>Every defect of the ZIP itself, including a ZIP without members or without<br />
+CSV, is <code>content</code> only when HTTP 200 and a <code>Content-Length</code> equal to the<br />
+received bytes prove that the file arrived whole; without that proof the<br />
+failure is <code>network</code> and no new ZIP is written. <code>Content-Length</code> only counts<br />
+when it is written with ASCII decimal digits alone.<br />
+CSV defects are always <code>content</code>, because they only appear after the ZIP<br />
+opened and every member CRC matched. When in doubt, a failure is never<br />
+<code>content</code>.</p>
+<p>Content messages are deterministic: they repeat exactly for the same defect and<br />
+carry only the reason, member, record, line, expected and observed fields, a<br />
+value preview, and the final ZIP name. They never carry an absolute path, a<br />
+temporary name, a SHA-256, a byte offset, a time, or an attempt number. After a<br />
+<code>content</code> failure the ZIP stays at <code>&lt;destination&gt;/&lt;CATEGORY&gt;/&lt;YEAR&gt;/&lt;zip name&gt;</code>.</p>
 <p><strong>Synchronous Exceptions</strong>:</p>
 <ul>
 <li><code>InvalidDocumentName</code>: Unsupported document code.</li>
@@ -2128,23 +2243,33 @@ the download or creating staging.</p>
 <li><code>PathIsNotDirectoryError</code>: A document or year directory already exists as a file.</li>
 <li><code>PathPermissionError</code>: No permission to create or write to the destination.</li>
 <li><code>PathCreationError</code>: Destination creation failed, including when a parent is a file.</li>
-<li><code>SecurityError</code>: URL-derived filename or local destination is unsafe.</li>
+<li><code>SecurityError</code>: Protected local destination, before any directory is created.</li>
 </ul>
 <p>Transient HTTP transmission failures during asynchronous downloads are handled<br />
 by the internal retry mechanism. When retries are exhausted, each final failure<br />
-is consolidated in <code>DownloadResultCVM.failed_downloads</code> without terminating<br />
-the remaining downloads.</p>
+is consolidated in <code>DownloadResultCVM.failed_downloads</code> and <code>failures</code> without<br />
+terminating the remaining downloads. Every item failure after the call starts,<br />
+including a <code>SecurityError</code> or an unexpected error, goes to the result; only<br />
+cancellation stops the call.</p>
+<p>With <code>DATAFINANCE_NETWORK_MAX_RETRIES=0</code>, the first failure returns without any<br />
+wait, with <code>retry_after_seconds</code> equal to the value requested by the server and<br />
+no cap. With retries, the library waits the larger of <code>Retry-After</code> and the<br />
+backoff; when the server asks for more than 300 seconds it never retries early<br />
+and returns the failure with the requested value. See the<br />
+<a href="../../dev-guide/retry-strategy/#retry-after-in-cvm-downloads">retry strategy</a>.</p>
 <p>If the output directory disappears, becomes a file, or encounters an I/O error<br />
 while creating the lock after the download, finalization records the failure<br />
 in <code>failed_downloads</code> and continues other destinations. Replacement by another<br />
-directory or a symbolic link raises <code>SecurityError</code>.</p>
+directory or a symbolic link is rejected with <code>SecurityError</code> and recorded as a<br />
+<code>local</code> item failure.</p>
 <p>On systems supporting directory-descriptor-relative operations and child access<br />
 through descriptor-backed paths, the lock,<br />
 ZIP promotion, and cleanup remain bound to the opened directory. Automatic<br />
 extraction reuses that ownership to read the ZIP, write staging, and publish<br />
 Parquet. Readers and writers use descriptor-backed paths through <code>/proc/self/fd</code><br />
-or <code>/dev/fd</code>; if both are unavailable, extraction raises <code>SecurityError</code> before<br />
-writing data through a mutable pathname. Manifests retain the original relative<br />
+or <code>/dev/fd</code>; if both are unavailable, extraction fails with <code>SecurityError</code><br />
+before writing data through a mutable pathname, and the item is recorded as a<br />
+<code>local</code> failure. Manifests retain the original relative<br />
 names. Cleanup preserves staging and logs a diagnostic when it cannot confirm<br />
 the originally validated directory identity.</p>
 <p>On systems without this complete support, the library verifies directory identity<br />
@@ -2153,11 +2278,10 @@ virtual path&rsquo;s identity or creating the lock; systems such as macOS, whose
 <code>/dev/fd</code> does not support this access, use this fallback. Concurrent changes by<br />
 processes that do not follow the ownership protocol do not have the same atomic<br />
 guarantee on those systems.</p>
-<p>URL selection respects each document&rsquo;s first year: IPE in 2003; DFP, FCA, and<br />
-FRE in 2010; ITR in 2011; CGVN and VLMO in 2018. A mixed interval does not<br />
-generate URLs for years before the document starts.</p>
 <p><strong>Execution Example</strong>:</p>
-<div class="highlight"><pre><span></span><code><span class="n">cvm</span> <span class="o">=</span> <span class="n">FundamentalStocksDataCVM</span><span class="p">()</span>
+<div class="highlight"><pre><span></span><code><span class="kn">from</span><span class="w"> </span><span class="nn">globaldatafinance</span><span class="w"> </span><span class="kn">import</span> <span class="n">FailureKind</span><span class="p">,</span> <span class="n">FundamentalStocksDataCVM</span>
+
+<span class="n">cvm</span> <span class="o">=</span> <span class="n">FundamentalStocksDataCVM</span><span class="p">()</span>
 <span class="n">result</span> <span class="o">=</span> <span class="n">cvm</span><span class="o">.</span><span class="n">download</span><span class="p">(</span>
     <span class="n">destination_path</span><span class="o">=</span><span class="s2">"/data/cvm"</span><span class="p">,</span>
     <span class="n">list_docs</span><span class="o">=</span><span class="p">[</span><span class="s2">"DFP"</span><span class="p">,</span> <span class="s2">"ITR"</span><span class="p">],</span>
@@ -2166,7 +2290,11 @@ generate URLs for years before the document starts.</p>
     <span class="n">automatic_extractor</span><span class="o">=</span><span class="kc">True</span>
 <span class="p">)</span>
 <span class="k">if</span> <span class="n">result</span><span class="o">.</span><span class="n">has_errors</span><span class="p">():</span>
-    <span class="k">raise</span> <span class="ne">RuntimeError</span><span class="p">(</span><span class="n">result</span><span class="o">.</span><span class="n">failed_downloads</span><span class="p">)</span>
+    <span class="n">retry_later</span> <span class="o">=</span> <span class="p">{</span>
+        <span class="n">key</span><span class="p">:</span> <span class="n">failure</span><span class="o">.</span><span class="n">retry_after_seconds</span>
+        <span class="k">for</span> <span class="n">key</span><span class="p">,</span> <span class="n">failure</span> <span class="ow">in</span> <span class="n">result</span><span class="o">.</span><span class="n">failures</span><span class="o">.</span><span class="n">items</span><span class="p">()</span>
+        <span class="k">if</span> <span class="n">failure</span><span class="o">.</span><span class="n">kind</span> <span class="ow">is</span> <span class="n">FailureKind</span><span class="o">.</span><span class="n">NETWORK</span>
+    <span class="p">}</span>
 </code></pre></div>
 <h3 id="async_download"><code>async_download()</code><a class="headerlink" href="#async_download" title="Link para esta seção">&para;</a></h3>
 <p>Async counterpart of <code>download()</code>, with identical arguments, defaults, and<br />
@@ -2199,7 +2327,8 @@ text returned by the library; the table below provides Portuguese document names
 </ul>
 <p><strong>Execution Example</strong>:</p>
 <div class="highlight"><pre><span></span><code><span class="n">years</span> <span class="o">=</span> <span class="n">cvm</span><span class="o">.</span><span class="n">get_available_years</span><span class="p">()</span>
-<span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">"General docs floor: </span><span class="si">{</span><span class="n">years</span><span class="o">.</span><span class="n">general_min_year</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
+<span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">"IPE since </span><span class="si">{</span><span class="n">years</span><span class="o">.</span><span class="n">ipe_min_year</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
+<span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">"DFP, FCA, and FRE since </span><span class="si">{</span><span class="n">years</span><span class="o">.</span><span class="n">general_min_year</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
 <span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">"ITR docs floor: </span><span class="si">{</span><span class="n">years</span><span class="o">.</span><span class="n">itr_min_year</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
 <span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">"Current year: </span><span class="si">{</span><span class="n">years</span><span class="o">.</span><span class="n">current_year</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
 </code></pre></div>

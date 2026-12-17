@@ -1,0 +1,317 @@
+{
+  "schemaVersion": 1,
+  "scope": "Candidate only, fast mode, crlf input; alternating fresh processes",
+  "comparisonDate": "2026-12-09",
+  "environment": {
+    "python": "3.13.9",
+    "pyarrow": "26.0.0",
+    "cpu": "Intel Core i5-1035G1, 4 cores / 8 threads",
+    "memory_mib": 7727,
+    "baseline": "aeb2a26 (git archive)",
+    "candidate": "perf/validate-ingestion-performance-review working tree over aeb2a26",
+    "method": "public HistoricalQuotesB3().extract in fresh processes; RSS is the process high-water mark"
+  },
+  "record_limit_study": {
+    "note": "worker_limit sets both the worker run and the chunk size in this study",
+    "groups": [
+      {
+        "assets": "opções",
+        "worker_limit": 25000,
+        "run_limit": 10000,
+        "rows": 0,
+        "median_seconds": 2.938,
+        "median_max_rss_mib": 172.4,
+        "seconds": [
+          2.94,
+          2.938,
+          2.937
+        ],
+        "max_rss_mib": [
+          172.1,
+          172.8,
+          172.4
+        ]
+      },
+      {
+        "assets": "opções",
+        "worker_limit": 10000,
+        "run_limit": 10000,
+        "rows": 0,
+        "median_seconds": 2.862,
+        "median_max_rss_mib": 135.1,
+        "seconds": [
+          2.872,
+          2.857,
+          2.862
+        ],
+        "max_rss_mib": [
+          135.1,
+          135.3,
+          135.1
+        ]
+      },
+      {
+        "assets": "opções",
+        "worker_limit": 5000,
+        "run_limit": 10000,
+        "rows": 0,
+        "median_seconds": 2.892,
+        "median_max_rss_mib": 135.0,
+        "seconds": [
+          2.87,
+          2.898,
+          2.892
+        ],
+        "max_rss_mib": [
+          135.0,
+          135.1,
+          134.9
+        ]
+      },
+      {
+        "assets": "opções",
+        "worker_limit": 25000,
+        "run_limit": 5000,
+        "rows": 0,
+        "median_seconds": 2.917,
+        "median_max_rss_mib": 168.8,
+        "seconds": [
+          2.933,
+          2.897,
+          2.917
+        ],
+        "max_rss_mib": [
+          168.5,
+          170.7,
+          168.8
+        ]
+      },
+      {
+        "assets": "opções",
+        "worker_limit": 5000,
+        "run_limit": 5000,
+        "rows": 0,
+        "median_seconds": 2.848,
+        "median_max_rss_mib": 118.9,
+        "seconds": [
+          2.846,
+          2.848,
+          2.873
+        ],
+        "max_rss_mib": [
+          118.9,
+          117.4,
+          118.9
+        ]
+      },
+      {
+        "assets": "all",
+        "worker_limit": 25000,
+        "run_limit": 10000,
+        "rows": 200000,
+        "median_seconds": 5.615,
+        "median_max_rss_mib": 385.0,
+        "seconds": [
+          5.606,
+          5.643,
+          5.615
+        ],
+        "max_rss_mib": [
+          385.0,
+          373.3,
+          395.7
+        ]
+      },
+      {
+        "assets": "all",
+        "worker_limit": 10000,
+        "run_limit": 10000,
+        "rows": 200000,
+        "median_seconds": 5.543,
+        "median_max_rss_mib": 366.0,
+        "seconds": [
+          5.492,
+          5.641,
+          5.543
+        ],
+        "max_rss_mib": [
+          370.7,
+          366.0,
+          364.1
+        ]
+      },
+      {
+        "assets": "all",
+        "worker_limit": 5000,
+        "run_limit": 10000,
+        "rows": 200000,
+        "median_seconds": 5.597,
+        "median_max_rss_mib": 341.5,
+        "seconds": [
+          5.493,
+          5.623,
+          5.597
+        ],
+        "max_rss_mib": [
+          339.6,
+          341.5,
+          372.1
+        ]
+      },
+      {
+        "assets": "all",
+        "worker_limit": 25000,
+        "run_limit": 5000,
+        "rows": 200000,
+        "median_seconds": 5.678,
+        "median_max_rss_mib": 378.6,
+        "seconds": [
+          5.593,
+          5.678,
+          5.679
+        ],
+        "max_rss_mib": [
+          378.6,
+          384.9,
+          369.4
+        ]
+      },
+      {
+        "assets": "all",
+        "worker_limit": 5000,
+        "run_limit": 5000,
+        "rows": 200000,
+        "median_seconds": 5.559,
+        "median_max_rss_mib": 340.0,
+        "seconds": [
+          5.61,
+          5.531,
+          5.559
+        ],
+        "max_rss_mib": [
+          337.5,
+          344.9,
+          340.0
+        ]
+      }
+    ]
+  },
+  "decoupled_run_bound": {
+    "note": "old = 25,000-line worker runs and 10,000-line preflight runs; new = 5,000 for both; chunks stay 25,000",
+    "groups": [
+      {
+        "assets": "opções",
+        "worker_run": 25000,
+        "run_limit": 10000,
+        "rows": 0,
+        "median_seconds": 2.913,
+        "median_max_rss_mib": 172.1,
+        "seconds": [
+          2.911,
+          2.913,
+          2.922
+        ],
+        "max_rss_mib": [
+          172.1,
+          172.6,
+          172.1
+        ]
+      },
+      {
+        "assets": "opções",
+        "worker_run": 5000,
+        "run_limit": 5000,
+        "rows": 0,
+        "median_seconds": 2.865,
+        "median_max_rss_mib": 117.8,
+        "seconds": [
+          2.849,
+          2.869,
+          2.865
+        ],
+        "max_rss_mib": [
+          117.9,
+          117.2,
+          117.8
+        ]
+      },
+      {
+        "assets": "all",
+        "worker_run": 25000,
+        "run_limit": 10000,
+        "rows": 200000,
+        "median_seconds": 5.641,
+        "median_max_rss_mib": 373.0,
+        "seconds": [
+          5.668,
+          5.621,
+          5.641
+        ],
+        "max_rss_mib": [
+          373.0,
+          389.4,
+          370.6
+        ]
+      },
+      {
+        "assets": "all",
+        "worker_run": 5000,
+        "run_limit": 5000,
+        "rows": 200000,
+        "median_seconds": 5.51,
+        "median_max_rss_mib": 368.5,
+        "seconds": [
+          5.486,
+          5.51,
+          5.536
+        ],
+        "max_rss_mib": [
+          368.5,
+          370.2,
+          365.6
+        ]
+      }
+    ]
+  },
+  "rejected_sliced_observer": {
+    "note": "Digesting each 25,000-row chunk in 5,000-row slices; no measurable RSS gain, reverted",
+    "groups": [
+      {
+        "observer": "whole",
+        "rows": 200000,
+        "median_seconds": 5.5175,
+        "median_max_rss_mib": 352.15,
+        "seconds": [
+          5.495,
+          5.54,
+          5.505,
+          5.53
+        ],
+        "max_rss_mib": [
+          365.6,
+          362.4,
+          333.4,
+          341.9
+        ]
+      },
+      {
+        "observer": "sliced",
+        "rows": 200000,
+        "median_seconds": 5.5595,
+        "median_max_rss_mib": 363.85,
+        "seconds": [
+          5.56,
+          5.559,
+          5.5,
+          5.619
+        ],
+        "max_rss_mib": [
+          362.0,
+          365.7,
+          371.4,
+          359.2
+        ]
+      }
+    ]
+  }
+}

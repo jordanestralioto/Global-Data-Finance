@@ -1350,6 +1350,34 @@
 
               
             
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../decisions/cvm-download-failure-classification/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    CVM Failure Classification
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
           </ul>
         </nav>
       
@@ -1844,6 +1872,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../../user-guide/migration-cvm-failure-kinds/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Migration 0.3.0
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../../user-guide/migration-pyarrow-integrity/" class="md-nav__link">
         
   
@@ -2014,6 +2070,21 @@ to keep external and slow scenarios outside the intended run.</p>
   types, content, and temporary-file cleanup. Pandas and Polars are not runtime<br />
   dependencies of the library.</li>
 <li>Document deletions and consolidations in <code>.test-integrity-policy.json</code>.</li>
+<li>To skip a test, mark it <code>xfail</code>, or take it out of the default selection<br />
+  (<code>slow</code>, <code>perf</code>, <code>real_data</code>), write <code>skip-reason: &lt;why&gt;</code> on the marker or<br />
+  call line. <code>test-integrity</code> rejects these new constructs without a reason<br />
+  wherever they appear: decorators, <code>pytestmark</code>, <code>pytest.param(marks=...)</code>,<br />
+<code>applymarker</code>, <code>pytest.skip()</code>, <code>importorskip</code>, <code>raise SkipTest</code>, <code>unittest</code><br />
+  decorators imported by name, and aliases defined in the module. In<br />
+<code>conftest.py</code>, every <code>collect_ignore</code> entry and collection hook also needs a<br />
+  reason. A changed construct counts as new: changing its condition, its<br />
+  target, an enclosing <code>if</code>, <code>while</code>, or <code>except</code>, or a module value it reads<br />
+  requires a reason different from the one the previous commit gave. Moving or<br />
+  reformatting the construct does not. A <code>pytest.ini</code> change that narrows the<br />
+  selection (<code>-m</code>, <code>-k</code>, <code>--deselect</code>, <code>--ignore</code>, <code>testpaths</code>, and similar)<br />
+  requires a new <code># skip-reason: &lt;why&gt;</code> comment line. The analysis is<br />
+  syntactic and per-module: local variables and markers or values imported<br />
+  from another module are not followed.</li>
 </ul>
 <p>The structural gate below checks tiers and observations in test bodies;<br />
 it is heuristic and does not prove assertion semantics:</p>

@@ -15,7 +15,7 @@
         <link rel="canonical" href="https://jordanestralioto.github.io/Global-Data-Finance/user-guide/migration-pyarrow-integrity/">
       
       
-        <link rel="prev" href="../../dev-guide/retry-strategy/">
+        <link rel="prev" href="../migration-cvm-failure-kinds/">
       
       
         <link rel="next" href="../migration-infrastructure-clean-cut/">
@@ -1226,6 +1226,34 @@
 
               
             
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../decisions/cvm-download-failure-classification/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Classificação de falhas CVM
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
           </ul>
         </nav>
       
@@ -1730,6 +1758,34 @@
                 
   
   
+  
+  
+    <li class="md-nav__item">
+      <a href="../migration-cvm-failure-kinds/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Migração 0.3.0
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
     
   
   
@@ -1822,6 +1878,34 @@
       
     </span>
   </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#mudancas-na-030" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Mudanças na 0.3.0
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Mudanças na 0.3.0">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#remocoes-incompativeis-na-030" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Remoções incompatíveis na 0.3.0
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
   
 </li>
       
@@ -2033,7 +2117,9 @@ permanecem estáveis:</p>
 <h2 id="cvm">CVM<a class="headerlink" href="#cvm" title="Link para esta seção">&para;</a></h2>
 <p>O contrato CVM atual é <code>exact-text-v1</code>: colunas <code>string</code>, campos vazios como<br />
 <code>""</code>, valores originais preservados e ZIP retido após extração. <code>QUOTE_NONE</code><br />
-mantém aspas literais e linhas curtas recebem somente campos vazios finais.<br />
+mantém aspas literais. Na 0.2.0, linhas curtas recebiam campos vazios finais;<br />
+a partir da 0.3.0 elas são recusadas como defeito de conteúdo, conforme a<br />
+<a href="../migration-cvm-failure-kinds/">migração 0.3.0</a>.<br />
 A publicação de vários Parquets permanece recuperável por lote, com confirmação<br />
 de todos os registros antes da promoção. Consulte a<br />
 <a href="../migration-cvm-exact-text/">migração CVM exata</a> para regeneração dos arquivos,<br />
@@ -2108,10 +2194,10 @@ conferiu 6.604.374 cotações até 06/11/2026, com igualdade integral entre<br /
 <code>fast</code> e <code>slow</code>, usando a cópia Latin-1 explicitamente registrada abaixo.</p>
 <p><strong>Fonte oficial 2026 e espaço em disco:</strong> uma versão de<br />
 <code>COTAHIST_A2026.ZIP</code> publicada em novembro contém um registro UTF-8 com 246<br />
-bytes, em vez dos 245 bytes exigidos. A validação estrita rejeita esse arquivo<br />
-e preserva a saída anterior. Preserve o original e siga a<br />
-<a href="../b3-docs/#diagnosticar-texto-utf-8-em-registros-com-largura-invalida">conversão explícita para uma cópia Latin-1</a>;<br />
-os hashes e <code>registro_original</code> dessa extração identificam a cópia convertida.<br />
+bytes, em vez dos 245 bytes exigidos pela 0.2.0. A validação estrita nessa<br />
+versão rejeita o arquivo e preserva a saída anterior. Preserve o original e<br />
+siga a <a href="../b3-docs/#diagnosticar-texto-utf-8-em-registros-com-largura-invalida">conversão explícita para uma cópia Latin-1</a>.<br />
+Os hashes e <code>registro_original</code> dessa extração identificam a cópia convertida.<br />
 A <a href="../b3-docs/#espaco-livre-antes-da-extracao">regra de espaço livre</a> é uma<br />
 estimativa conservadora para staging e publicação, e pode superar bastante<br />
 o tamanho do Parquet final.</p>
@@ -2127,6 +2213,81 @@ tarefas agendadas ou subprocessos, costuma usar uma página de código legada.<b
 O progresso e os resumos de CVM e B3 deixam de abortar com<br />
 <code>UnicodeEncodeError</code> nesse caso: as barras usam <code>#</code> e <code>-</code>, e símbolos sem<br />
 suporte viram <code>?</code>. A versão 0.1.4 tinha essa falha.</p>
+<h2 id="mudancas-na-030">Mudanças na 0.3.0<a class="headerlink" href="#mudancas-na-030" title="Link para esta seção">&para;</a></h2>
+<p>O leitor passou a aceitar o ZIP ou TXT original com cotações em UTF-8 que<br />
+se convertem sem perda para os 245 bytes do layout Latin-1. Os hashes<br />
+identificam a fonte original e o manifesto registra o aviso <code>UTF8_QUOTATIONS</code>.<br />
+Consulte <a href="../b3-docs/#codificacao-das-cotacoes">Codificação das cotações</a>.<br />
+As demais mudanças estão nas<br />
+<a href="../migration-cvm-failure-kinds/#notas-para-a-release-030">notas da 0.3.0</a>.</p>
+<h3 id="remocoes-incompativeis-na-030">Remoções incompatíveis na 0.3.0<a class="headerlink" href="#remocoes-incompativeis-na-030" title="Link para esta seção">&para;</a></h3>
+<p>Os nomes abaixo existiam na 0.2.0 e foram removidos na 0.3.0 sem alias de<br />
+compatibilidade. Imports desses nomes passam a falhar com <code>ImportError</code>, e o<br />
+acesso aos atributos removidos falha com <code>AttributeError</code>. Essas remoções não<br />
+alteram as fachadas raiz, suas assinaturas, os resultados, os schemas<br />
+persistidos nem os nomes de saída.</p>
+<table>
+<thead>
+<tr>
+<th>Nome removido</th>
+<th>Ação necessária</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>ExtractHistoricalQuotesUseCaseB3.execute_sync()</code></td>
+<td>Use <code>HistoricalQuotesB3</code> ou aguarde <code>ExtractHistoricalQuotesUseCaseB3.execute()</code> em código assíncrono.</td>
+</tr>
+<tr>
+<td><code>CreateSetToDownloadUseCaseB3</code>, <code>ValidateCotahistInputUseCaseB3</code>, <code>FileSystemServiceB3.find_files_by_years()</code> e <code>validate_and_resolve_cotahist_input()</code></td>
+<td>Use <code>HistoricalQuotesB3</code>, que valida o diretório e resolve as fontes de cada ano solicitado.</td>
+</tr>
+<tr>
+<td><code>ParquetWriterB3</code>, <code>B3ParquetWriterSession.write_records()</code> e <code>B3ParquetWriterSession.write_csv_rows()</code></td>
+<td>Use <code>HistoricalQuotesB3</code> para gerar o Parquet.</td>
+</tr>
+<tr>
+<td><code>ZipFileReaderB3.iter_lines()</code> e <code>ZipFileReaderB3.read_lines_from_zip()</code></td>
+<td>Use <code>ZipFileReaderB3.iter_raw_lines()</code>, que preserva os bytes físicos de cada registro.</td>
+</tr>
+<tr>
+<td><code>CotahistParserB3.parse_line()</code> e <code>cotahist_parser.field_conversion.typed_record()</code></td>
+<td>Use <code>CotahistParserB3.parse_line_to_csv_row()</code> com o registro já sem o terminador físico da linha.</td>
+</tr>
+<tr>
+<td><code>CotahistParserB3.EXPECTED_LINE_LENGTH</code></td>
+<td>Não dependa de constantes internas; o registro COTAHIST tem largura fixa de 245 bytes.</td>
+</tr>
+<tr>
+<td><code>extraction_service.types.ParsedRecord</code> e <code>extraction_service.types.ExtractionSummary</code></td>
+<td>Use o resultado público <code>ExtractionResultB3</code>.</td>
+</tr>
+<tr>
+<td><code>extraction_service.zip_processor.ProcessingCancelled</code></td>
+<td>Use <code>ProcessingCancelledError</code>, a mesma exceção com o novo nome.</td>
+</tr>
+<tr>
+<td><code>B3ParserMetrics.blank_lines</code>, <code>B3ParserMetrics.header_records</code> e <code>B3ParserMetrics.trailer_records</code></td>
+<td>Leia essas contagens em <code>integrity.sources[]</code> do resultado de <code>HistoricalQuotesB3</code>.</td>
+</tr>
+<tr>
+<td><code>EmptyDirectoryError</code> em <code>globaldatafinance.macro_exceptions</code></td>
+<td>Remova o import e as cláusulas <code>except</code>. A 0.2.0 não levantava essa exceção: com uma pasta vazia, a fachada B3 retorna <code>success=False</code> e os anos em <code>integrity.missing_years</code>.</td>
+</tr>
+<tr>
+<td>Variável <code>DATAFIN_LOG_LOG_FILE</code></td>
+<td>Renomeie para <code>DATAFIN_LOG_FILE</code>. O nome antigo falha com <code>ValidationError</code> quando <code>LoggingSettings()</code> é criado, inclusive por <code>setup_logging()</code> sem argumentos.</td>
+</tr>
+<tr>
+<td>Leitura de <code>LOG_FILE</code> sem prefixo</td>
+<td>Use <code>DATAFIN_LOG_FILE</code>. A variável genérica deixou de ser lida e é ignorada sem erro.</td>
+</tr>
+</tbody>
+</table>
+<p>Também foram removidos helpers internos sem uso em produção, entre eles<br />
+<code>RequestsAdapter.async_head()</code>, <code>RequestsAdapter.async_download_file()</code>,<br />
+<code>discard_head_body()</code> e <code>AvailableYearsCVM.get_minimal_ipe_year()</code>. Os<br />
+downloads CVM continuam disponíveis pela fachada <code>FundamentalStocksDataCVM</code>.</p>
 <h2 id="b3">B3<a class="headerlink" href="#b3" title="Link para esta seção">&para;</a></h2>
 <p>Todas as linhas <code>01</code> são validadas e convertidas antes da seleção de mercados.<br />
 Linhas vazias e controles <code>00</code>/<code>99</code> são contados, e qualquer outro identificador<br />
@@ -2140,7 +2301,7 @@ versionado <code>2</code>. O padrão agora é <code>assets_list=None</code>, equ
 <code>assets_list=["todos"]</code>: todas as cotações <code>01</code> com TPMERC numérico são<br />
 preservadas, incluindo <code>021</code> e códigos ainda desconhecidos. A saída tem 32<br />
 colunas, incluindo os cinco campos oficiais antes ausentes, coordenadas da<br />
-fonte e os 245 bytes originais de cada cotação. Valores financeiros são<br />
+fonte e os 245 bytes de cada cotação em Latin-1. Valores financeiros são<br />
 decimais exatos; <code>preco_exercicio_pontos</code> usa escala 6.</p>
 <p>Parquets v1 não contêm linhas TPMERC <code>021</code>, todos os campos oficiais nem bytes<br />
 originais. Não converta nem acrescente esses arquivos para v2: regenere a partir<br />
@@ -2234,7 +2395,9 @@ para preservar integrações existentes em seus namespaces internos atuais:</p>
 </table>
 <p>Novas integrações devem usar <code>HistoricalQuotesB3</code> e o contrato público<br />
 <code>ExtractionResultB3</code>. A preservação desses nomes nesta migração não amplia os<br />
-exports da raiz.</p>
+exports da raiz. Esses nomes, as interfaces de leitura textual e<br />
+<code>ParquetWriterB3</code> foram removidos na 0.3.0; consulte<br />
+<a href="#remocoes-incompativeis-na-030">Remoções incompatíveis na 0.3.0</a>.</p>
 <h2 id="dependencias-e-medicao">Dependências e medição<a class="headerlink" href="#dependencias-e-medicao" title="Link para esta seção">&para;</a></h2>
 <p>O <code>ReadFilesAdapter</code> foi removido junto com a dependência automática de Pandas;<br />
 consumidores que ainda quiserem DataFrames devem instalar Pandas por conta<br />

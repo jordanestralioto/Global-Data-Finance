@@ -1226,6 +1226,34 @@
 
               
             
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../decisions/cvm-download-failure-classification/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Classificação de falhas CVM
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
           </ul>
         </nav>
       
@@ -1861,6 +1889,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../../user-guide/migration-cvm-failure-kinds/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Migração 0.3.0
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../../user-guide/migration-pyarrow-integrity/" class="md-nav__link">
         
   
@@ -1992,7 +2048,7 @@ exceções de baixo nível. Consulte também os contratos <a href="../cvm-api/">
 </tr>
 <tr>
 <td>Falha de um download CVM</td>
-<td>O resultado registra o identificador e a causa em <code>failed_downloads</code>; outros downloads continuam</td>
+<td>O resultado registra o identificador e a causa em <code>failed_downloads</code> e a falha classificada em <code>failures</code>; outros downloads continuam</td>
 </tr>
 <tr>
 <td>Fonte B3 ausente, corrompida ou inválida</td>
@@ -2069,7 +2125,7 @@ descreve recuperação, cancelamento e limites de visibilidade.</p>
 <tr>
 <td><code>CorruptedZipError</code></td>
 <td><code>ExtractionError</code></td>
-<td>ZIP corrompido ou ilegível</td>
+<td>ZIP corrompido ou ilegível; <code>member</code> nomeia o membro validado quando o defeito é de um membro</td>
 </tr>
 <tr>
 <td><code>SecurityError</code></td>
@@ -2079,23 +2135,19 @@ descreve recuperação, cancelamento e limites de visibilidade.</p>
 <tr>
 <td><code>NetworkError</code></td>
 <td><code>Exception</code></td>
-<td>Falha de transporte traduzida pelo adaptador CVM</td>
+<td>Falha de transporte traduzida pelo adaptador CVM; <code>status_code</code> e <code>retry_after_seconds</code> guardam o status HTTP e o <code>Retry-After</code> válido</td>
 </tr>
 <tr>
 <td><code>DownloadTimeoutError</code></td>
 <td><code>Exception</code></td>
 <td>Timeout de download CVM</td>
 </tr>
-<tr>
-<td><code>EmptyDirectoryError</code></td>
-<td><code>Exception</code></td>
-<td>Tipo compartilhado que representa ausência de arquivos</td>
-</tr>
 </tbody>
 </table>
 <p>Um destino sensível é rejeitado com <code>SecurityError</code>. Erros de tipo podem<br />
 levantar o <code>TypeError</code> nativo. A fachada B3 sinaliza a pasta vazia pelo resultado<br />
-descrito acima; capturar <code>EmptyDirectoryError</code> não substitui essa conferência.</p>
+descrito acima (<code>success=False</code> e <code>integrity.missing_years</code>), sem levantar<br />
+exceção dedicada de diretório vazio.</p>
 <p>Na escrita temporária de Parquet CVM, falhas de filesystem diferentes de<br />
 <code>ENOSPC</code> viram <code>ParquetWriteError</code> com a causa preservada; <code>ENOSPC</code> vira<br />
 <code>DiskFullError</code>. A agregação registra <code>ParquetWrite: ...</code> quando aplicável e<br />
@@ -2103,8 +2155,15 @@ mantém o ZIP para diagnóstico. Falhas de CSV, schema, contagem ou integridade<
 continuam seguindo o contrato de extração.</p>
 <p>O adaptador CVM traduz falhas de transporte, aplica a política de<br />
 <a href="../../dev-guide/retry-strategy/">retry</a> e agrega falhas persistentes em<br />
-<code>failed_downloads</code>. Uma captura síncrona de <code>NetworkError</code> ao redor da fachada<br />
-não é o mecanismo para identificar esses downloads malsucedidos.</p>
+<code>failed_downloads</code> e <code>failures</code>. Uma captura síncrona de <code>NetworkError</code> ao<br />
+redor da fachada não é o mecanismo para identificar esses downloads<br />
+malsucedidos. Depois que a chamada começa, toda falha de um item, inclusive<br />
+uma <code>SecurityError</code> do destino ou um erro inesperado, vira uma falha <code>local</code><br />
+no resultado em vez de interromper os outros itens. As exceções levantadas<br />
+pela fachada ficam restritas a argumentos inválidos e a destinos inválidos<br />
+antes do início: <code>CvmError</code>, <code>TypeError</code>, <code>ValueError</code>, <code>OSError</code> e<br />
+<code>SecurityError</code>. A <a href="../cvm-api/#classificacao-das-falhas">classificação das falhas</a><br />
+separa <code>network</code>, <code>content</code> e <code>local</code>.</p>
 <h2 id="excecoes-cvm">Exceções CVM<a class="headerlink" href="#excecoes-cvm" title="Link para esta seção">&para;</a></h2>
 <p>Os tipos abaixo ficam em<br />
 <code>globaldatafinance.brazil.cvm.fundamental_stocks_data.errors</code>. <code>CvmError</code><br />
@@ -2199,7 +2258,8 @@ em um resultado malsucedido. Capturar <code>B3Error</code> cobre a validação d
 falhas de processamento exigem a conferência de <code>result["success"]</code> e <code>errors</code>.</p>
 <p><code>InvalidFirstYear</code> e <code>InvalidLastYear</code> da CVM e da B3 são classes distintas.<br />
 As exceções específicas são importadas dos módulos de cada fonte; a raiz<br />
-<code>globaldatafinance</code> exporta as fachadas e <code>ExtractionResultB3</code>.</p>
+<code>globaldatafinance</code> exporta as fachadas, <code>ExtractionResultB3</code>,<br />
+<code>DownloadResultCVM</code>, <code>DownloadFailureCVM</code> e <code>FailureKind</code>.</p>
 <h2 id="exemplos-de-tratamento">Exemplos de tratamento<a class="headerlink" href="#exemplos-de-tratamento" title="Link para esta seção">&para;</a></h2>
 <h3 id="cvm">CVM<a class="headerlink" href="#cvm" title="Link para esta seção">&para;</a></h3>
 <p>O exemplo exige acesso à CVM e um destino gravável.</p>

@@ -1330,6 +1330,34 @@
 
               
             
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../decisions/cvm-download-failure-classification/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Classificação de falhas CVM
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
           </ul>
         </nav>
       
@@ -1824,6 +1852,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../../user-guide/migration-cvm-failure-kinds/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Migração 0.3.0
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../../user-guide/migration-pyarrow-integrity/" class="md-nav__link">
         
   
@@ -2292,8 +2348,8 @@ sem substituir seus hashes ou atribuir-lhe dados posteriores a setembro.</p>
 <p>O ZIP oficial de 2026 tem SHA-256<br />
 <code>26f2a0c96e37f2cfdca02e467f472d764a91e1c908a38edc0002c2c8ef913021</code>.<br />
 Sua linha física 2.072.135, de 22/10/2026, ticker <code>FR0T5L</code>, tem 246 bytes em<br />
-UTF-8. A <a href="../../dev-guide/benchmark-results/cotahist-release-20261109/official-2026-rejection.json">rejeição do original</a><br />
-é esperada e preserva a saída: o contrato continua exigindo 245 bytes.<br />
+UTF-8. A versão usada em novembro registrou a<br />
+<a href="../../dev-guide/benchmark-results/cotahist-release-20261109/official-2026-rejection.json">rejeição do original</a>.<br />
 A campanha usou uma cópia TXT convertida estritamente de UTF-8 para Latin-1,<br />
 alterando somente essa linha; o original foi preservado. A cópia tem SHA-256<br />
 <code>44ee9ffb6bc33d1d205d17966d6e7d5108c4b014b55b5290cff43ee63dfe5be6</code>.</p>
@@ -2305,9 +2361,12 @@ A reconciliação também compara os 20 campos anteriores e as 2.671 cotações<
 <code>021</code>. O digest lógico ordenado é<br />
 <code>19f73a7a8471d38c2c592ea50d904c53dbacf2b036b4d5291dda63b1dbf7835d</code>.<br />
 Essa execução local em Linux não substitui o aceite do commit final no CI.</p>
-<p>Para reproduzir, preserve os hashes e prepare a cópia conforme o<br />
-<a href="../../user-guide/b3-docs/#diagnosticar-texto-utf-8-em-registros-com-largura-invalida">guia de encoding</a>,<br />
-deixando apenas o ZIP 2025 e o TXT convertido 2026 na pasta selecionada:</p>
+<p>O leitor atual aceita o ZIP original conforme as regras de<br />
+<a href="../../user-guide/b3-docs/#codificacao-das-cotacoes">codificação das cotações</a>.<br />
+Para reproduzir os hashes históricos, siga o <a href="../../user-guide/b3-docs/#diagnosticar-texto-utf-8-em-registros-com-largura-invalida">procedimento de conversão para<br />
+Latin-1 da 0.2.0</a><br />
+e confira o SHA-256 da cópia. Na pasta selecionada para o ensaio, coloque<br />
+apenas o ZIP de 2025 e o TXT convertido de 2026.</p>
 <div class="highlight"><pre><span></span><code>uv<span class="w"> </span>run<span class="w"> </span>--locked<span class="w"> </span>--no-sync<span class="w"> </span>python<span class="w"> </span>scripts/real_validation.py<span class="w"> </span><span class="se">\</span>
 <span class="w">  </span>--source<span class="w"> </span>cotahist<span class="w"> </span>--cotahist-path<span class="w"> </span>/external/path/inputs<span class="w"> </span><span class="se">\</span>
 <span class="w">  </span>--initial-year<span class="w"> </span><span class="m">2025</span><span class="w"> </span>--last-year<span class="w"> </span><span class="m">2026</span><span class="w"> </span>--cotahist-mode<span class="w"> </span>all<span class="w"> </span><span class="se">\</span>

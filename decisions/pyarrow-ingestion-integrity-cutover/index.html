@@ -1391,6 +1391,34 @@
 
               
             
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../cvm-download-failure-classification/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Classificação de falhas CVM
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
           </ul>
         </nav>
       
@@ -1885,6 +1913,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../../user-guide/migration-cvm-failure-kinds/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Migração 0.3.0
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../../user-guide/migration-pyarrow-integrity/" class="md-nav__link">
         
   
@@ -2047,12 +2103,17 @@ um lock de outro host ou processo vivo nunca é removido apenas por idade.</p>
 instantaneamente atômica para leitores concorrentes de múltiplos Parquets CVM,<br />
 porque múltiplos nomes não podem ser substituídos em uma única operação.</p>
 <h3 id="q4-regras-de-integridade-por-fonte">Q4 — Regras de integridade por fonte<a class="headerlink" href="#q4-regras-de-integridade-por-fonte" title="Link para esta seção">&para;</a></h3>
-<p>A inferência e os tipos CVM descritos nesta decisão histórica foram substituídos pelo <a href="../../user-guide/migration-cvm-exact-text/">contrato CVM de preservação textual exata</a>, autorizado em 2026-10-12. As demais decisões continuam aplicáveis.</p>
+<p>A inferência e os tipos CVM descritos nesta decisão histórica foram substituídos pelo <a href="../../user-guide/migration-cvm-exact-text/">contrato CVM de preservação textual exata</a>, autorizado em 2026-10-12. A regra de completar linhas curtas foi substituída pela <a href="../cvm-download-failure-classification/">classificação das falhas CVM</a>, autorizada em 2026-12-11: linhas curtas e linhas em branco passaram a ser recusadas. As demais decisões continuam aplicáveis.</p>
 <p>CVM faz uma passagem global de validação/inferência em texto e uma segunda<br />
 passagem com schema explícito. Linhas curtas são completadas somente no final;<br />
 linhas excedentes, cabeçalhos ausentes e estruturas ambíguas falham sem<br />
 publicar. CSV apenas com cabeçalho produz Parquet vazio com campos null, ordem<br />
 do cabeçalho e sem metadata pandas.</p>
+<p>Na versão 0.3.0, a exigência de 245 bytes físicos para cotações <code>01</code><br />
+foi substituída pelo contrato de <a href="../../user-guide/b3-docs/#codificacao-das-cotacoes">codificação das cotações</a>.<br />
+O leitor passou a aceitar cotações em UTF-8 quando a conversão estrita e sem<br />
+perda resulta nos 245 bytes do layout Latin-1. As demais regras B3 de Q4<br />
+continuam aplicáveis.</p>
 <p>B3 aceita somente linhas vazias, controles 00/99 e registros 01 de exatamente<br />
 245 bytes. Todos os campos de cada cotação são validados antes do filtro<br />
 TPMERC; valores inválidos nunca viram zero, string vazia ou nulo. A seleção<br />

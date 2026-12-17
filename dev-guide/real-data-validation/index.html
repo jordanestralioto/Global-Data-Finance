@@ -1341,6 +1341,34 @@
 
               
             
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../decisions/cvm-download-failure-classification/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Classificação de falhas CVM
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
           </ul>
         </nav>
       
@@ -1835,6 +1863,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../../user-guide/migration-cvm-failure-kinds/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Migração 0.3.0
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../../user-guide/migration-pyarrow-integrity/" class="md-nav__link">
         
   
@@ -1987,9 +2043,11 @@ ficar fora da matriz, interrompe a campanha com código 1; omita essa opção em
 campanhas intencionalmente parciais. Cada CSV é reconciliado campo a campo por<br />
 um parser independente, incluindo cabeçalho, ordem, vazios e contagem. O<br />
 resultado registra hashes de todos os membros ZIP, anexos e campos conferidos.<br />
-Para toda a história CVM, use <code>--initial-year 2003 --document all</code>; os ZIPs<br />
-retidos pela fachada no workspace isolado são removidos pelo executor somente<br />
-após persistir a evidência, junto com os demais artefatos da campanha.<br />
+Para conferir todo o histórico da CVM, use <code>--source cvm</code>, <code>--document all</code> e<br />
+<code>--verify-cvm-catalog</code>. Informe <code>--cvm-output</code> e <code>--report</code> e omita os dois anos.<br />
+Assim a campanha inclui o IPE desde 2003 e os demais tipos desde seus primeiros<br />
+anos. O executor remove os ZIPs e os demais artefatos do workspace isolado após<br />
+gravar a evidência.<br />
 A matriz CVM acessa somente os URLs oficiais explicitamente definidos pelo<br />
 código e classifica HTTP 404/410 como<br />
 <code>not_published</code>, indisponibilidade de rede como <code>external_failure</code> e conteúdo<br />

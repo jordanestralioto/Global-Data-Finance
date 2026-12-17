@@ -1339,6 +1339,34 @@
 
               
             
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../decisions/cvm-download-failure-classification/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    CVM Failure Classification
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
           </ul>
         </nav>
       
@@ -1833,6 +1861,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../../user-guide/migration-cvm-failure-kinds/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Migration 0.3.0
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../../user-guide/migration-pyarrow-integrity/" class="md-nav__link">
         
   
@@ -1968,7 +2024,7 @@ artifacts. Current sources are CVM and B3.</p>
 <tbody>
 <tr>
 <td>Public exports</td>
-<td><code>__init__.py</code>: <code>FundamentalStocksDataCVM</code>, <code>HistoricalQuotesB3</code>, <code>ExtractionResultB3</code></td>
+<td><code>__init__.py</code>: facades and public result types</td>
 </tr>
 <tr>
 <td>Facade validation and orchestration</td>
@@ -2053,7 +2109,14 @@ to make sources uniform.</p>
 <p>A new source needs a complete delivery: source implementation, a facade in<br />
 <code>application/</code>, a public export, behavior tests, and documentation in Portuguese<br />
 and English. Keep dependencies acyclic and restrict <code>__init__.py</code> to explicit<br />
-exports.</p>
+exports of names defined inside its own package; a type owned elsewhere is<br />
+exported by the <code>__init__.py</code> of a package that contains its defining module, as<br />
+the root does with <code>DownloadResultCVM</code>. The <code>init-imports</code> hook<br />
+(<code>scripts/check_init_imports.py</code>) blocks both the direct import and a re-export<br />
+through a submodule. Sources under <code>brazil/</code> stay mutually independent through<br />
+the import-linter contract, including new ones. A new top-level area in<br />
+<code>globaldatafinance</code> must join the layered contract in <code>pyproject.toml</code>; the<br />
+tooling tests fail until it is classified.</p>
 <p>Tests mirror public, source, and shared boundaries. Their subdirectories<br />
 organize topics; they do not create runtime layers. See <a href="../testing/">testing</a><br />
 and <a href="../contributing/">contributing</a> to validate a change.</p>

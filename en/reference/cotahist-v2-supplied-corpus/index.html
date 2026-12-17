@@ -1330,6 +1330,34 @@
 
               
             
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../decisions/cvm-download-failure-classification/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    CVM Failure Classification
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
           </ul>
         </nav>
       
@@ -1824,6 +1852,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../../user-guide/migration-cvm-failure-kinds/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Migration 0.3.0
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../../user-guide/migration-pyarrow-integrity/" class="md-nav__link">
         
   
@@ -2291,9 +2347,9 @@ replacing its hashes or attributing later records to its September snapshot.</p>
 <p>The official 2026 ZIP has SHA-256<br />
 <code>26f2a0c96e37f2cfdca02e467f472d764a91e1c908a38edc0002c2c8ef913021</code>.<br />
 Physical line 2,072,135, dated 2026-10-22 with ticker <code>FR0T5L</code>, occupies 246<br />
-UTF-8 bytes. <a href="../../../dev-guide/benchmark-results/cotahist-release-20261109/official-2026-rejection.json">Rejection of the original</a><br />
-is expected and preserves existing output: the contract still requires 245<br />
-bytes. The campaign used a TXT copy strictly converted from UTF-8 to Latin-1,<br />
+UTF-8 bytes. The version used in November recorded the<br />
+<a href="../../../dev-guide/benchmark-results/cotahist-release-20261109/official-2026-rejection.json">rejection of the original</a>.<br />
+The campaign used a TXT copy strictly converted from UTF-8 to Latin-1,<br />
 changing only this record while retaining the original. Its SHA-256 is<br />
 <code>44ee9ffb6bc33d1d205d17966d6e7d5108c4b014b55b5290cff43ee63dfe5be6</code>.</p>
 <p>Executor-generated artifacts remain separate: <a href="../../../dev-guide/benchmark-results/cotahist-release-20261109/manifest.json">manifest</a>,<br />
@@ -2304,9 +2360,12 @@ Reconciliation also compares the original 20 fields and all 2,671 quotations<br 
 in market <code>021</code>. The ordered logical digest is<br />
 <code>19f73a7a8471d38c2c592ea50d904c53dbacf2b036b4d5291dda63b1dbf7835d</code>.<br />
 This local Linux run does not replace final-commit acceptance in CI.</p>
-<p>To reproduce, retain source hashes and prepare the copy following the<br />
-<a href="../../user-guide/b3-docs/#diagnose-utf-8-text-in-records-with-an-invalid-width">encoding guide</a>,<br />
-leaving only the 2025 ZIP and converted 2026 TXT in the selected directory:</p>
+<p>The current reader accepts the original ZIP under the<br />
+<a href="../../user-guide/b3-docs/#quotation-encoding">quotation encoding rules</a>.<br />
+To reproduce the historical hashes, follow the <a href="../../user-guide/b3-docs/#diagnose-utf-8-text-in-records-with-an-invalid-width">0.2.0 Latin-1 conversion<br />
+procedure</a><br />
+and check the copy&rsquo;s SHA-256. Place only the 2025 ZIP and the converted<br />
+2026 TXT in the directory selected for the campaign.</p>
 <div class="highlight"><pre><span></span><code>uv<span class="w"> </span>run<span class="w"> </span>--locked<span class="w"> </span>--no-sync<span class="w"> </span>python<span class="w"> </span>scripts/real_validation.py<span class="w"> </span><span class="se">\</span>
 <span class="w">  </span>--source<span class="w"> </span>cotahist<span class="w"> </span>--cotahist-path<span class="w"> </span>/external/path/inputs<span class="w"> </span><span class="se">\</span>
 <span class="w">  </span>--initial-year<span class="w"> </span><span class="m">2025</span><span class="w"> </span>--last-year<span class="w"> </span><span class="m">2026</span><span class="w"> </span>--cotahist-mode<span class="w"> </span>all<span class="w"> </span><span class="se">\</span>

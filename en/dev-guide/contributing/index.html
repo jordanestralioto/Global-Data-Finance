@@ -796,6 +796,23 @@
     </span>
   </a>
   
+    <nav class="md-nav" aria-label="Validate before the PR">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#debt-baselines-and-policy-snapshot" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Debt baselines and policy snapshot
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
 </li>
       
         <li class="md-nav__item">
@@ -1339,6 +1356,34 @@
 
               
             
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../decisions/cvm-download-failure-classification/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    CVM Failure Classification
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
           </ul>
         </nav>
       
@@ -1833,6 +1878,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../../user-guide/migration-cvm-failure-kinds/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Migration 0.3.0
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../../user-guide/migration-pyarrow-integrity/" class="md-nav__link">
         
   
@@ -1953,6 +2026,7 @@ open the pull request against that same branch.</p>
 <span class="nb">cd</span><span class="w"> </span>Global-Data-Finance
 uv<span class="w"> </span>sync<span class="w"> </span>--locked<span class="w"> </span>--all-extras<span class="w"> </span>--dev
 uv<span class="w"> </span>run<span class="w"> </span>--locked<span class="w"> </span>--no-sync<span class="w"> </span>pre-commit<span class="w"> </span>install<span class="w"> </span>--install-hooks
+uv<span class="w"> </span>run<span class="w"> </span>--locked<span class="w"> </span>--no-sync<span class="w"> </span>python<span class="w"> </span>scripts/check_push_snapshot.py<span class="w"> </span>--install
 git<span class="w"> </span>switch<span class="w"> </span>-c<span class="w"> </span>fix/cotahist-validation<span class="w"> </span>develop
 </code></pre></div>
 <p><code>uv sync</code> prepares the environment once. Afterwards, run tools with<br />
@@ -1965,6 +2039,9 @@ git<span class="w"> </span>switch<span class="w"> </span>-c<span class="w"> </sp
   changes require an explicit decision and documented migration.</li>
 <li>Use English names, code, comments, and commits. Add type annotations, use<br />
   Google docstrings, and keep Ruff&rsquo;s 79-character formatting.</li>
+<li>In <code>src/</code>, import PyArrow inside the functions that use it. Ruff (TID253,<br />
+<code>base</code> profile) blocks module-level imports, except in the boundary modules<br />
+  listed in <code>scripts/check_ruff_policy.py</code>.</li>
 <li>Use <code>_</code> for helpers confined to their module. A name shared between modules<br />
   does not thereby become part of the public API. Keep mutable state private<br />
   and expose operations when another module needs access.</li>
@@ -2014,7 +2091,7 @@ integrations, and local data, use the <a href="../testing/">testing guide</a>.</
 <tbody>
 <tr>
 <td><code>pre-commit</code></td>
-<td>Diff integrity, lockfile, syntax, formatting, lint, and contracts.</td>
+<td>Diff integrity, lockfile, syntax, formatting, lint (structural limits, cognitive complexity, SAST/Bandit, policy snapshot, and baseline ratchet), and contracts.</td>
 </tr>
 <tr>
 <td><code>commit-msg</code></td>
@@ -2022,17 +2099,73 @@ integrations, and local data, use the <a href="../testing/">testing guide</a>.</
 </tr>
 <tr>
 <td><code>pre-push</code></td>
-<td>Types, tests with coverage, and dependency auditing.</td>
+<td>Pushed snapshot, secret history, lint/SAST/complexity, dead code (Vulture), types, tests with coverage, and dependency auditing.</td>
 </tr>
 </tbody>
 </table>
 <p>Canonical entries are in <code>.pre-commit-config.yaml</code> and <code>pyproject.toml</code>.<br />
 To reproduce the complete push stage, run<br />
 <code>uv run --locked --no-sync pre-commit run --hook-stage pre-push --all-files</code>.<br />
+During <code>git push</code>, every pushed ref that carries new commits must point at the<br />
+current checkout, and that checkout must be exactly that commit: no staged or<br />
+unstaged changes, no untracked files, no tracked files hidden by<br />
+<code>assume-unchanged</code> or <code>skip-worktree</code> (as in a sparse checkout), and no ignored<br />
+Python sources or tool configuration that the tests could load. Otherwise the<br />
+tests would validate a different snapshot. In an incremental push, pre-commit<br />
+stashes unstaged tracked changes before the hooks and restores them afterward;<br />
+the hooks then validate the index. When the push includes the root commit, as<br />
+in the first push to an empty remote, there is no stash and <code>push-snapshot</code><br />
+rejects those changes. pre-commit passes only the first ref of a push to its<br />
+hooks. The command <code>scripts/check_push_snapshot.py --install</code><br />
+therefore installs a validator that pre-commit runs before the hooks with each<br />
+push&rsquo;s complete list of refs; it keeps no state between pushes. The first hook<br />
+(<code>push-snapshot</code>) requires that validator, checks the first ref and the<br />
+checkout, and without the validator fails with the installation command. When<br />
+the rejected ref is not the first, pre-commit still runs its hooks before Git<br />
+rejects the push; press Ctrl+C to stop waiting. Push each branch from its own<br />
+clean checkout. pre-commit and the validator treat as new only the commits<br />
+missing from the local remote-tracking refs (<code>refs/remotes/&lt;remote&gt;/</code>). If<br />
+those refs are stale, for example after the remote is restored or a branch is<br />
+deleted there, a commit they still contain is published without running the<br />
+hooks. In those cases, run <code>git fetch --prune &lt;remote&gt;</code> before pushing.<br />
+The manual reproduction above reports <code>SKIP</code> for that hook and<br />
+covers the working tree. Ruff, detect-secrets, and mdformat hooks run from the<br />
+<code>uv.lock</code> environment, at the versions CI uses.<br />
 Diff gates inspect the index during commits; in CI, they inspect the cumulative<br />
 range since the previous release. With no staged changes, diff-based gates<br />
 can return <code>SKIP</code> even with <code>--all-files</code>; that is not approval of those gates.<br />
 Local Gitleaks scans the index; CI also scans the complete checkout.</p>
+<h3 id="debt-baselines-and-policy-snapshot">Debt baselines and policy snapshot<a class="headerlink" href="#debt-baselines-and-policy-snapshot" title="Link para esta seção">&para;</a></h3>
+<p>The strict lint, cognitive complexity, dead-code, and SAST gates use finding<br />
+identity baselines (<code>.ruff-strict-baseline.json</code>, <code>.complexipy-baseline.json</code>,<br />
+<code>.vulture-baseline.json</code>, <code>.bandit-baseline.json</code>, and<br />
+<code>.gitleaks-history-baseline.json</code>), alongside <code>.max-lines-baseline.json</code>:</p>
+<ul>
+<li><code>NEW</code>: a new finding absent from the baseline. Fix it in code; never absorb<br />
+  a new finding into a baseline.</li>
+<li><code>GREW</code>: a routine already recorded in <code>.complexipy-baseline.json</code> exceeded<br />
+  its cognitive complexity cap. Simplify the routine back to or below the limit<br />
+  or recorded cap.</li>
+<li><code>STALE</code>: a historical finding was resolved. Remove the resolved entry (or<br />
+  lower its count/cap) from the baseline file.</li>
+</ul>
+<p>The <code>--write-baseline</code> flag on gate scripts is allowed only during initial<br />
+adoption of a new baseline or to prune <code>STALE</code> entries after resolving debt;<br />
+when a baseline already exists, <code>--write-baseline</code> refuses to add findings or<br />
+raise counts or caps. In addition, the <code>baseline-ratchet</code> hook<br />
+(<code>scripts/check_baseline_ratchet.py</code>) fails in <code>pre-commit</code>, <code>pre-push</code>, and CI<br />
+whenever a tracked baseline gains findings, increases counts or caps, is<br />
+removed, or is reintroduced relative to <code>HEAD</code> (or the pushed range). Any<br />
+deliberate debt expansion — such as after upgrading an analyzer — requires<br />
+explicit review and approval.</p>
+<p>The <code>lint-policy</code> hook (<code>scripts/check_lint_policy.py</code> with<br />
+<code>scripts/print_lint_policy.py</code>) freezes in <code>.lint-policy.snapshot</code> the<br />
+effective policy of <code>.ruff-strict.toml</code>, test lint rules (<code>PT</code>, <code>B011</code>),<br />
+<code>check_ruff_policy.py</code> profiles, and the limits, scopes, and flags of<br />
+<code>complexipy</code>, <code>vulture</code>, <code>bandit</code>, and <code>baseline-ratchet</code> (including their<br />
+hook definitions in <code>.pre-commit-config.yaml</code>). Never refresh<br />
+<code>.lint-policy.snapshot</code> just to make a gate pass; update it only in the same<br />
+reviewed commit as a deliberate policy change or tool upgrade.</p>
 <h2 id="submit-the-pr">Submit the PR<a class="headerlink" href="#submit-the-pr" title="Link para esta seção">&para;</a></h2>
 <p>Review the diff and stage only the paths belonging to the change. Review<br />
 automatic formatting before staging it.</p>
@@ -2041,14 +2174,35 @@ automatic formatting before staging it.</p>
 <p>Describe the problem, final behavior, validation commands, and checks skipped<br />
 or dependent on an external environment. For test deletions or consolidations,<br />
 record the reason in <code>.test-integrity-policy.json</code>.</p>
+<p>A net assertion reduction in a test file requires an<br />
+<code>allowed_assertion_reductions</code> entry with <code>diff_sha256</code>, <code>reason</code>, and<br />
+<code>replacement_test_ids</code>. After staging the test, generate the hash with:</p>
+<div class="highlight"><pre><span></span><code>uv<span class="w"> </span>run<span class="w"> </span>--locked<span class="w"> </span>--no-sync<span class="w"> </span>python<span class="w"> </span>scripts/check_test_integrity.py<span class="w"> </span>--print-hash
+</code></pre></div>
+<p>The command prints the required hash of each staged test file. When the file<br />
+has already lost assertions since the base tag, the hash is the one of the<br />
+cumulative patch since that tag, the same one later commits and CI check. Any<br />
+further change to the file invalidates the hash and requires renewing the<br />
+entry. To inspect committed files, use <code>--print-hash --range &lt;tag&gt;...HEAD</code>.</p>
 <h2 id="dependencies-and-internal-tooling">Dependencies and internal tooling<a class="headerlink" href="#dependencies-and-internal-tooling" title="Link para esta seção">&para;</a></h2>
 <p>Change dependencies deliberately with uv and review <code>pyproject.toml</code> and<br />
 <code>uv.lock</code>. Do not edit the lockfile by hand. Hooks validate the resolution;<br />
-updates and environment synchronization stay outside the commit path.</p>
+updates and environment synchronization stay outside the commit path. When a<br />
+<code>pyproject.toml</code> change alters the declared dependencies, such as adding or<br />
+removing one, <code>uv lock --check</code> builds the project metadata with hatchling and<br />
+hatch-vcs. Without those packages in the uv cache, the check must reach the<br />
+package index. Without network access, it fails as an infrastructure error and<br />
+blocks the commit until it is repeated with network access or a populated<br />
+cache. Edits that keep the dependencies, such as changing the description, did<br />
+not need those packages with uv 0.13.7.</p>
 <p>Agent projections in <code>.agents/</code>, <code>.claude/</code>, <code>.codex/</code>, and <code>.opencode/</code> are<br />
 maintained by the <code>central-skills</code> repository. Change the source and regenerate<br />
 rather than editing generated files. <code>harness-sync --check</code> is a manual<br />
-maintainer check; ordinary contributors do not need to install that tool.</p>
+maintainer check; ordinary contributors do not need to install that tool.<br />
+Formatting hooks do not edit <code>.agents/</code>. Secret scanners, read-only<br />
+validators, <code>diff-sanity</code>, and <code>shell-syntax</code> inspect that projection, because<br />
+hooks execute scripts from it. Only the debug and stub rules of <code>diff-sanity</code><br />
+skip it, since the harness CLIs print by design.</p>
 <p>To report vulnerabilities, follow the<br />
 <a href="https://github.com/jordanestralioto/Global-Data-Finance/blob/develop/SECURITY.md">security policy</a>.</p>
 

@@ -1333,6 +1333,34 @@
 
               
             
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../decisions/cvm-download-failure-classification/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    CVM Failure Classification
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
           </ul>
         </nav>
       
@@ -1827,6 +1855,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../migration-cvm-failure-kinds/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Migration 0.3.0
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../migration-pyarrow-integrity/" class="md-nav__link">
         
   
@@ -1989,25 +2045,34 @@ Downloads require internet access; Parquet conversion is optional.</p>
 </tr>
 </tbody>
 </table>
-<p>Start and end years are inclusive. In mixed selections, each document respects<br />
-its first year. <code>get_available_docs()</code> returns codes and descriptions;<br />
-<code>get_available_years()</code> returns the limits by group and the current year.</p>
+<p>The table shows the first annual ZIP for each type in the<br />
+<a href="https://dados.cvm.gov.br/dados/CIA_ABERTA/DOC/">official CVM directories</a>.<br />
+<code>get_available_docs()</code> lists the types. In <code>get_available_years()</code>,<br />
+<code>ipe_min_year</code> gives the first IPE year (2003) and <code>general_min_year</code> gives<br />
+the first year for DFP, FCA, and FRE (2010).</p>
 <h2 id="download-and-convert">Download and convert<a class="headerlink" href="#download-and-convert" title="Link para esta seção">&para;</a></h2>
+<p>To convert the full history, omit <code>list_docs</code>, <code>initial_year</code>, and <code>last_year</code>.<br />
+The library selects each type from its first year through the current year,<br />
+including both bounds. This is the largest possible workload: in 2026, it<br />
+covers 109 ZIPs. In the<br />
+<a href="../../dev-guide/benchmarks/#31-historical-baseline-v2-17-years-20102026-revision-703d9ab">reference measurement</a>,<br />
+the 102 ZIPs from 2010 through 2026 alone took about 15 minutes and produced<br />
+70.8 million rows. For a first run, prefer a small range, such as<br />
+<code>list_docs=["DFP"]</code> with <code>initial_year=2023</code> and <code>last_year=2023</code>.</p>
 <div class="highlight"><pre><span></span><code><span class="kn">from</span><span class="w"> </span><span class="nn">globaldatafinance</span><span class="w"> </span><span class="kn">import</span> <span class="n">FundamentalStocksDataCVM</span>
 
 <span class="n">result</span> <span class="o">=</span> <span class="n">FundamentalStocksDataCVM</span><span class="p">()</span><span class="o">.</span><span class="n">download</span><span class="p">(</span>
     <span class="n">destination_path</span><span class="o">=</span><span class="s2">"./data_cvm"</span><span class="p">,</span>
-    <span class="n">list_docs</span><span class="o">=</span><span class="p">[</span><span class="s2">"DFP"</span><span class="p">,</span> <span class="s2">"ITR"</span><span class="p">],</span>
-    <span class="n">initial_year</span><span class="o">=</span><span class="mi">2023</span><span class="p">,</span>
-    <span class="n">last_year</span><span class="o">=</span><span class="mi">2023</span><span class="p">,</span>
     <span class="n">automatic_extractor</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span>
 <span class="p">)</span>
 <span class="k">if</span> <span class="n">result</span><span class="o">.</span><span class="n">error_count_downloads</span> <span class="o">&gt;</span> <span class="mi">0</span> <span class="ow">or</span> <span class="n">result</span><span class="o">.</span><span class="n">success_count_downloads</span> <span class="o">==</span> <span class="mi">0</span><span class="p">:</span>
     <span class="k">raise</span> <span class="ne">RuntimeError</span><span class="p">(</span><span class="n">result</span><span class="o">.</span><span class="n">failed_downloads</span><span class="p">)</span>
 <span class="nb">print</span><span class="p">(</span><span class="n">result</span><span class="o">.</span><span class="n">successful_downloads</span><span class="p">)</span>
 </code></pre></div>
-<p>Choose a small range for the first run. The destination can be relative or<br />
-absolute and must allow writing.</p>
+<p>To backfill only the years before 2010, pass <code>list_docs=["IPE"]</code>,<br />
+<code>initial_year=2003</code>, and <code>last_year=2009</code> to the same call. This selects<br />
+the seven ZIPs from <code>IPE_2003</code> through <code>IPE_2009</code>. The destination can be<br />
+relative or absolute and must be writable.</p>
 <table>
 <thead>
 <tr>
@@ -2035,7 +2100,9 @@ absolute and must allow writing.</p>
 </tbody>
 </table>
 <p>The <a href="../../reference/cvm-api/">CVM reference</a> contains the full signature,<br />
-year limits, and exceptions.</p>
+year limits, and exceptions.<br />
+To compare the library&rsquo;s catalog with the published ZIPs, use <code>--verify-cvm-catalog</code><br />
+in the <a href="../../dev-guide/real-data-validation/">external data validation run</a>.</p>
 <h2 id="understand-the-generated-files">Understand the generated files<a class="headerlink" href="#understand-the-generated-files" title="Link para esta seção">&para;</a></h2>
 <p>Original ZIPs are retained, including attachments that are not CSV. Extraction<br />
 creates one Parquet per CSV with the same base name. ZIPs and Parquets go under<br />
@@ -2058,12 +2125,20 @@ and the <a href="../../reference/transactional-publication/">publication protoco
 <ul>
 <li><code>successful_downloads</code> lists completed identifiers, such as <code>DFP_2023</code>.</li>
 <li><code>failed_downloads</code> maps failures to their diagnostics.</li>
+<li><code>failures</code> classifies each failure as <code>network</code>, <code>content</code>, or <code>local</code>,<br />
+  with <code>member</code> and <code>retry_after_seconds</code> when applicable; see the<br />
+<a href="../../reference/cvm-api/#failure-classification">failure classification</a>.</li>
 <li><code>success_count_downloads</code> and <code>error_count_downloads</code> summarize the batch.</li>
 </ul>
 <p>Individual file failures are recorded in the result and may coexist with<br />
 completed downloads. Check these fields before continuing your analysis.<br />
 Parameter or path errors can raise exceptions immediately; see the<br />
 <a href="../../reference/cvm-api/">documented exceptions</a>.</p>
+<p>When they finish, <code>download()</code> and <code>async_download()</code> also print a summary to<br />
+standard output, with each failure and its kind. ANSI colors appear only in a<br />
+terminal or a Jupyter notebook: redirected output and a terminal with<br />
+<code>TERM=dumb</code> get no color codes, and the <code>NO_COLOR</code> environment variable turns<br />
+colors off in any output.</p>
 <p>In notebooks or applications with an active event loop, use<br />
 <code>await cvm.async_download(...)</code> with the same arguments and result, as described<br />
 in the <a href="../../reference/cvm-api/#async_download">async API</a>.</p>

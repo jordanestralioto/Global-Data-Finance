@@ -1226,6 +1226,34 @@
 
               
             
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../decisions/cvm-download-failure-classification/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    CVM Failure Classification
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
           </ul>
         </nav>
       
@@ -1938,6 +1966,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../../user-guide/migration-cvm-failure-kinds/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Migration 0.3.0
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../../user-guide/migration-pyarrow-integrity/" class="md-nav__link">
         
   
@@ -2238,6 +2294,11 @@ cancellation checkpoint runs immediately before the commit decision. Once<br />
 that decision starts atomic publication, new cancellation requests wait for<br />
 completion and the API returns the publication outcome. Commit also runs<br />
 outside the event-loop thread.</p>
+<p>If the immediate removal of a temporary file fails, the original source, merge,<br />
+or cancellation error remains the reported one. The removal failure is logged<br />
+as a warning (<code>B3 Parquet temporary cleanup failed</code>) with its cause, and<br />
+transaction rollback still removes the staging directory and reports its own<br />
+failures.</p>
 <p>The final input checksum recheck and publication decision run in the same<br />
 worker, without returning to the event loop between them. Hash reads remain<br />
 cancellable; the worker checks cancellation once more before starting<br />
@@ -2625,6 +2686,8 @@ values and ordered occurrences.</p>
 </tbody>
 </table>
 <p><code>B3SourceWarningReport</code> contains <code>code: str</code>, <code>count: int</code>, and <code>explanation: str</code>.<br />
+The <code>UTF8_QUOTATIONS</code> code counts quotations losslessly converted from UTF-8<br />
+to the Latin-1 layout, including markets excluded from the output.<br />
 <code>B3IntegrityWarning</code> adds <code>source: str</code>, the input or published Parquet basename.<br />
 Post-commit cleanup warning codes are described under <code>extract()</code>.<br />
 The <a href="../b3-schema-v2/">B3 v2 schema</a> defines the row-digest framing.</p>

@@ -1,0 +1,284 @@
+{
+  "schemaVersion": 1,
+  "scope": "Four real 200,000-quote sources, all markets, fast mode, process backend with 4 workers; order B C C5 C5 C B repeated twice in fresh processes",
+  "comparisonDate": "2026-12-09",
+  "environment": {
+    "python": "3.13.9",
+    "pyarrow": "26.0.0",
+    "cpu": "Intel Core i5-1035G1, 4 cores / 8 threads",
+    "memory_mib": 7727,
+    "baseline": "aeb2a26 (git archive)",
+    "candidate": "perf/validate-ingestion-performance-review working tree over aeb2a26",
+    "candidate5k": "candidate with python_record_limit forced to 5,000 in the facade process",
+    "method": "public HistoricalQuotesB3().extract from a spawn-safe script; aggregate RSS sums every process in the extraction tree, sampled every 20 ms; CPU includes all waited worker processes"
+  },
+  "inputs": {
+    "COTAHIST_A2022.TXT": {
+      "bytes": 49400494,
+      "sha256": "a93a57aac33dac693809ac4449adb63fa622d4e73db7d673188ef57a3831e74b"
+    },
+    "COTAHIST_A2023.TXT": {
+      "bytes": 49400494,
+      "sha256": "ecf40440bf0307614aff4bd47828892c7edeedf5d88867c8741bd893ff5f04a2"
+    },
+    "COTAHIST_A2024.TXT": {
+      "bytes": 49400494,
+      "sha256": "184d711cce80eae1f7beb7e2796e24421526d3af27a33803629a3c7973bceb4b"
+    },
+    "COTAHIST_A2025.TXT": {
+      "bytes": 49400494,
+      "sha256": "462320ff632037c42a869b546ef5157df8cf97c1893a0b77df7103ae48615353"
+    }
+  },
+  "groups": {
+    "baseline": {
+      "samples": [
+        {
+          "elapsed_s": 44.507,
+          "cpu_s": 150.529,
+          "aggregate_rss_peak_mib": 1544.0,
+          "single_rss_peak_mib": 506.2,
+          "process_count_peak": 6,
+          "mem_available_before_mib": 3603
+        },
+        {
+          "elapsed_s": 45.32,
+          "cpu_s": 155.201,
+          "aggregate_rss_peak_mib": 1571.5,
+          "single_rss_peak_mib": 494.4,
+          "process_count_peak": 6,
+          "mem_available_before_mib": 3493
+        },
+        {
+          "elapsed_s": 39.198,
+          "cpu_s": 136.392,
+          "aggregate_rss_peak_mib": 1626.0,
+          "single_rss_peak_mib": 500.1,
+          "process_count_peak": 6,
+          "mem_available_before_mib": 3569
+        },
+        {
+          "elapsed_s": 44.277,
+          "cpu_s": 150.873,
+          "aggregate_rss_peak_mib": 1519.8,
+          "single_rss_peak_mib": 485.2,
+          "process_count_peak": 6,
+          "mem_available_before_mib": 3614
+        }
+      ],
+      "medians": {
+        "elapsed_s": 44.392,
+        "cpu_s": 150.701,
+        "aggregate_rss_peak_mib": 1557.75,
+        "single_rss_peak_mib": 497.25
+      },
+      "ranges": {
+        "elapsed_s": [
+          39.198,
+          45.32
+        ],
+        "cpu_s": [
+          136.392,
+          155.201
+        ],
+        "aggregate_rss_peak_mib": [
+          1519.8,
+          1626.0
+        ],
+        "single_rss_peak_mib": [
+          485.2,
+          506.2
+        ]
+      },
+      "parquet_sha256": [
+        "a47a3a40af746f8e4ea365e4d7245f77d779dedee9e04f5041b8fc7683a8692e"
+      ],
+      "parquet_bytes": [
+        48837191
+      ],
+      "records": [
+        800000
+      ],
+      "successful_sources": [
+        4
+      ]
+    },
+    "candidate": {
+      "samples": [
+        {
+          "elapsed_s": 21.886,
+          "cpu_s": 62.963,
+          "aggregate_rss_peak_mib": 1199.6,
+          "single_rss_peak_mib": 424.3,
+          "process_count_peak": 6,
+          "mem_available_before_mib": 3485
+        },
+        {
+          "elapsed_s": 21.447,
+          "cpu_s": 61.289,
+          "aggregate_rss_peak_mib": 1213.5,
+          "single_rss_peak_mib": 425.1,
+          "process_count_peak": 6,
+          "mem_available_before_mib": 3534
+        },
+        {
+          "elapsed_s": 19.035,
+          "cpu_s": 53.95,
+          "aggregate_rss_peak_mib": 1219.4,
+          "single_rss_peak_mib": 431.9,
+          "process_count_peak": 6,
+          "mem_available_before_mib": 3710
+        },
+        {
+          "elapsed_s": 25.24,
+          "cpu_s": 74.587,
+          "aggregate_rss_peak_mib": 1208.0,
+          "single_rss_peak_mib": 443.5,
+          "process_count_peak": 6,
+          "mem_available_before_mib": 3556
+        }
+      ],
+      "medians": {
+        "elapsed_s": 21.666,
+        "cpu_s": 62.126,
+        "aggregate_rss_peak_mib": 1210.75,
+        "single_rss_peak_mib": 428.5
+      },
+      "ranges": {
+        "elapsed_s": [
+          19.035,
+          25.24
+        ],
+        "cpu_s": [
+          53.95,
+          74.587
+        ],
+        "aggregate_rss_peak_mib": [
+          1199.6,
+          1219.4
+        ],
+        "single_rss_peak_mib": [
+          424.3,
+          443.5
+        ]
+      },
+      "parquet_sha256": [
+        "a47a3a40af746f8e4ea365e4d7245f77d779dedee9e04f5041b8fc7683a8692e"
+      ],
+      "parquet_bytes": [
+        48837191
+      ],
+      "records": [
+        800000
+      ],
+      "successful_sources": [
+        4
+      ]
+    },
+    "candidate5k": {
+      "samples": [
+        {
+          "elapsed_s": 23.013,
+          "cpu_s": 66.311,
+          "aggregate_rss_peak_mib": 1144.0,
+          "single_rss_peak_mib": 431.3,
+          "process_count_peak": 6,
+          "mem_available_before_mib": 3549
+        },
+        {
+          "elapsed_s": 23.81,
+          "cpu_s": 68.734,
+          "aggregate_rss_peak_mib": 1153.7,
+          "single_rss_peak_mib": 439.4,
+          "process_count_peak": 6,
+          "mem_available_before_mib": 3526
+        },
+        {
+          "elapsed_s": 21.06,
+          "cpu_s": 60.54,
+          "aggregate_rss_peak_mib": 1153.6,
+          "single_rss_peak_mib": 420.4,
+          "process_count_peak": 6,
+          "mem_available_before_mib": 3769
+        },
+        {
+          "elapsed_s": 21.231,
+          "cpu_s": 60.362,
+          "aggregate_rss_peak_mib": 1161.9,
+          "single_rss_peak_mib": 426.8,
+          "process_count_peak": 6,
+          "mem_available_before_mib": 3702
+        }
+      ],
+      "medians": {
+        "elapsed_s": 22.122,
+        "cpu_s": 63.425,
+        "aggregate_rss_peak_mib": 1153.65,
+        "single_rss_peak_mib": 429.05
+      },
+      "ranges": {
+        "elapsed_s": [
+          21.06,
+          23.81
+        ],
+        "cpu_s": [
+          60.362,
+          68.734
+        ],
+        "aggregate_rss_peak_mib": [
+          1144.0,
+          1161.9
+        ],
+        "single_rss_peak_mib": [
+          420.4,
+          439.4
+        ]
+      },
+      "parquet_sha256": [
+        "a47a3a40af746f8e4ea365e4d7245f77d779dedee9e04f5041b8fc7683a8692e"
+      ],
+      "parquet_bytes": [
+        48837191
+      ],
+      "records": [
+        800000
+      ],
+      "successful_sources": [
+        4
+      ]
+    }
+  },
+  "single_source_layout": {
+    "note": "One 200,000-quote source, all markets, fast mode: the per-source Parquet is published directly, so the chunk size changes its bytes but not its rows",
+    "samples": [
+      {
+        "python_record_limit": 25000,
+        "records": 200000,
+        "parquet_bytes": 14943772,
+        "parquet_sha256": "d164b46af510b72520b8cc5e711ca90a758778ab53882d72507bbabee38a89fe",
+        "aggregate_rss_peak_mib": 366.3
+      },
+      {
+        "python_record_limit": 5000,
+        "records": 200000,
+        "parquet_bytes": 14943903,
+        "parquet_sha256": "e92c2608658d6cdfa09b42d1f284274e9937be2723f63ea0a73bc41e70d7503c",
+        "aggregate_rss_peak_mib": 329.9
+      },
+      {
+        "python_record_limit": 5000,
+        "records": 200000,
+        "parquet_bytes": 14943903,
+        "parquet_sha256": "e92c2608658d6cdfa09b42d1f284274e9937be2723f63ea0a73bc41e70d7503c",
+        "aggregate_rss_peak_mib": 354.7
+      },
+      {
+        "python_record_limit": 25000,
+        "records": 200000,
+        "parquet_bytes": 14943772,
+        "parquet_sha256": "d164b46af510b72520b8cc5e711ca90a758778ab53882d72507bbabee38a89fe",
+        "aggregate_rss_peak_mib": 363.3
+      }
+    ]
+  }
+}

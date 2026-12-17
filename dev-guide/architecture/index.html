@@ -1339,6 +1339,34 @@
 
               
             
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../decisions/cvm-download-failure-classification/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Classificação de falhas CVM
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
           </ul>
         </nav>
       
@@ -1833,6 +1861,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../../user-guide/migration-cvm-failure-kinds/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Migração 0.3.0
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../../user-guide/migration-pyarrow-integrity/" class="md-nav__link">
         
   
@@ -1968,7 +2024,7 @@ artefatos Parquet. As fontes atuais são CVM e B3.</p>
 <tbody>
 <tr>
 <td>Exports públicos</td>
-<td><code>__init__.py</code>: <code>FundamentalStocksDataCVM</code>, <code>HistoricalQuotesB3</code>, <code>ExtractionResultB3</code></td>
+<td><code>__init__.py</code>: facades e tipos de resultado públicos</td>
 </tr>
 <tr>
 <td>Validação e orquestração das facades</td>
@@ -2051,7 +2107,14 @@ camadas ou re-exports para uniformizar fontes sem necessidade.</p>
 <p>Uma fonte nova precisa de uma entrega completa: implementação na área da fonte,<br />
 facade em <code>application/</code>, export público, testes espelhando o comportamento e<br />
 documentação em português e inglês. Preserve dependências sem ciclos e<br />
-<code>__init__.py</code> restritos a exports explícitos.</p>
+<code>__init__.py</code> restritos a exports explícitos de nomes definidos no próprio<br />
+pacote; um tipo de outro pacote é exportado pelo <code>__init__.py</code> de um pacote que<br />
+contenha o módulo que o define, como a raiz faz com <code>DownloadResultCVM</code>. O hook<br />
+<code>init-imports</code> (<code>scripts/check_init_imports.py</code>) bloqueia o import direto e o<br />
+re-export por um submódulo. Fontes em <code>brazil/</code> ficam independentes entre si<br />
+pelo contrato do import-linter, inclusive as novas. Uma nova área de topo em<br />
+<code>globaldatafinance</code> precisa entrar no contrato de camadas do <code>pyproject.toml</code>;<br />
+os testes de tooling falham até que ela seja classificada.</p>
 <p>Os testes espelham as fronteiras públicas, de fonte e compartilhadas. Seus<br />
 subdiretórios organizam assuntos; não criam camadas de runtime. Consulte<br />
 <a href="../testing/">testes</a> e <a href="../contributing/">como contribuir</a> para validar a mudança.</p>

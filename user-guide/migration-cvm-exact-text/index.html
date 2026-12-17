@@ -1224,6 +1224,34 @@
 
               
             
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../decisions/cvm-download-failure-classification/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Classificação de falhas CVM
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
           </ul>
         </nav>
       
@@ -1731,6 +1759,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../migration-cvm-failure-kinds/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Migração 0.3.0
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../migration-pyarrow-integrity/" class="md-nav__link">
         
   
@@ -2045,13 +2101,20 @@ simbólicos fora do inventário não são inspecionados e também são preservad
 diretório. Para substituir um dataset, preserve os arquivos anteriores, regenere<br />
 em um destino novo e confira os dados antes de trocar o consumidor.</p>
 <h3 id="limites-do-contrato-textual">Limites do contrato textual<a class="headerlink" href="#limites-do-contrato-textual" title="Link para esta seção">&para;</a></h3>
-<p>Aspas continuam literais no dialeto <code>QUOTE_NONE</code>. Linhas curtas recebem campos<br />
-vazios ao final; o ZIP retido preserva a diferença entre campos ausentes e<br />
-campos vazios. Linhas com campos excedentes, cabeçalhos vazios ou duplicados,<br />
-mais de 4.096 colunas ou registros físicos acima de 8 MiB em UTF-8 falham<br />
-explicitamente. Row groups usam até 50.000 linhas, reduzidas para respeitar um<br />
-orçamento estimado de 16 MiB de dados e offsets; esse orçamento não é um limite<br />
-absoluto de RSS do processo.</p>
+<p>Aspas continuam literais no dialeto <code>QUOTE_NONE</code>. Cada registro precisa ter<br />
+exatamente os campos do cabeçalho. A partir da versão 0.3.0, uma linha com<br />
+campos a menos, inclusive uma linha em branco no meio ou no fim do arquivo,<br />
+falha como defeito de conteúdo, como a linha com campos excedentes: a mensagem<br />
+informa membro, registro, linha, campos esperados e observados e uma prévia do<br />
+valor, o ZIP fica no destino e nenhum Parquet desse ZIP é publicado. Antes, a<br />
+linha curta recebia campos vazios ao final, sem aviso. Um único terminador no<br />
+fim do arquivo (LF, CRLF ou CR) não é linha em branco, e um CSV só com<br />
+cabeçalho continua gerando Parquet vazio. Num CSV de uma única coluna, uma linha<br />
+vazia não perde campo: é um valor vazio, publicado como <code>""</code>. Cabeçalhos vazios<br />
+ou duplicados, mais de 4.096 colunas ou registros físicos acima de 8 MiB em<br />
+UTF-8 também falham explicitamente. Row groups usam até 50.000 linhas, reduzidas<br />
+para respeitar um orçamento estimado de 16 MiB de dados e offsets; esse<br />
+orçamento não é um limite absoluto de RSS do processo.</p>
 <p>UTF-8 e BOM UTF-8 são validados integralmente. Fora de UTF-8, a política<br />
 documentada distingue CP1252 de Latin-1 pelos bytes observados. Uma fonte sem<br />
 declaração de encoding pode ser ambígua; os bytes originais ficam no ZIP para<br />

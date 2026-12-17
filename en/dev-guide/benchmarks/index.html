@@ -1486,6 +1486,34 @@
 
               
             
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../decisions/cvm-download-failure-classification/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    CVM Failure Classification
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
           </ul>
         </nav>
       
@@ -1980,6 +2008,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../../user-guide/migration-cvm-failure-kinds/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Migration 0.3.0
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../../user-guide/migration-pyarrow-integrity/" class="md-nav__link">
         
   
@@ -2406,8 +2462,8 @@ benchmarks.</p>
 </tbody>
 </table>
 <ul>
-<li>Includes: CVM server connection, downloading all 102 available ZIPs,<br />
-  validation, CSV extraction, and Parquet conversion.</li>
+<li>The measurement includes connecting to CVM, downloading and validating the<br />
+  102 ZIPs for 2010 through 2026, extracting the CSVs, and converting to Parquet.</li>
 <li>Peak RSS memory dropped to 333.91 MB (~27% lower than v1), even while<br />
   processing 70.82 million rows and generating 1,569 Parquet files.</li>
 </ul>
@@ -2723,11 +2779,12 @@ The first local attempt inside the sandbox failed to bind the fixture server to<
 passed. The official measurement was <code>skipped</code>: DNS lookup for<br />
 <code>dados.cvm.gov.br</code> still fails in this environment.</p>
 <h3 id="63-full-benchmark-against-live-cvm-data">6.3. Full benchmark against live CVM data<a class="headerlink" href="#63-full-benchmark-against-live-cvm-data" title="Link para esta seção">&para;</a></h3>
-<p><code>scripts/benchmark_cvm_full.py</code> manually downloads and extracts CVM filings<br />
-from 2010 through 2026, measures elapsed time and parent-process peak RSS, and<br />
-summarizes the generated Parquet files. It accesses CVM and writes large<br />
-artifacts, so it is outside deterministic tests and CI. Provide an existing,<br />
-empty directory:</p>
+<p><code>scripts/benchmark_cvm_full.py</code> downloads and converts all seven types from<br />
+each type&rsquo;s first year through the current year. This includes IPE from 2003<br />
+through 2009. The script measures elapsed time and peak parent RSS and counts<br />
+the output Parquet files and rows. The historical 906.85-second measurement<br />
+covers the 2010–2026 period in section 3.1. The manual run requires access to<br />
+CVM and space for the ZIPs and Parquet files. Provide an existing, empty directory.</p>
 <div class="highlight"><pre><span></span><code>mkdir<span class="w"> </span>-p<span class="w"> </span>.benchmarks/cvm-full
 uv<span class="w"> </span>run<span class="w"> </span>--locked<span class="w"> </span>--no-sync<span class="w"> </span>python<span class="w"> </span>-m<span class="w"> </span>scripts.benchmark_cvm_full<span class="w"> </span><span class="se">\</span>
 <span class="w">  </span>--output-dir<span class="w"> </span>.benchmarks/cvm-full

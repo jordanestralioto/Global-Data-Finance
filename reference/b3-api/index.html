@@ -1226,6 +1226,34 @@
 
               
             
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../decisions/cvm-download-failure-classification/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Classificação de falhas CVM
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
           </ul>
         </nav>
       
@@ -1938,6 +1966,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../../user-guide/migration-cvm-failure-kinds/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Migração 0.3.0
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../../user-guide/migration-pyarrow-integrity/" class="md-nav__link">
         
   
@@ -2240,6 +2296,10 @@ receber pedidos repetidos de cancelamento. Há um ponto de cancelamento<br />
 imediatamente antes da decisão de commit. Depois que essa decisão inicia a<br />
 publicação atômica, novos pedidos de cancelamento aguardam o término e a API<br />
 retorna o resultado da publicação. O commit também executa fora do event loop.</p>
+<p>Se a remoção imediata de um temporário falhar, o erro original da fonte, do<br />
+merge ou do cancelamento continua sendo o reportado. A causa da falha de<br />
+remoção vai para o log como warning (<code>B3 Parquet temporary cleanup failed</code>), e<br />
+o rollback da transação ainda remove o staging, reportando as próprias falhas.</p>
 <p>A reconferência final dos arquivos de entrada e a decisão de publicação<br />
 executam no mesmo trabalhador, sem retornar ao event loop entre elas. A leitura<br />
 dos hashes continua cancelável; o trabalhador verifica o cancelamento uma<br />
@@ -2624,6 +2684,8 @@ seleção; esses digests preservam valores e ocorrências ordenadas.</p>
 </tbody>
 </table>
 <p><code>B3SourceWarningReport</code> contém <code>code: str</code>, <code>count: int</code> e <code>explanation: str</code>.<br />
+O código <code>UTF8_QUOTATIONS</code> conta cotações convertidas do UTF-8 sem perda para<br />
+o layout Latin-1, inclusive em mercados excluídos da saída.<br />
 <code>B3IntegrityWarning</code> acrescenta <code>source: str</code>, o nome da fonte ou do Parquet<br />
 publicado. Os códigos de limpeza pós-commit estão descritos em <code>extract()</code>.<br />
 O <a href="../b3-schema-v2/">schema B3 v2</a> define o framing do digest de linhas.</p>

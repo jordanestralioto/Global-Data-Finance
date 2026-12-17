@@ -1226,6 +1226,34 @@
 
               
             
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../decisions/cvm-download-failure-classification/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    CVM Failure Classification
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
           </ul>
         </nav>
       
@@ -1828,6 +1856,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../../user-guide/migration-cvm-failure-kinds/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Migration 0.3.0
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../../user-guide/migration-pyarrow-integrity/" class="md-nav__link">
         
   
@@ -1943,7 +1999,7 @@
 <h1 id="b3-parquet-schema-v2">B3 Parquet Schema v2<a class="headerlink" href="#b3-parquet-schema-v2" title="Link para esta seção">&para;</a></h1>
 <p>The default Parquet schema produced by <code>HistoricalQuotesB3</code> is version <code>2</code>.<br />
 The 20 historical fields retain their order and logical values; v2 adds<br />
-official COTAHIST fields, the record type, provenance, and original bytes.<br />
+official COTAHIST fields, the record type, provenance, and the full quotation.<br />
 Every field is required except <code>data_vencimento</code>. The footer carries the<br />
 integrity manifest and logical schema fingerprint.</p>
 <h2 id="columns">Columns<a class="headerlink" href="#columns" title="Link para esta seção">&para;</a></h2>
@@ -2114,10 +2170,15 @@ integrity manifest and logical schema fingerprint.</p>
 <tr>
 <td><code>registro_original</code></td>
 <td><code>fixed_size_binary[245]</code></td>
-<td>Original <code>01</code> record bytes without a terminator</td>
+<td>Complete <code>01</code> record in Latin-1 without a terminator</td>
 </tr>
 </tbody>
 </table>
+<p>For a Latin-1 source, <code>registro_original</code> contains the physical quotation<br />
+bytes. For a source with the <code>UTF8_QUOTATIONS</code> warning, use<br />
+<code>registro_original.decode("latin-1").encode("utf-8")</code> to recover the exact<br />
+physical bytes. In both cases, <code>id_fonte</code> identifies the physical uncompressed<br />
+contents, including line terminators.</p>
 <p><code>preco_exercicio</code> and <code>preco_exercicio_pontos</code> use exact decimals with scales<br />
 2 and 6; financial values never pass through floating point. Positions follow<br />
 the <a href="https://www.b3.com.br/data/files/33/67/B9/50/D84057102C784E47AC094EA8/SeriesHistoricas_Layout.pdf">official B3 layout</a>.</p>
@@ -2135,20 +2196,28 @@ length, and the ASCII bytes of its standard padded Base64 representation.<br />
 This distinguishes null from empty text and preserves order and repeated<br />
 occurrences. The oracle implements this contract independently and compares<br />
 the digests and other manifest facts with reconciled raw source data.</p>
-<p>Preflight, replay, and verification readback use the same digest<br />
-implementation. Preflight and replay group framing by row. Verification<br />
-readback uses Arrow operations to group canonical columns into bounded<br />
-segments, preserving the exact version 2 byte stream. Each segment ends<br />
-at its source boundary; sources with no selected quotations also have<br />
-their digest checked.</p>
+<p>Preflight, replay, and verification readback produce the same version 2<br />
+byte stream. Consecutive 245-byte printable Latin-1 quotations (including<br />
+lossless UTF-8 quotations narrowed to that layout) are processed in bounded<br />
+runs: preflight and replay share field validation; preflight derives canonical<br />
+strings with Arrow kernels, and replay builds the typed columns directly.<br />
+These derivations are independent, so any disagreement fails the digest<br />
+comparison before publication. Lines with control characters, mixed encodings,<br />
+short interrupted runs, and any run with an invalid record go through the<br />
+scalar parser, which keeps the same message, line, and field for the first<br />
+error.</p>
+<p>Framing groups canonical columns with Arrow operations in segments of up to<br />
+5,000 rows. In verification readback, each segment ends at its source<br />
+boundary; sources with no selected quotations also have their digest<br />
+checked.</p>
 <p>Common length headers use bounded constant tables. These tables contain<br />
 only tags and lengths, without retaining financial values or source content.</p>
 <p>Before merging, each temporary Parquet is checked for schema, complete<br />
 footer, manifest, and row count. The merge repeats schema and metadata<br />
 validation when opening each temporary and compares consumed batches with<br />
-the footer row count independently of row-group flushes. CSV-to-Arrow<br />
-conversion also requires one row per original record before building the<br />
-provenance buffer. The final artifact undergoes one<br />
+the footer row count independently of row-group flushes. On the scalar<br />
+path, CSV-to-Arrow conversion also requires one row per original record<br />
+before building the provenance buffer. The final artifact undergoes one<br />
 complete readback in bounded batches to verify values, provenance, order,<br />
 and per-source digests before transactional publication. Replay and source<br />
 identity checks remain mandatory.</p>

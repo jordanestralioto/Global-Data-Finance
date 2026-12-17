@@ -635,6 +635,17 @@
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
+  <a href="#codificacao-das-cotacoes" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Codificação das cotações
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#diagnosticar-texto-utf-8-em-registros-com-largura-invalida" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -1367,6 +1378,34 @@
 
               
             
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../decisions/cvm-download-failure-classification/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Classificação de falhas CVM
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
           </ul>
         </nav>
       
@@ -1861,6 +1900,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../migration-cvm-failure-kinds/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Migração 0.3.0
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../migration-pyarrow-integrity/" class="md-nav__link">
         
   
@@ -1994,29 +2061,44 @@ nomes <code>COTAHIST_A{YYYY}.TXT</code>, <code>COTAHIST.A{YYYY}</code> ou <code>
 com o mesmo ano do arquivo externo. Membros ausentes, aninhados, ambíguos ou<br />
 com ano diferente são rejeitados. A fonte deve conter ao menos um registro<br />
 <code>01</code> válido, além dos controles.</p>
+<h3 id="codificacao-das-cotacoes">Codificação das cotações<a class="headerlink" href="#codificacao-das-cotacoes" title="Link para esta seção">&para;</a></h3>
+<p>A partir da versão 0.3.0, o leitor aceita cotações em UTF-8. Use o ZIP ou<br />
+TXT original em <code>path_of_docs</code>. Cada cotação <code>01</code> ocupa <strong>245 bytes em Latin-1</strong>,<br />
+sem o terminador. Quando um acento em UTF-8 aumenta a largura física, o leitor<br />
+converte a cotação em memória. Ele exige UTF-8 válido, representação exata em<br />
+Latin-1 e os 245 bytes do layout.<br />
+Por exemplo, o <code>Â</code> de um nome ocupa dois bytes na fonte UTF-8 e um no layout.</p>
+<p>Registros de 245 bytes mantêm seus bytes. Uma fonte com cotações acentuadas<br />
+em codificações diferentes falha com <code>field=record_encoding</code>. Cabeçalho,<br />
+trailer, campos e mercados excluídos passam pela validação integral nos dois<br />
+modos. Um preço inválido em um leilão impede também uma extração de <code>ações</code>.</p>
+<p>O aviso <code>UTF8_QUOTATIONS</code> em <code>integrity.sources[].warnings</code> e no manifesto<br />
+do Parquet conta as cotações convertidas antes do filtro. Os hashes e as<br />
+coordenadas identificam a fonte original. Para recuperar os bytes físicos<br />
+de qualquer cotação de uma fonte com esse aviso, use<br />
+<code>registro_original.decode("latin-1").encode("utf-8")</code>.</p>
 <h3 id="diagnosticar-texto-utf-8-em-registros-com-largura-invalida">Diagnosticar texto UTF-8 em registros com largura inválida<a class="headerlink" href="#diagnosticar-texto-utf-8-em-registros-com-largura-invalida" title="Link para esta seção">&para;</a></h3>
-<p>O layout COTAHIST exige registros de <strong>245 bytes</strong>, sem o terminador de linha.<br />
-Um registro com 245 caracteres pode ultrapassar essa largura quando um acento<br />
-está codificado em UTF-8. Por exemplo, <code>Â</code> ocupa dois bytes em UTF-8 e um byte<br />
-em Latin-1. O erro <code>field=record_length</code> informa a linha física e o tamanho<br />
-observado. Quando a conversão estrita para Latin-1 produz 245 bytes, o<br />
-diagnóstico também identifica esse possível problema de codificação.</p>
-<p>Todos os mercados são validados antes do filtro; um registro de leilão inválido<br />
-também impede uma extração de <code>ações</code>. <code>fast</code> e <code>slow</code> aplicam a mesma regra.</p>
-<p>Depois de confirmar que a fonte é UTF-8, preserve o original e crie uma cópia<br />
-Latin-1 em outra pasta. No Linux, para um ZIP com o membro moderno:</p>
-<div class="highlight"><pre><span></span><code><span class="nb">set</span><span class="w"> </span>-o<span class="w"> </span>pipefail
-mkdir<span class="w"> </span>./cotahist_latin1
-unzip<span class="w"> </span>-p<span class="w"> </span>./cotahist/COTAHIST_A2026.ZIP<span class="w"> </span>COTAHIST_A2026.TXT<span class="w"> </span><span class="se">\</span>
-<span class="w">  </span><span class="p">|</span><span class="w"> </span>iconv<span class="w"> </span>-f<span class="w"> </span>UTF-8<span class="w"> </span>-t<span class="w"> </span>ISO-8859-1<span class="w"> </span><span class="se">\</span>
-<span class="w">  </span>&gt;<span class="w"> </span>./cotahist_latin1/COTAHIST_A2026.TXT
+<p>Na versão 0.2.0, o leitor exigia <strong>245 bytes físicos</strong>, sem o terminador da<br />
+linha. O erro <code>field=record_length</code> informava a linha física e o tamanho<br />
+observado. Quando a conversão estrita para Latin-1 produzia 245 bytes, o<br />
+diagnóstico indicava que a codificação UTF-8 podia explicar a diferença.</p>
+<p>Depois de confirmar que a fonte é UTF-8, preserve o original e gere uma cópia<br />
+Latin-1 em uma pasta nova. Use este comando Bash para um ZIP com o membro<br />
+moderno.</p>
+<div class="highlight"><pre><span></span><code><span class="o">(</span>
+<span class="w">  </span><span class="nb">set</span><span class="w"> </span>-o<span class="w"> </span>pipefail
+<span class="w">  </span>mkdir<span class="w"> </span>./cotahist_latin1<span class="w"> </span><span class="o">&amp;&amp;</span>
+<span class="w">    </span>unzip<span class="w"> </span>-p<span class="w"> </span>./cotahist/COTAHIST_A2026.ZIP<span class="w"> </span>COTAHIST_A2026.TXT<span class="w"> </span><span class="se">\</span>
+<span class="w">    </span><span class="p">|</span><span class="w"> </span>iconv<span class="w"> </span>-f<span class="w"> </span>UTF-8<span class="w"> </span>-t<span class="w"> </span>ISO-8859-1<span class="w"> </span><span class="se">\</span>
+<span class="w">    </span>&gt;<span class="w"> </span>./cotahist_latin1/COTAHIST_A2026.TXT
+<span class="o">)</span>
 </code></pre></div>
-<p>Prossiga apenas se a conversão terminar com sucesso; em caso de falha, remova<br />
-a cópia parcial antes de tentar novamente. Use <code>path_of_docs="./cotahist_latin1"</code><br />
-para que a cópia passe pela validação completa. A conversão deve preservar<br />
-texto, linhas, ordem e valores, com erros estritos de codificação. No Parquet,<br />
-<code>id_fonte</code> e <code>registro_original</code> descrevem a cópia normalizada. Guarde também<br />
-os hashes do original e da cópia para rastrear essa preparação.</p>
+<p>Se a conversão falhar, descarte a cópia parcial e use uma pasta nova para<br />
+tentar novamente. Depois de uma conversão bem-sucedida, use<br />
+<code>path_of_docs="./cotahist_latin1"</code> para passar pela validação completa. A<br />
+conversão preserva texto, linhas, ordem e valores. Guarde os hashes do original<br />
+e da cópia. Na extração da cópia, os hashes e <code>registro_original</code> identificam<br />
+a fonte convertida.</p>
 <h2 id="extrair-cotacoes">Extrair cotações<a class="headerlink" href="#extrair-cotacoes" title="Link para esta seção">&para;</a></h2>
 <div class="highlight"><pre><span></span><code><span class="kn">from</span><span class="w"> </span><span class="nn">globaldatafinance</span><span class="w"> </span><span class="kn">import</span> <span class="n">HistoricalQuotesB3</span>
 
@@ -2125,6 +2207,11 @@ em português, inclusive quando o restante do programa usa outro idioma.</p>
 </table>
 <p>Os dois modos aplicam as mesmas regras de dados e integridade. Para ajustar<br />
 workers e recursos, consulte <a href="../../dev-guide/advanced-usage/">uso avançado</a>.</p>
+<p>Com <code>verbose=True</code>, o padrão, o resumo final sai na saída padrão, com o<br />
+resultado, os totais, o Parquet publicado, quando houver, e cada erro com a sua<br />
+mensagem. As cores ANSI aparecem só em terminal ou notebook Jupyter: a saída<br />
+redirecionada e um terminal com <code>TERM=dumb</code> ficam sem códigos de cor, e a<br />
+variável de ambiente <code>NO_COLOR</code> desliga as cores em qualquer saída.</p>
 <h3 id="espaco-livre-antes-da-extracao">Espaço livre antes da extração<a class="headerlink" href="#espaco-livre-antes-da-extracao" title="Link para esta seção">&para;</a></h3>
 <p>Após validar as fontes e antes de abrir o staging, a B3 exige no filesystem<br />
 de destino a soma, em bytes, de <code>2 * uncompressed_bytes + 256 * selected_quotes</code><br />

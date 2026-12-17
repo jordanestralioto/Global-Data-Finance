@@ -1226,6 +1226,34 @@
 
               
             
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../decisions/cvm-download-failure-classification/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Classificação de falhas CVM
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
           </ul>
         </nav>
       
@@ -1883,6 +1911,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../../user-guide/migration-cvm-failure-kinds/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Migração 0.3.0
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../../user-guide/migration-pyarrow-integrity/" class="md-nav__link">
         
   
@@ -2072,17 +2128,24 @@ atual. A propriedade <code>settings</code> retorna a configuração usada. Consu
 </tr>
 </tbody>
 </table>
+<p>A API aceita <code>initial_year</code> entre o primeiro ano do catálogo (2003) e o ano<br />
+corrente. Com <code>initial_year=None</code>, o início depende dos tipos selecionados.<br />
+Cada tipo gera URLs e pastas anuais a partir do seu próprio primeiro ZIP.<br />
+Por exemplo, <code>list_docs=["IPE", "DFP"]</code> de 2009 a 2010 seleciona <code>IPE_2009</code>,<br />
+<code>IPE_2010</code> e <code>DFP_2010</code>. Consulte os <a href="#tipos-de-documentos">primeiros anos por tipo</a>.</p>
 <p>Com <code>automatic_extractor=True</code>, todas as colunas CVM são Arrow <code>string</code><br />
 no contrato <code>exact-text-v1</code>. Cada campo mantém o texto original: decimais,<br />
 zeros iniciais, sinais, caixa e tokens como <code>N/A</code>, <code>NULL</code> ou <code>None</code>; campos<br />
 vazios são <code>""</code>. CSV só com cabeçalho gera zero linhas com colunas <code>string</code>.<br />
-O dialeto permanece <code>QUOTE_NONE</code>, com aspas literais. Linhas curtas recebem<br />
-campos vazios finais; campos excedentes, cabeçalhos vazios ou duplicados,<br />
-mais de 4.096 colunas e registros físicos acima de 8 MiB UTF-8 falham.</p>
+O dialeto permanece <code>QUOTE_NONE</code>, com aspas literais. Cada registro precisa<br />
+ter exatamente os campos do cabeçalho: linhas curtas, inclusive linhas em<br />
+branco, e campos excedentes falham como defeito de conteúdo, sem completar nem<br />
+cortar campos. Cabeçalhos vazios ou duplicados, mais de 4.096 colunas e<br />
+registros físicos acima de 8 MiB UTF-8 também falham. Um único terminador no<br />
+fim do arquivo, LF, CRLF ou CR, não é linha em branco. Num CSV de uma única<br />
+coluna, uma linha vazia não perde campo: é um valor vazio, publicado como <code>""</code>.</p>
 <p>A extração automática resolve seu extrator por operação, sem alterar a<br />
-configuração do adaptador. A normalização de linhas curtas usa um spool<br />
-exclusivo por membro; ele é removido ao terminar a conversão, inclusive em<br />
-caso de falha. O staging transacional mantém sua limpeza normal.</p>
+configuração do adaptador. O staging transacional mantém sua limpeza normal.</p>
 <p>Todos os registros decodificados são comparados por SHA-256 com o Parquet<br />
 reaberto antes da publicação. Os arquivos incluem checksums de página,<br />
 identidade do ZIP e do membro CSV nos metadados e sincronização com <code>fsync</code>.<br />
@@ -2096,6 +2159,10 @@ pelo metadado <code>cvm.source-archive</code>.</p>
 a preservação de arquivos não identificados seguem o<br />
 <a href="../../user-guide/migration-cvm-exact-text/#inventario-das-saidas">contrato de inventário</a>.</p>
 <p>O ZIP original é retido após sucesso e falha, incluindo membros não CSV.<br />
+Numa falha de conteúdo, o ZIP fica no destino com seu nome final e nenhum<br />
+Parquet desse ZIP é publicado. Isso inclui um ZIP recusado pela política de<br />
+segurança, como um membro com caminho fora do destino; não o descompacte por<br />
+conta própria sem consultar <code>failures</code>.<br />
 Chamadas concorrentes para o mesmo destino são rejeitadas antes da promoção<br />
 do ZIP. Após terminação abrupta, <code>.cvm-write-lock</code> requer inspeção explícita<br />
 antes da recuperação. A publicação de vários Parquets é recuperável por<br />
@@ -2104,10 +2171,10 @@ atômica. Encoding sem declaração pode ser ambíguo, e consistência contábil
 não é inferida pelo pipeline.</p>
 <p>A alteração de schema exige <a href="../../user-guide/migration-cvm-exact-text/">migração do consumidor</a>.</p>
 <p>O nome do arquivo local é o último componente do caminho da URL, após uma<br />
-decodificação percent-encoded. A biblioteca rejeita, com <code>SecurityError</code>,<br />
-separadores, caracteres inválidos do Win32, controles, pontos ou espaços no<br />
-final e dispositivos DOS reservados, como <code>CON</code>, <code>AUX</code>, <code>COM1</code> e <code>LPT1</code>, antes<br />
-de iniciar o download ou criar staging.</p>
+decodificação percent-encoded. A biblioteca rejeita separadores, caracteres<br />
+inválidos do Win32, controles, pontos ou espaços no final e dispositivos DOS<br />
+reservados, como <code>CON</code>, <code>AUX</code>, <code>COM1</code> e <code>LPT1</code>, antes de iniciar o download ou<br />
+criar staging. Essa <code>SecurityError</code> é registrada como falha <code>local</code> do item.</p>
 <p><strong>Retorno</strong>:</p>
 <p>Retorna um objeto <code>DownloadResultCVM</code> contendo os resultados consolidados:</p>
 <ul>
@@ -2115,9 +2182,56 @@ de iniciar o download ou criar staging.</p>
 <li><code>error_count_downloads: int</code> — Quantidade de downloads que falharam.</li>
 <li><code>successful_downloads: list[str]</code> — Lista de identificadores concluídos no formato <code>{DOC}_{YEAR}</code> (ex.: <code>"DFP_2023"</code>).</li>
 <li><code>failed_downloads: dict[str, str]</code> — Dicionário mapeando arquivos com falha para mensagens de erro.</li>
+<li><code>failures: dict[str, DownloadFailureCVM]</code> — As mesmas chaves de <code>failed_downloads</code>, com a falha classificada; <code>message</code> é o mesmo texto.</li>
 <li><code>elapsed_time: float</code> — Tempo decorrido em segundos.</li>
 <li><code>has_errors() -&gt; bool</code> — Indica se houve pelo menos uma falha.</li>
+<li><code>add_failure(item, failure)</code> — Registra uma falha classificada nas duas visões; <code>add_error_downloads(item, texto)</code> registra uma falha sem classificação como <code>local</code>.</li>
 </ul>
+<p><code>DownloadResultCVM</code>, <code>DownloadFailureCVM</code> e <code>FailureKind</code> são importados de<br />
+<code>globaldatafinance</code> e podem ser criados sem rede, por exemplo em testes de um<br />
+consumidor. Um resultado criado só com <code>failed_downloads</code> recebe falhas <code>local</code>;<br />
+textos divergentes entre as duas visões são rejeitados com <code>ValueError</code>. O<br />
+resultado guarda cópias da lista e dos dicionários recebidos: nunca altera as<br />
+coleções do chamador nem as compartilha com outro resultado.</p>
+<h4 id="classificacao-das-falhas">Classificação das falhas<a class="headerlink" href="#classificacao-das-falhas" title="Link para esta seção">&para;</a></h4>
+<table>
+<thead>
+<tr>
+<th><code>kind</code></th>
+<th>Quando</th>
+<th>Campos adicionais</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>network</code></td>
+<td>O ZIP completo não chegou: erro de status HTTP, inclusive 404; timeout; falha de conexão, TLS ou DNS; corpo truncado ou diferente do <code>Content-Length</code>; redirecionamento recusado; limite de bytes; ou HTTP 200 com corpo sem a assinatura ZIP.</td>
+<td><code>http_status</code> em erro HTTP; <code>retry_after_seconds</code> quando a resposta de erro traz um <code>Retry-After</code> válido.</td>
+</tr>
+<tr>
+<td><code>content</code></td>
+<td>O ZIP chegou inteiro e o defeito está nos bytes dele: ZIP corrompido, CRC inválido ou membro que não descompacta; membro cifrado ou com nome inseguro; limites de membros, tamanho ou taxa de compressão; ZIP sem CSV; nomes de saída em colisão; encoding inválido; cabeçalho vazio ou duplicado; linha com campos a menos, inclusive linha em branco, ou a mais; registro acima de 8 MiB ou com mais de 4.096 colunas.</td>
+<td><code>member</code> com o CSV defeituoso, ou <code>None</code> para um defeito do ZIP inteiro ou de nome inseguro.</td>
+</tr>
+<tr>
+<td><code>local</code></td>
+<td>Disco cheio, permissão ou erro de leitura, posicionamento ou gravação, mesmo quando o leitor de ZIP o relata como ZIP inválido ou o descarta; destino inválido ou alterado (<code>SecurityError</code>); trava ocupada; verificação que falha depois de gravar; ZIP alterado durante a extração; e qualquer erro inesperado.</td>
+<td>—</td>
+</tr>
+</tbody>
+</table>
+<p>Todo defeito do ZIP em si, inclusive ZIP sem membros ou sem CSV, só é<br />
+<code>content</code> quando HTTP 200 e um <code>Content-Length</code> igual aos bytes recebidos provam<br />
+que o arquivo chegou inteiro; sem essa prova, a falha é <code>network</code> e nenhum ZIP<br />
+novo é gravado. O <code>Content-Length</code> só conta quando é escrito apenas com dígitos<br />
+decimais ASCII. Defeitos de CSV são sempre<br />
+<code>content</code>, porque só aparecem depois que o ZIP abriu e o CRC de todos os<br />
+membros conferiu. Na dúvida, a falha nunca é <code>content</code>.</p>
+<p>Mensagens de <code>content</code> são determinísticas: repetem exatamente para o mesmo<br />
+defeito e trazem só motivo, membro, registro, linha, campos esperados e<br />
+observados, prévia do valor e o nome final do ZIP. Não trazem caminho absoluto,<br />
+nome temporário, SHA-256, deslocamento, horário nem número da tentativa. Numa<br />
+falha <code>content</code>, o ZIP fica em <code>&lt;destino&gt;/&lt;CATEGORIA&gt;/&lt;ANO&gt;/&lt;nome do zip&gt;</code>.</p>
 <p><strong>Exceções Síncronas</strong>:</p>
 <ul>
 <li><code>InvalidDocumentName</code>: Tipo de documento inválido.</li>
@@ -2129,16 +2243,26 @@ de iniciar o download ou criar staging.</p>
 <li><code>PathIsNotDirectoryError</code>: Uma pasta de documento ou ano já existe como arquivo.</li>
 <li><code>PathPermissionError</code>: Sem permissão para criar ou gravar no destino.</li>
 <li><code>PathCreationError</code>: Falha de criação do destino, inclusive quando um pai é arquivo.</li>
-<li><code>SecurityError</code>: Nome derivado da URL ou destino local não é seguro.</li>
+<li><code>SecurityError</code>: Destino local protegido, antes de criar qualquer diretório.</li>
 </ul>
 <p>Falhas de rede ou indisponibilidade transitória de arquivos específicos durante<br />
 o download assíncrono são tratadas pelo mecanismo interno de retry. Quando as<br />
-tentativas se esgotam, cada falha é consolidada em <code>failed_downloads</code> do<br />
-<code>DownloadResultCVM</code>, sem interromper os demais downloads.</p>
+tentativas se esgotam, cada falha é consolidada em <code>failed_downloads</code> e<br />
+<code>failures</code> do <code>DownloadResultCVM</code>, sem interromper os demais downloads. Toda<br />
+falha de um item depois do início da chamada, inclusive uma <code>SecurityError</code> ou<br />
+um erro inesperado, vai para o resultado; só o cancelamento interrompe a<br />
+chamada.</p>
+<p>Com <code>DATAFINANCE_NETWORK_MAX_RETRIES=0</code>, a primeira falha retorna sem nenhuma<br />
+espera, com <code>retry_after_seconds</code> igual ao valor pedido pelo servidor, sem<br />
+teto. Com novas tentativas, a biblioteca espera o maior entre o <code>Retry-After</code> e<br />
+o backoff; se o servidor pedir mais de 300 segundos, ela não tenta antes da<br />
+hora e devolve a falha com o valor pedido. Consulte a<br />
+<a href="../../dev-guide/retry-strategy/#retry-after-nos-downloads-cvm">estratégia de retry</a>.</p>
 <p>Se o diretório de saída desaparecer, virar um arquivo ou apresentar uma falha<br />
 de I/O ao criar o lock após o download, a finalização registra a falha em<br />
 <code>failed_downloads</code> e continua os outros destinos. A substituição por outro<br />
-diretório ou por um link simbólico é rejeitada com <code>SecurityError</code>.</p>
+diretório ou por um link simbólico é rejeitada com <code>SecurityError</code>, registrada<br />
+como falha <code>local</code> do item.</p>
 <p>Em sistemas com operações relativas a descritores de diretório e suporte ao<br />
 acesso a arquivos filhos por caminhos vinculados ao descritor, o lock, a<br />
 promoção do ZIP e a limpeza permanecem vinculados ao diretório aberto. A<br />
@@ -2146,7 +2270,7 @@ extração automática reutiliza essa ownership para ler o ZIP, escrever o stagi
 e publicar os Parquet. Os leitores e escritores usam caminhos vinculados ao<br />
 descritor por <code>/proc/self/fd</code> ou <code>/dev/fd</code>; se ambos estiverem indisponíveis,<br />
 a extração falha com <code>SecurityError</code>, antes de escrever os dados por um caminho<br />
-mutável. Os manifestos persistem os nomes relativos originais. A limpeza<br />
+mutável, e o item é registrado como falha <code>local</code>. Os manifestos persistem os nomes relativos originais. A limpeza<br />
 preserva o staging e registra um diagnóstico quando não consegue confirmar a<br />
 identidade do diretório originalmente validado.</p>
 <p>Nos sistemas sem esse suporte completo, a biblioteca confere a identidade antes<br />
@@ -2155,11 +2279,10 @@ verificada antes de comparar a identidade do caminho virtual e criar o lock;<br 
 sistemas como o macOS, cujo <code>/dev/fd</code> não permite esse acesso, usam esse fallback.<br />
 Nesses sistemas, alterações simultâneas por processos que não seguem o protocolo<br />
 de ownership não têm a mesma garantia atômica.</p>
-<p>A seleção de URLs respeita o primeiro ano de cada documento: IPE em 2003;<br />
-DFP, FCA e FRE em 2010; ITR em 2011; CGVN e VLMO em 2018. Um intervalo misto<br />
-não gera URLs para anos anteriores ao início do documento.</p>
 <p><strong>Exemplo</strong>:</p>
-<div class="highlight"><pre><span></span><code><span class="n">cvm</span> <span class="o">=</span> <span class="n">FundamentalStocksDataCVM</span><span class="p">()</span>
+<div class="highlight"><pre><span></span><code><span class="kn">from</span><span class="w"> </span><span class="nn">globaldatafinance</span><span class="w"> </span><span class="kn">import</span> <span class="n">FailureKind</span><span class="p">,</span> <span class="n">FundamentalStocksDataCVM</span>
+
+<span class="n">cvm</span> <span class="o">=</span> <span class="n">FundamentalStocksDataCVM</span><span class="p">()</span>
 <span class="n">result</span> <span class="o">=</span> <span class="n">cvm</span><span class="o">.</span><span class="n">download</span><span class="p">(</span>
     <span class="n">destination_path</span><span class="o">=</span><span class="s2">"/data/cvm"</span><span class="p">,</span>
     <span class="n">list_docs</span><span class="o">=</span><span class="p">[</span><span class="s2">"DFP"</span><span class="p">,</span> <span class="s2">"ITR"</span><span class="p">],</span>
@@ -2168,7 +2291,11 @@ não gera URLs para anos anteriores ao início do documento.</p>
     <span class="n">automatic_extractor</span><span class="o">=</span><span class="kc">True</span>
 <span class="p">)</span>
 <span class="k">if</span> <span class="n">result</span><span class="o">.</span><span class="n">has_errors</span><span class="p">():</span>
-    <span class="k">raise</span> <span class="ne">RuntimeError</span><span class="p">(</span><span class="n">result</span><span class="o">.</span><span class="n">failed_downloads</span><span class="p">)</span>
+    <span class="n">retry_later</span> <span class="o">=</span> <span class="p">{</span>
+        <span class="n">key</span><span class="p">:</span> <span class="n">failure</span><span class="o">.</span><span class="n">retry_after_seconds</span>
+        <span class="k">for</span> <span class="n">key</span><span class="p">,</span> <span class="n">failure</span> <span class="ow">in</span> <span class="n">result</span><span class="o">.</span><span class="n">failures</span><span class="o">.</span><span class="n">items</span><span class="p">()</span>
+        <span class="k">if</span> <span class="n">failure</span><span class="o">.</span><span class="n">kind</span> <span class="ow">is</span> <span class="n">FailureKind</span><span class="o">.</span><span class="n">NETWORK</span>
+    <span class="p">}</span>
 </code></pre></div>
 <h3 id="async_download"><code>async_download()</code><a class="headerlink" href="#async_download" title="Link para esta seção">&para;</a></h3>
 <p>Variante assíncrona de <code>download()</code>, com os mesmos argumentos, padrões e<br />
@@ -2201,7 +2328,8 @@ inglês retornados pela biblioteca; a tabela abaixo apresenta os nomes em portug
 </ul>
 <p><strong>Exemplo</strong>:</p>
 <div class="highlight"><pre><span></span><code><span class="n">years</span> <span class="o">=</span> <span class="n">cvm</span><span class="o">.</span><span class="n">get_available_years</span><span class="p">()</span>
-<span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">"Docs gerais a partir de: </span><span class="si">{</span><span class="n">years</span><span class="o">.</span><span class="n">general_min_year</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
+<span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">"IPE desde </span><span class="si">{</span><span class="n">years</span><span class="o">.</span><span class="n">ipe_min_year</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
+<span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">"DFP, FCA e FRE desde </span><span class="si">{</span><span class="n">years</span><span class="o">.</span><span class="n">general_min_year</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
 <span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">"ITR a partir de: </span><span class="si">{</span><span class="n">years</span><span class="o">.</span><span class="n">itr_min_year</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
 <span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">"Ano atual: </span><span class="si">{</span><span class="n">years</span><span class="o">.</span><span class="n">current_year</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
 </code></pre></div>

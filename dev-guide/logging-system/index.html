@@ -1226,6 +1226,34 @@
 
               
             
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../decisions/cvm-download-failure-classification/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Classificação de falhas CVM
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
           </ul>
         </nav>
       
@@ -2224,6 +2252,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../../user-guide/migration-cvm-failure-kinds/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Migração 0.3.0
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../../user-guide/migration-pyarrow-integrity/" class="md-nav__link">
         
   
@@ -2361,10 +2417,10 @@ hierarquia de loggers.</p>
 <code>structured</code>, falham com <code>ValidationError</code>.</p>
 <p>As variáveis de ambiente suportadas são <code>DATAFIN_LOG_LEVEL</code>,<br />
 <code>DATAFIN_LOG_FORMAT</code>, <code>DATAFIN_LOG_FILE</code> e <code>DATAFIN_LOG_DETAILED_FORMAT</code>.<br />
-<code>DATAFIN_LOG_LOG_FILE</code> também é aceito como compatibilidade com o nome<br />
-derivado do campo. Qualquer outra variável <code>DATAFIN_LOG_*</code>, incluindo<br />
+Qualquer outra variável <code>DATAFIN_LOG_*</code>, incluindo <code>DATAFIN_LOG_LOG_FILE</code> e<br />
 <code>DATAFIN_LOG_STRUCTURED</code>, falha com <code>ValidationError</code> quando<br />
-<code>LoggingSettings()</code> é criado.</p>
+<code>LoggingSettings()</code> é criado. Variáveis sem o prefixo, como <code>LOG_FILE</code>, não<br />
+são lidas.</p>
 <p>O formatter faz uma redação de melhor esforço para parâmetros comuns de URL e<br />
 campos de contexto sensíveis, como <code>token</code>, <code>password</code>, <code>authorization</code> e<br />
 <code>cookie</code>. Também cobre os parâmetros de URL <code>key</code>, <code>code</code> e <code>state</code>, e campos sensíveis em texto<br />

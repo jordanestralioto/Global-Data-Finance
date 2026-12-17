@@ -1391,6 +1391,34 @@
 
               
             
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../cvm-download-failure-classification/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    CVM Failure Classification
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
           </ul>
         </nav>
       
@@ -1885,6 +1913,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../../user-guide/migration-cvm-failure-kinds/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Migration 0.3.0
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../../user-guide/migration-pyarrow-integrity/" class="md-nav__link">
         
   
@@ -2047,12 +2103,16 @@ removed merely because it is old.</p>
 offer instantly atomic visibility to concurrent readers of multiple CVM<br />
 Parquets because multiple names cannot be replaced by one operation.</p>
 <h3 id="q4-per-source-integrity-rules">Q4 — Per-source integrity rules<a class="headerlink" href="#q4-per-source-integrity-rules" title="Link para esta seção">&para;</a></h3>
-<p>The CVM inference and types in this historical decision were superseded by the <a href="../../user-guide/migration-cvm-exact-text/">CVM exact text preservation contract</a>, authorized on 2026-10-12. The other decisions remain applicable.</p>
+<p>The CVM inference and types in this historical decision were superseded by the <a href="../../user-guide/migration-cvm-exact-text/">CVM exact text preservation contract</a>, authorized on 2026-10-12. The short-row padding rule was superseded by the <a href="../cvm-download-failure-classification/">CVM failure classification</a>, authorized on 2026-12-11: short rows and blank lines are now rejected. The other decisions remain applicable.</p>
 <p>CVM performs a global text validation/inference pass followed by a second pass<br />
 with an explicit schema. Short rows are padded at the end only; extra rows,<br />
 missing headers, and ambiguous structures fail without publishing. A<br />
 header-only CSV produces an empty Parquet with null fields, header order, and<br />
 no pandas metadata.</p>
+<p>In release 0.3.0, the <a href="../../user-guide/b3-docs/#quotation-encoding">quotation encoding contract</a><br />
+replaced the requirement for exactly 245 physical bytes in <code>01</code> records.<br />
+The reader gained support for UTF-8 quotations that convert strictly and<br />
+losslessly to the 245-byte Latin-1 layout. The other B3 rules in Q4 still apply.</p>
 <p>B3 accepts only blank lines, 00/99 controls, and type-01 records that are<br />
 exactly 245 bytes. Every quotation field is validated before TPMERC filtering;<br />
 invalid values never become zero, an empty string, or null. Complete selection<br />

@@ -635,6 +635,17 @@
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
+  <a href="#quotation-encoding" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Quotation encoding
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#diagnose-utf-8-text-in-records-with-an-invalid-width" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -1367,6 +1378,34 @@
 
               
             
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../decisions/cvm-download-failure-classification/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    CVM Failure Classification
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
           </ul>
         </nav>
       
@@ -1861,6 +1900,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../migration-cvm-failure-kinds/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Migration 0.3.0
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../migration-pyarrow-integrity/" class="md-nav__link">
         
   
@@ -1994,29 +2061,43 @@ extraction.</p>
 same year as the outer file. Missing, nested, ambiguous, or wrong-year members<br />
 are rejected. Sources must contain at least one valid <code>01</code> record in addition<br />
 to their controls.</p>
+<h3 id="quotation-encoding">Quotation encoding<a class="headerlink" href="#quotation-encoding" title="Link para esta seção">&para;</a></h3>
+<p>Release 0.3.0 added support for UTF-8 quotations. Pass the original ZIP or<br />
+TXT to <code>path_of_docs</code>. Each <code>01</code> quotation occupies <strong>245 bytes in Latin-1</strong>,<br />
+excluding the terminator. When a UTF-8 accent increases the physical width,<br />
+the reader converts the quotation in memory. It requires valid UTF-8, an exact<br />
+Latin-1 representation, and the full 245-byte layout. For example, <code>Â</code> in a<br />
+name occupies two bytes in the UTF-8 source and one in the layout.</p>
+<p>Records that occupy 245 bytes retain their bytes. A source with accented<br />
+quotations in different encodings fails with <code>field=record_encoding</code>. Both<br />
+modes fully validate the header, trailer, fields, and excluded markets. An<br />
+invalid price in an auction also stops an <code>ações</code> extraction.</p>
+<p>The <code>UTF8_QUOTATIONS</code> warning in <code>integrity.sources[].warnings</code> and in the<br />
+Parquet manifest counts converted quotations before filtering. Hashes and<br />
+coordinates identify the original source. To recover the physical bytes of<br />
+any quotation from a source with this warning, use<br />
+<code>registro_original.decode("latin-1").encode("utf-8")</code>.</p>
 <h3 id="diagnose-utf-8-text-in-records-with-an-invalid-width">Diagnose UTF-8 text in records with an invalid width<a class="headerlink" href="#diagnose-utf-8-text-in-records-with-an-invalid-width" title="Link para esta seção">&para;</a></h3>
-<p>The COTAHIST layout requires <strong>245-byte</strong> records, excluding the line ending.<br />
-A record with 245 characters can exceed this width when an accent is encoded<br />
-in UTF-8. For example, <code>Â</code> occupies two bytes in UTF-8 and one byte in Latin-1.<br />
-The <code>field=record_length</code> error reports the physical line and observed size.<br />
-When strict conversion to Latin-1 produces 245 bytes, the diagnostic also<br />
-identifies this possible encoding problem.</p>
-<p>Every market is validated before filtering; an invalid auction record also<br />
-prevents an <code>ações</code> extraction. <code>fast</code> and <code>slow</code> apply the same rule.</p>
-<p>After confirming that the source is UTF-8, preserve the original and create a<br />
-Latin-1 copy in another directory. On Linux, for a ZIP with the modern member:</p>
-<div class="highlight"><pre><span></span><code><span class="nb">set</span><span class="w"> </span>-o<span class="w"> </span>pipefail
-mkdir<span class="w"> </span>./cotahist_latin1
-unzip<span class="w"> </span>-p<span class="w"> </span>./cotahist/COTAHIST_A2026.ZIP<span class="w"> </span>COTAHIST_A2026.TXT<span class="w"> </span><span class="se">\</span>
-<span class="w">  </span><span class="p">|</span><span class="w"> </span>iconv<span class="w"> </span>-f<span class="w"> </span>UTF-8<span class="w"> </span>-t<span class="w"> </span>ISO-8859-1<span class="w"> </span><span class="se">\</span>
-<span class="w">  </span>&gt;<span class="w"> </span>./cotahist_latin1/COTAHIST_A2026.TXT
+<p>In release 0.2.0, the reader required <strong>245 physical bytes</strong>, excluding the<br />
+line ending. The <code>field=record_length</code> error reported the physical line and<br />
+observed size. When strict conversion to Latin-1 produced 245 bytes, the<br />
+diagnostic indicated that UTF-8 encoding might explain the difference.</p>
+<p>After confirming that the source is UTF-8, retain the original and create a<br />
+Latin-1 copy in a new directory. Use this Bash command for a ZIP with the<br />
+modern member.</p>
+<div class="highlight"><pre><span></span><code><span class="o">(</span>
+<span class="w">  </span><span class="nb">set</span><span class="w"> </span>-o<span class="w"> </span>pipefail
+<span class="w">  </span>mkdir<span class="w"> </span>./cotahist_latin1<span class="w"> </span><span class="o">&amp;&amp;</span>
+<span class="w">    </span>unzip<span class="w"> </span>-p<span class="w"> </span>./cotahist/COTAHIST_A2026.ZIP<span class="w"> </span>COTAHIST_A2026.TXT<span class="w"> </span><span class="se">\</span>
+<span class="w">    </span><span class="p">|</span><span class="w"> </span>iconv<span class="w"> </span>-f<span class="w"> </span>UTF-8<span class="w"> </span>-t<span class="w"> </span>ISO-8859-1<span class="w"> </span><span class="se">\</span>
+<span class="w">    </span>&gt;<span class="w"> </span>./cotahist_latin1/COTAHIST_A2026.TXT
+<span class="o">)</span>
 </code></pre></div>
-<p>Proceed only if conversion succeeds; on failure, remove the partial copy before<br />
-trying again. Use <code>path_of_docs="./cotahist_latin1"</code> so the copy goes through<br />
-full validation. Conversion must preserve text, lines, order, and values, with<br />
-strict encoding errors. In Parquet, <code>id_fonte</code> and <code>registro_original</code> describe<br />
-the normalized copy. Also retain hashes of the original and copy to track this<br />
-preparation.</p>
+<p>If conversion fails, discard the partial copy and use a new directory to try<br />
+again. After a successful conversion, use <code>path_of_docs="./cotahist_latin1"</code><br />
+for full validation. The conversion preserves text, lines, order, and values.<br />
+Retain the original and copy hashes. When you extract the copy, the hashes and<br />
+<code>registro_original</code> identify the converted source.</p>
 <h2 id="extract-quotes">Extract quotes<a class="headerlink" href="#extract-quotes" title="Link para esta seção">&para;</a></h2>
 <div class="highlight"><pre><span></span><code><span class="kn">from</span><span class="w"> </span><span class="nn">globaldatafinance</span><span class="w"> </span><span class="kn">import</span> <span class="n">HistoricalQuotesB3</span>
 
@@ -2125,6 +2206,11 @@ Portuguese, including when the rest of the program uses another language.</p>
 </table>
 <p>Both modes apply the same data and integrity rules. For worker and resource<br />
 settings, see <a href="../../dev-guide/advanced-usage/">advanced usage</a>.</p>
+<p>With <code>verbose=True</code>, the default, the final summary goes to standard output,<br />
+with the outcome, the totals, the published Parquet file, if any, and each<br />
+error with its message. ANSI colors appear only in a terminal or a Jupyter<br />
+notebook: redirected output and a terminal with <code>TERM=dumb</code> get no color codes,<br />
+and the <code>NO_COLOR</code> environment variable turns colors off in any output.</p>
 <h3 id="free-space-before-extraction">Free space before extraction<a class="headerlink" href="#free-space-before-extraction" title="Link para esta seção">&para;</a></h3>
 <p>After validating sources and before opening staging, B3 requires the sum, in<br />
 bytes, of <code>2 * uncompressed_bytes + 256 * selected_quotes</code> for every selected<br />

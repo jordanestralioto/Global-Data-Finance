@@ -1062,6 +1062,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#columnar-parsing-and-segmented-digest-2026-12-09" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Columnar parsing and segmented digest: 2026-12-09
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#accepting-another-change" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -1383,6 +1394,34 @@
     
   
     Shared Infrastructure Clean Cut
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../decisions/cvm-download-failure-classification/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    CVM Failure Classification
   
 
     
@@ -1890,6 +1929,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../../user-guide/migration-cvm-failure-kinds/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Migration 0.3.0
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../../user-guide/migration-pyarrow-integrity/" class="md-nav__link">
         
   
@@ -2038,10 +2105,14 @@ back before submission; the logger records the reason and execution telemetry<br
 reports the actual backend. Pool and worker failures retain normal diagnostics<br />
 and cleanup. Scripts must guard extraction with <code>if __name__ == '__main__':</code>.<br />
 Explicit <code>GDF_B3_EXECUTOR_BACKEND=thread</code> and <code>process</code> remain supported.</p>
-<p>The parser produces a canonical tuple directly and applies a layout-derived<br />
-plan that reuses existing scalar validators. The digest uses constant tag and<br />
-length tables. Final readback builds the same v2 framing with Arrow in bounded<br />
-source segments. These tables do not store financial values. See the<br />
+<p>Consecutive 245-byte printable Latin-1 quotations (including lossless UTF-8<br />
+quotations that narrow to that layout) are validated and converted in runs with<br />
+Arrow kernels, in both preflight and the worker. Lines with control characters,<br />
+mixed encodings, short interrupted runs, or any rejected record use the scalar<br />
+parser, which builds the canonical tuple with a layout-derived plan and<br />
+preserves the first diagnostic. The digest uses constant tag and length tables<br />
+and frames Arrow columns in segments of up to 5,000 rows in preflight, the<br />
+worker, and final readback. These tables do not store financial values. See the<br />
 <a href="../../reference/b3-schema-v2/">digest contract</a>.</p>
 <h2 id="review-follow-up-2026-10-20">Review follow-up: 2026-10-20<a class="headerlink" href="#review-follow-up-2026-10-20" title="Link para esta seção">&para;</a></h2>
 <p>Preflight validates the path and captures the outer hash before opening the<br />
@@ -2443,8 +2514,80 @@ uv<span class="w"> </span>run<span class="w"> </span>--locked<span class="w"> </
 <span class="w">  </span>--backend<span class="w"> </span>process<span class="w"> </span>--processing-mode<span class="w"> </span>fast<span class="w"> </span>--repeats<span class="w"> </span><span class="m">3</span><span class="w"> </span><span class="se">\</span>
 <span class="w">  </span>--output<span class="w"> </span>.benchmarks/b3-process-500k.json
 </code></pre></div>
+<h2 id="columnar-parsing-and-segmented-digest-2026-12-09">Columnar parsing and segmented digest: 2026-12-09<a class="headerlink" href="#columnar-parsing-and-segmented-digest-2026-12-09" title="Link para esta seção">&para;</a></h2>
+<p>This review preserves public signatures, schema v2, digest framing, output<br />
+names, and the <code>fast</code> and <code>slow</code> semantics, including <code>python_record_limit</code><br />
+values of 25,000 and 10,000 rows.</p>
+<p>Preflight and the worker group consecutive 245-byte printable-ASCII<br />
+quotations into runs of up to 5,000 lines. Arrow kernels apply the scalar<br />
+parser rules to the whole run: ASCII digits without spaces, required text,<br />
+eight-digit dates valid in Python&rsquo;s calendar, and a year equal to the<br />
+source year. The Arrow text-to-<code>date32</code> cast was compared with that<br />
+calendar for every date from 0000 to 9999; the only divergence, year 0000,<br />
+is rejected explicitly. Latin-1 or expanded UTF-8 lines and any run with a<br />
+rejected record return to the scalar parser before counts change, with the<br />
+same message, line, and field for the first error. Parser subclasses always<br />
+use the scalar path.</p>
+<p>Preflight and worker share that validation but derive values independently:<br />
+preflight builds canonical strings with text kernels, and the worker builds<br />
+typed columns directly, without the CSV bridge. A disagreement between the<br />
+derivations fails the digest comparison before publication; tests check the<br />
+shared validation against the scalar parser and the independent oracle. The<br />
+worker hands the writer chunks of exactly <code>python_record_limit</code> selected<br />
+rows, so row groups and Parquet pages do not change. The digest frames<br />
+columns in segments of up to 5,000 rows.</p>
+<p>Python values passed to <code>pa.array</code> or <code>pa.scalar</code> make PyArrow 26 import<br />
+pandas when it is installed, at about 46 MiB per process. B3 and CVM<br />
+extraction build those values from buffers, and a test prevents a return to<br />
+that path.</p>
+<p>On 2026-12-09, complete public extraction compared version <code>aeb2a26</code> with<br />
+the candidate in 12 configurations of 200,000 real 2026 quotations: CRLF<br />
+and LF TXT, ZIP, expanded UTF-8 and Latin-1 names at 11 positions<br />
+including run edges, <code>fast</code> and <code>slow</code> modes, and all-market, stock, and<br />
+option selections. Every Parquet was byte-identical, with the same<br />
+integrity report. In the 11 configurations with selected rows, time fell<br />
+from 14.4–19.9 s to 5.5–7.4 s, between 59% and 63% per configuration; total<br />
+CPU from 14.7–20.2 s to 5.7–7.7 s; and peak RSS from 420–473 MiB to<br />
+330–390 MiB. In the option selection, with no selected rows, time fell from<br />
+8.1 to 2.9 s, 64.7% less, and peak RSS rose from 91 to 116 MiB, for the<br />
+reason described below. Each configuration ran one sequential pair of fresh<br />
+processes; the<br />
+<a href="../../../dev-guide/benchmark-results/cotahist-columnar-20261209/equivalence-200k.json">equivalence report</a><br />
+records the samples.</p>
+<p>For the complete official 2026 year, with 3,681,195 quotations and one<br />
+Latin-1 line handled by the scalar parser, two ABBA pairs produced the same<br />
+Parquet in all four runs. The median fell from 267.8 to 95.2 s, 64.5% less;<br />
+CPU from 270.6 to 98.8 s; and peak RSS from 654.5 to 563.1 MiB. In directly<br />
+measured phases, preflight went from 119.5 to 36.7 s, the worker from 143.1<br />
+to 42.0 s, and final readback stayed at 15.6 s. See the<br />
+<a href="../../../dev-guide/benchmark-results/cotahist-columnar-20261209/fullyear-2026.json">full-year report</a>.</p>
+<p>The conversion run is bounded separately from the write chunk. With no<br />
+selected rows, 5,000-line runs reduced median RSS from 172.1 to 117.8 MiB<br />
+compared with chunk-sized runs, without changing time. The remaining<br />
+difference from the previous version, about 25 MiB, comes mainly from<br />
+importing <code>pyarrow.compute</code>, about 10 MiB, and from run buffers. With<br />
+selected rows, the memory floor comes from the writer, which accumulates<br />
+200,000-row groups, and from readback, which walks those row groups in<br />
+25,000-row batches. With one source, write chunks of 5,000 rows reduced<br />
+median RSS by about 29 MiB, less than the 333 to 396 MiB spread observed<br />
+with 25,000-row chunks, and changed the bytes of the published Parquet<br />
+without changing its rows. Converting each chunk to canonical columns in<br />
+5,000-row slices before the digest brought no measurable gain and was<br />
+discarded; the digest still frames 5,000-row segments. The<br />
+<a href="../../../dev-guide/benchmark-results/cotahist-columnar-20261209/run-bounds-200k.json">run-bound study</a> records the samples.</p>
+<p>With four real 200,000-quote sources, all markets, and <code>fast</code> with four<br />
+process workers, version <code>aeb2a26</code> took 44.4 s, with 150.7 s of CPU and a<br />
+peak of 1,558 MiB summed over all processes; the candidate took 21.7 s, with<br />
+62.1 s of CPU and 1,211 MiB. Write chunks of 5,000 rows lowered that peak to<br />
+1,154 MiB, about 57 MiB or 4.7%, without changing time, and the merged<br />
+Parquet was identical across all three variants. The gain appears only with<br />
+several workers, and a <code>fast</code> chunk smaller than the 10,000 records of<br />
+<code>slow</code> would change the documented mode semantics, so the current limits<br />
+were kept. The<br />
+<a href="../../../dev-guide/benchmark-results/cotahist-columnar-20261209/multi-source-4x200k.json">four-source study</a> records the samples.</p>
 <h2 id="accepting-another-change">Accepting another change<a class="headerlink" href="#accepting-another-change" title="Link para esta seção">&para;</a></h2>
-<p>The implementation passed local pre-push on Python 3.12.3, 3.13.9, and 3.14.0.<br />
+<p>In October 2026, the implementation then current passed local pre-push on<br />
+Python 3.12.3, 3.13.9, and 3.14.0.<br />
 Each environment ran 2,330 deterministic tests and 200 validation-executor<br />
 tests. Product coverage, including branches, was 91.22%, 91.22%, and 91.12%,<br />
 respectively; executor coverage was 91.12% on all three. The audit of 116 locked<br />
@@ -2460,10 +2603,14 @@ publication are separate steps.</p>
 <li>Reconcile the supplied official corpus in both modes on the final version;<br />
    pass tests, hooks, and documentation checks before accepting the change.</li>
 </ol>
-<p>Rust can be evaluated as a batch kernel if a material bottleneck remains after<br />
-these changes. That decision requires additional complete-operation benefit,<br />
-exact equivalence, and distribution compatible with supported Python versions.<br />
-An isolated microbenchmark does not justify changing the library&rsquo;s language.</p>
+<p>Rust may enter only through an ADR. After columnar parsing, the largest<br />
+remaining cost is per-line Python iteration, with reading, context, and<br />
+admission done in both preflight and the worker, followed by Arrow kernels and<br />
+SHA-256. A block reader is the next Python alternative. The ADR must set an<br />
+absolute target for the complete operation on reference hardware, show by<br />
+profiling that these alternatives miss it, and keep byte-for-byte equivalence,<br />
+the scalar fallback, and distribution for supported Python versions. An<br />
+isolated microbenchmark does not justify changing the library&rsquo;s language.</p>
 
 
 

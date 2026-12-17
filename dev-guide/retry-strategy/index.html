@@ -18,7 +18,7 @@
         <link rel="prev" href="../resource-monitoring/">
       
       
-        <link rel="next" href="../../user-guide/migration-pyarrow-integrity/">
+        <link rel="next" href="../../user-guide/migration-cvm-failure-kinds/">
       
       
         
@@ -1226,6 +1226,34 @@
 
               
             
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../decisions/cvm-download-failure-classification/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Classificação de falhas CVM
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
           </ul>
         </nav>
       
@@ -1780,6 +1808,17 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#retry-after-nos-downloads-cvm" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Retry-After nos downloads CVM
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#limites-e-redirects-http" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -1996,6 +2035,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../../user-guide/migration-cvm-failure-kinds/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Migração 0.3.0
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../../user-guide/migration-pyarrow-integrity/" class="md-nav__link">
         
   
@@ -2157,28 +2224,63 @@ retry. Os demais status, incluindo <code>403</code>, <code>404</code> e <code>41
 sem backoff adicional. O diagnóstico mantém o status original. A seleção por<br />
 status tem precedência sobre palavras presentes na mensagem ou no URL;<br />
 timeouts e falhas de conexão continuam usando a estratégia compartilhada.</p>
+<p>Uma <code>SecurityError</code>, como um redirect rejeitado ou um download acima do<br />
+limite de bytes, também encerra a tentativa sem retry. Palavras do fallback<br />
+por mensagem presentes no host ou no caminho não alteram essa decisão.</p>
+<p>Uma resposta HTTP 200 cujo corpo não começa com a assinatura ZIP, como uma<br />
+página de manutenção, é uma falha de rede: o arquivo temporário é removido e a<br />
+política de retry decide uma nova tentativa.</p>
+<h3 id="retry-after-nos-downloads-cvm">Retry-After nos downloads CVM<a class="headerlink" href="#retry-after-nos-downloads-cvm" title="Link para esta seção">&para;</a></h3>
+<p>Toda resposta de erro HTTP, pelo menos <code>429</code> e <code>503</code>, tem o cabeçalho<br />
+<code>Retry-After</code> lido nos dois formatos: segundos, escritos só com dígitos ASCII e<br />
+com zeros à esquerda permitidos, e HTTP-date num dos três formatos da RFC 9110<br />
+(IMF-fixdate, RFC 850 ou asctime), sempre em GMT e com o dia da semana coerente<br />
+com a data. Uma data RFC 850, de ano com dois dígitos, que fique mais de 50 anos<br />
+à frente, comparada até o segundo, pertence ao século anterior. Uma data no<br />
+passado vale <code>0</code>; qualquer outra forma, como valor negativo, com sinal,<br />
+fracionário, outro fuso ou mais de 18 dígitos significativos, é ignorada. O<br />
+status e a espera ficam em <code>NetworkError.status_code</code> e<br />
+<code>NetworkError.retry_after_seconds</code> e chegam ao resultado em<br />
+<code>DownloadFailureCVM.http_status</code> e <code>DownloadFailureCVM.retry_after_seconds</code>.</p>
+<ul>
+<li>Com <code>max_retries=0</code> (<code>DATAFINANCE_NETWORK_MAX_RETRIES=0</code>), a biblioteca não<br />
+  espera: a falha volta com o valor pedido pelo servidor, sem teto, para que o<br />
+  chamador reagende pela própria fila.</li>
+<li>Com <code>max_retries &gt; 0</code>, a próxima tentativa espera o maior entre o<br />
+<code>Retry-After</code> e o backoff exponencial.</li>
+<li>Se o servidor pedir mais que o limite interno de 300 segundos<br />
+  (<code>CvmDownloadAdapter(max_retry_after=...)</code>), a biblioteca não tenta antes da<br />
+  hora: encerra as tentativas e devolve a falha com o valor pedido.</li>
+</ul>
 <h3 id="limites-e-redirects-http">Limites e redirects HTTP<a class="headerlink" href="#limites-e-redirects-http" title="Link para esta seção">&para;</a></h3>
 <p>O limite de bytes do download exige <code>Accept-Encoding: identity</code>. Respostas<br />
 com outra codificação HTTP são rejeitadas antes da leitura, inclusive em<br />
 redirects; a compressão interna do ZIP continua permitida e passa pelos<br />
-limites próprios de extração. O contador limita também corpos intermediários<br />
-de redirects sem <code>Content-Length</code>. Chamadas ao adaptador compartilhado sem<br />
-limite de bytes mantêm a decodificação HTTP existente.</p>
+limites próprios de extração. Uma resposta de erro HTTP (4xx ou 5xx) com<br />
+corpo comprimido ou acima do limite mantém status e <code>Retry-After</code> para a<br />
+classificação: o corpo nunca é lido, e qualquer leitura dele é recusada. O<br />
+contador limita também corpos intermediários de redirects sem <code>Content-Length</code>.<br />
+Chamadas ao adaptador compartilhado sem limite de bytes mantêm a decodificação<br />
+HTTP existente.</p>
 <p>Downloads com codificação HTTP <code>identity</code> conferem o tamanho recebido contra<br />
-o <code>Content-Length</code> válido da própria resposta GET. Uma divergência rejeita<br />
-e remove apenas o staging da tentativa; na CVM, ela entra na política de<br />
-retry de falhas de transporte. Metadados ausentes ou inválidos não dispensam<br />
-os limites de bytes nem a validação completa do ZIP. A CVM não consulta HEAD<br />
-depois do download, evitando comparar representações de versões diferentes<br />
-quando a origem republica o arquivo.</p>
-<p>HEAD também solicita <code>identity</code> e fecha corpos sem ler ou decodificar,<br />
-inclusive em redirects. O header <code>Content-Length</code> é preservado como metadado<br />
-do recurso; seu valor não é tratado como tamanho de um corpo HEAD.</p>
+o <code>Content-Length</code> válido da própria resposta GET, escrito só com dígitos<br />
+decimais ASCII; sinal, separador, espaço ou outro dígito não declaram tamanho.<br />
+Uma divergência rejeita e remove apenas o staging da tentativa; na CVM, ela<br />
+entra na política de retry de falhas de transporte. Metadados ausentes ou<br />
+inválidos não dispensam os limites de bytes nem a validação completa do ZIP. A<br />
+CVM não consulta HEAD depois do download, evitando comparar representações de<br />
+versões diferentes quando a origem republica o arquivo.</p>
 <p>No adaptador HTTP compartilhado, redirects que mudam esquema, host ou porta<br />
 retêm somente <code>Accept</code>, <code>Accept-Encoding</code>, <code>Accept-Language</code>, <code>Connection</code>,<br />
 <code>Host</code> e <code>User-Agent</code>. Credenciais e headers personalizados ficam restritos à<br />
 origem inicial. A configuração de headers da CVM fornece <code>User-Agent</code> quando<br />
 informado.</p>
+<p>Cada salto de redirect é conferido antes do envio. Uma requisição iniciada em<br />
+HTTPS nunca continua em outro esquema, inclusive no mesmo host. A CVM também<br />
+restringe os redirects à origem solicitada, <code>https://dados.cvm.gov.br</code>; outro<br />
+host ou porta é rejeitado. O adaptador compartilhado lança <code>SecurityError</code><br />
+informando somente a origem do destino. Na CVM, a falha fica em<br />
+<code>failed_downloads</code> e o ZIP anterior do chamador é preservado.</p>
 <hr />
 <h2 id="api">API<a class="headerlink" href="#api" title="Link para esta seção">&para;</a></h2>
 <h3 id="criar-instancia">Criar Instância<a class="headerlink" href="#criar-instancia" title="Link para esta seção">&para;</a></h3>

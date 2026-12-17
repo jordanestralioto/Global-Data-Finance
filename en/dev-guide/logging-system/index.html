@@ -1226,6 +1226,34 @@
 
               
             
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../decisions/cvm-download-failure-classification/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    CVM Failure Classification
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
           </ul>
         </nav>
       
@@ -2224,6 +2252,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../../user-guide/migration-cvm-failure-kinds/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Migration 0.3.0
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../../user-guide/migration-pyarrow-integrity/" class="md-nav__link">
         
   
@@ -2360,11 +2416,10 @@ hierarchy.</p>
 <code>log_file</code>, and <code>detailed_format</code>. Extra fields, including the removed<br />
 <code>structured</code> field, raise <code>ValidationError</code>.</p>
 <p>Supported environment variables are <code>DATAFIN_LOG_LEVEL</code>,<br />
-<code>DATAFIN_LOG_FORMAT</code>, <code>DATAFIN_LOG_FILE</code>, and<br />
-<code>DATAFIN_LOG_DETAILED_FORMAT</code>. <code>DATAFIN_LOG_LOG_FILE</code> is also accepted for<br />
-compatibility with the field-derived name. Any other <code>DATAFIN_LOG_*</code> variable,<br />
-including <code>DATAFIN_LOG_STRUCTURED</code>, raises <code>ValidationError</code> when<br />
-<code>LoggingSettings()</code> is created.</p>
+<code>DATAFIN_LOG_FORMAT</code>, <code>DATAFIN_LOG_FILE</code>, and <code>DATAFIN_LOG_DETAILED_FORMAT</code>.<br />
+Any other <code>DATAFIN_LOG_*</code> variable, including <code>DATAFIN_LOG_LOG_FILE</code> and<br />
+<code>DATAFIN_LOG_STRUCTURED</code>, raises <code>ValidationError</code> when <code>LoggingSettings()</code> is<br />
+created. Variables without the prefix, such as <code>LOG_FILE</code>, are not read.</p>
 <p>The formatter performs best-effort redaction for common URL parameters and<br />
 sensitive context fields such as <code>token</code>, <code>password</code>, <code>authorization</code>, and<br />
 <code>cookie</code>. It also covers URL parameters <code>key</code>, <code>code</code>, and <code>state</code>, and quoted sensitive fields<br />
@@ -2398,7 +2453,7 @@ configuration:</p>
 </code></pre></div>
 <h2 id="architecture">Architecture<a class="headerlink" href="#architecture" title="Link para esta seção">&para;</a></h2>
 <h3 id="primary-subsystem-components">Primary Subsystem Components<a class="headerlink" href="#primary-subsystem-components" title="Link para esta seção">&para;</a></h3>
-<div class="highlight"><pre><span></span><code>src/core/logging_config.py
+<div class="highlight"><pre><span></span><code>src/globaldatafinance/core/logging_config.py
 ├── setup_logging()           # Subsystem configuration entrypoint
 ├── get_logger()              # Module logger registry retrieval
 ├── log_execution_time()      # Latency tracking performance context manager

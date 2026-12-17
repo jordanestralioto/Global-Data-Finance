@@ -1350,6 +1350,34 @@
 
               
             
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../decisions/cvm-download-failure-classification/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Classificação de falhas CVM
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
           </ul>
         </nav>
       
@@ -1844,6 +1872,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../../user-guide/migration-cvm-failure-kinds/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Migração 0.3.0
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../../user-guide/migration-pyarrow-integrity/" class="md-nav__link">
         
   
@@ -2014,6 +2070,21 @@ para manter cenários externos e lentos fora da execução desejada.</p>
   schema, tipos, conteúdo e limpeza de temporários. Pandas e Polars não são<br />
   dependências de runtime da biblioteca.</li>
 <li>Documente exclusões e consolidações em <code>.test-integrity-policy.json</code>.</li>
+<li>Para pular um teste, marcá-lo como <code>xfail</code> ou retirá-lo da seleção padrão<br />
+  (<code>slow</code>, <code>perf</code>, <code>real_data</code>), escreva <code>skip-reason: &lt;motivo&gt;</code> na linha do<br />
+  marcador ou da chamada. O <code>test-integrity</code> rejeita essas construções novas<br />
+  sem justificativa onde quer que apareçam: decoradores, <code>pytestmark</code>,<br />
+<code>pytest.param(marks=...)</code>, <code>applymarker</code>, <code>pytest.skip()</code>, <code>importorskip</code>,<br />
+<code>raise SkipTest</code>, decoradores do <code>unittest</code> importados por nome e aliases<br />
+  definidos no módulo. Em <code>conftest.py</code>, cada entrada de <code>collect_ignore</code> e<br />
+  cada hook de coleta também precisa de motivo. Uma construção alterada conta<br />
+  como nova: mudar a condição, o alvo, um <code>if</code>, <code>while</code> ou <code>except</code> que a<br />
+  envolve, ou um valor do módulo que ela lê exige um motivo diferente do que o<br />
+  commit anterior já dava. Mover ou reformatar a construção não exige. Uma<br />
+  mudança no <code>pytest.ini</code> que restrinja a seleção (<code>-m</code>, <code>-k</code>, <code>--deselect</code>,<br />
+<code>--ignore</code>, <code>testpaths</code> e afins) exige uma nova linha de comentário<br />
+<code># skip-reason: &lt;motivo&gt;</code>. A análise é sintática e por módulo: variáveis<br />
+  locais e marcadores ou valores importados de outro módulo não são seguidos.</li>
 </ul>
 <p>O gate estrutural abaixo verifica tiers e observações no corpo do teste;<br />
 ele é heurístico e não comprova a qualidade semântica das asserções:</p>

@@ -796,6 +796,23 @@
     </span>
   </a>
   
+    <nav class="md-nav" aria-label="Validar antes do PR">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#baselines-de-divida-e-snapshot-de-politica" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Baselines de dívida e snapshot de política
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
 </li>
       
         <li class="md-nav__item">
@@ -1339,6 +1356,34 @@
 
               
             
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../decisions/cvm-download-failure-classification/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Classificação de falhas CVM
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
           </ul>
         </nav>
       
@@ -1833,6 +1878,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../../user-guide/migration-cvm-failure-kinds/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Migração 0.3.0
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../../user-guide/migration-pyarrow-integrity/" class="md-nav__link">
         
   
@@ -1953,6 +2026,7 @@ abra o pull request para essa mesma branch.</p>
 <span class="nb">cd</span><span class="w"> </span>Global-Data-Finance
 uv<span class="w"> </span>sync<span class="w"> </span>--locked<span class="w"> </span>--all-extras<span class="w"> </span>--dev
 uv<span class="w"> </span>run<span class="w"> </span>--locked<span class="w"> </span>--no-sync<span class="w"> </span>pre-commit<span class="w"> </span>install<span class="w"> </span>--install-hooks
+uv<span class="w"> </span>run<span class="w"> </span>--locked<span class="w"> </span>--no-sync<span class="w"> </span>python<span class="w"> </span>scripts/check_push_snapshot.py<span class="w"> </span>--install
 git<span class="w"> </span>switch<span class="w"> </span>-c<span class="w"> </span>fix/cotahist-validation<span class="w"> </span>develop
 </code></pre></div>
 <p><code>uv sync</code> prepara o ambiente uma vez. Depois disso, execute as ferramentas com<br />
@@ -1965,6 +2039,9 @@ git<span class="w"> </span>switch<span class="w"> </span>-c<span class="w"> </sp
   incompatíveis exigem uma decisão explícita e migração documentada.</li>
 <li>Use nomes, código, comentários e commits em inglês. Anote tipos, use<br />
   docstrings Google e mantenha o formato Ruff de 79 caracteres.</li>
+<li>Em <code>src/</code>, importe PyArrow dentro das funções que o usam. O Ruff (TID253,<br />
+  perfil <code>base</code>) bloqueia import no nível do módulo, exceto nos módulos de<br />
+  fronteira listados em <code>scripts/check_ruff_policy.py</code>.</li>
 <li>Use <code>_</code> para helpers restritos ao módulo. Um nome compartilhado entre<br />
   módulos não se torna, por isso, parte da API pública. Mantenha estado mutável<br />
   privado e exponha operações quando outro módulo precisar acessá-lo.</li>
@@ -2014,7 +2091,7 @@ integrações e dados locais, use o <a href="../testing/">guia de testes</a>.</p
 <tbody>
 <tr>
 <td><code>pre-commit</code></td>
-<td>Integridade do diff, lockfile, sintaxe, formatação, lint e contratos.</td>
+<td>Integridade do diff, lockfile, sintaxe, formatação, lint (limites estruturais, complexidade cognitiva, SAST/Bandit, snapshot de política e ratchet de baselines) e contratos.</td>
 </tr>
 <tr>
 <td><code>commit-msg</code></td>
@@ -2022,18 +2099,75 @@ integrações e dados locais, use o <a href="../testing/">guia de testes</a>.</p
 </tr>
 <tr>
 <td><code>pre-push</code></td>
-<td>Tipos, testes com cobertura e auditoria de dependências.</td>
+<td>Snapshot enviado, histórico de segredos, lint/SAST/complexidade, código morto (Vulture), tipos, testes com cobertura e auditoria de dependências.</td>
 </tr>
 </tbody>
 </table>
 <p>As entradas canônicas ficam em <code>.pre-commit-config.yaml</code> e <code>pyproject.toml</code>.<br />
 Para reproduzir o estágio completo de push, execute<br />
 <code>uv run --locked --no-sync pre-commit run --hook-stage pre-push --all-files</code>.<br />
+No <code>git push</code>, toda ref enviada com commits novos precisa apontar para o<br />
+checkout atual, e esse checkout precisa ser exatamente o commit: sem mudanças<br />
+staged ou não staged, sem arquivos não rastreados, sem arquivos rastreados<br />
+ocultos por <code>assume-unchanged</code> ou <code>skip-worktree</code> (como num checkout esparso) e<br />
+sem fontes Python ou configurações de ferramentas ignoradas que os testes<br />
+possam carregar. Do contrário, os testes validariam outro snapshot. Num push<br />
+incremental, o pre-commit guarda as mudanças rastreadas não staged em stash<br />
+antes dos hooks e as restaura depois; os hooks validam então o índice. Quando o<br />
+push inclui o commit raiz, como o primeiro push para um remoto vazio, não há<br />
+stash e o <code>push-snapshot</code> recusa essas mudanças. O pre-commit repassa aos hooks<br />
+apenas a primeira ref do push. Por isso, o comando<br />
+<code>scripts/check_push_snapshot.py --install</code> instala um validador que o<br />
+pre-commit executa antes dos hooks, com a lista completa de refs de cada push;<br />
+ele não guarda estado entre pushes. O primeiro hook (<code>push-snapshot</code>) exige<br />
+esse validador, confere a primeira ref e o checkout e, sem o validador, falha<br />
+com o comando de instalação. Quando a ref recusada não é a primeira, o<br />
+pre-commit ainda executa os hooks antes de o Git recusar o push; interrompa com<br />
+Ctrl+C para não esperar. Envie cada branch a partir do próprio checkout limpo.<br />
+O pre-commit e o validador consideram novos apenas os commits ausentes das refs<br />
+de rastreamento locais (<code>refs/remotes/&lt;remoto&gt;/</code>). Se essas refs estiverem<br />
+desatualizadas, por exemplo depois de restaurarem o remoto ou apagarem uma<br />
+branch nele, um commit que elas ainda contêm é publicado sem executar os hooks.<br />
+Nesses casos, execute <code>git fetch --prune &lt;remoto&gt;</code> antes do push.<br />
+A reprodução manual acima informa <code>SKIP</code> nesse hook e cobre o working tree.<br />
+Ruff, detect-secrets e mdformat rodam nos hooks pelo ambiente do <code>uv.lock</code>, nas<br />
+versões da CI.<br />
 Os gates de diff durante o commit inspecionam o índice; na CI, inspecionam o<br />
 intervalo cumulativo desde a release anterior. Sem alterações staged, gates<br />
 baseados em diff podem retornar <code>SKIP</code> mesmo com <code>--all-files</code>; isso não<br />
 comprova aprovação desses gates. O Gitleaks local examina o índice; a CI também<br />
 verifica o checkout completo.</p>
+<h3 id="baselines-de-divida-e-snapshot-de-politica">Baselines de dívida e snapshot de política<a class="headerlink" href="#baselines-de-divida-e-snapshot-de-politica" title="Link para esta seção">&para;</a></h3>
+<p>Os gates estritos de lint, complexidade cognitiva, código morto e SAST usam<br />
+baselines por identidade de achado (<code>.ruff-strict-baseline.json</code>,<br />
+<code>.complexipy-baseline.json</code>, <code>.vulture-baseline.json</code>, <code>.bandit-baseline.json</code><br />
+e <code>.gitleaks-history-baseline.json</code>), além de <code>.max-lines-baseline.json</code>:</p>
+<ul>
+<li><code>NEW</code>: achado novo que não existe na baseline. Corrija no código; nunca<br />
+  absorva um achado novo na baseline.</li>
+<li><code>GREW</code>: rotina já listada em <code>.complexipy-baseline.json</code> ultrapassou o teto<br />
+  de complexidade cognitiva registrado. Simplifique a rotina até voltar ao<br />
+  limite ou abaixo do teto anterior.</li>
+<li><code>STALE</code>: achado antigo foi resolvido. Remova a entrada resolvida (ou reduza<br />
+  sua contagem/teto) no arquivo de baseline.</li>
+</ul>
+<p>A opção <code>--write-baseline</code> dos scripts de gate é permitida apenas na adoção<br />
+inicial de uma baseline nova ou para podar entradas <code>STALE</code> após corrigir<br />
+dívida; quando a baseline já existe, <code>--write-baseline</code> recusa adicionar<br />
+achados ou elevar contagens e tetos. Além disso, o hook <code>baseline-ratchet</code><br />
+(<code>scripts/check_baseline_ratchet.py</code>) falha no <code>pre-commit</code>, no <code>pre-push</code> e na<br />
+CI sempre que uma baseline rastreada ganha achados, aumenta contagens ou tetos,<br />
+é removida ou é reintroduzida em relação ao <code>HEAD</code> (ou ao intervalo enviado).<br />
+Qualquer expansão deliberada de dívida — como após atualizar um analisador —<br />
+exige revisão e aprovação explícitas.</p>
+<p>O hook <code>lint-policy</code> (<code>scripts/check_lint_policy.py</code> com<br />
+<code>scripts/print_lint_policy.py</code>) congela em <code>.lint-policy.snapshot</code> a política<br />
+efetiva do <code>.ruff-strict.toml</code>, das regras de teste (<code>PT</code>, <code>B011</code>), dos perfis<br />
+de <code>check_ruff_policy.py</code> e dos limites, escopos e flags de <code>complexipy</code>,<br />
+<code>vulture</code>, <code>bandit</code> e <code>baseline-ratchet</code> (incluindo os hooks correspondentes em<br />
+<code>.pre-commit-config.yaml</code>). Nunca regere <code>.lint-policy.snapshot</code> apenas para<br />
+fazer um gate passar; atualize o snapshot somente no mesmo commit revisado de<br />
+uma mudança deliberada de política ou de atualização de ferramenta.</p>
 <h2 id="enviar-o-pr">Enviar o PR<a class="headerlink" href="#enviar-o-pr" title="Link para esta seção">&para;</a></h2>
 <p>Revise o diff e adicione somente os caminhos da alteração. Formatação automática<br />
 precisa ser revisada antes de entrar no índice.</p>
@@ -2042,14 +2176,36 @@ precisa ser revisada antes de entrar no índice.</p>
 <p>Descreva o problema, o comportamento final, os comandos de validação e os checks<br />
 pulados ou dependentes de ambiente externo. Para exclusões ou consolidações de<br />
 testes, registre a justificativa em <code>.test-integrity-policy.json</code>.</p>
+<p>Uma redução líquida de asserções num arquivo de teste exige uma entrada em<br />
+<code>allowed_assertion_reductions</code> com <code>diff_sha256</code>, <code>reason</code> e<br />
+<code>replacement_test_ids</code>. Depois de colocar o teste no índice, gere o hash com:</p>
+<div class="highlight"><pre><span></span><code>uv<span class="w"> </span>run<span class="w"> </span>--locked<span class="w"> </span>--no-sync<span class="w"> </span>python<span class="w"> </span>scripts/check_test_integrity.py<span class="w"> </span>--print-hash
+</code></pre></div>
+<p>O comando imprime o hash exigido de cada arquivo de teste no índice. Quando o<br />
+arquivo já perdeu asserções desde a tag base, o hash é o do patch acumulado<br />
+desde essa tag, o mesmo que os commits seguintes e a CI verificam. Qualquer nova<br />
+alteração no arquivo invalida o hash e exige renovar a entrada. Para inspecionar<br />
+arquivos já commitados, use <code>--print-hash --range &lt;tag&gt;...HEAD</code>.</p>
 <h2 id="dependencias-e-tooling-interno">Dependências e tooling interno<a class="headerlink" href="#dependencias-e-tooling-interno" title="Link para esta seção">&para;</a></h2>
 <p>Altere dependências deliberadamente com uv e revise <code>pyproject.toml</code> e <code>uv.lock</code>.<br />
 Não edite o lockfile à mão. Os hooks validam a resolução; atualizações e<br />
-sincronização do ambiente ficam fora do commit.</p>
+sincronização do ambiente ficam fora do commit. Quando uma alteração em<br />
+<code>pyproject.toml</code> muda as dependências declaradas, como ao adicionar ou remover<br />
+uma, <code>uv lock --check</code> constrói os metadados do projeto com hatchling e<br />
+hatch-vcs. Sem esses pacotes no cache do uv, a verificação precisa acessar o<br />
+índice de pacotes. Sem rede, ela falha como erro de infraestrutura e bloqueia o<br />
+commit até ser repetida com rede ou com o cache já preenchido. Alterações que<br />
+preservam as dependências, como a da descrição, não precisaram desses pacotes<br />
+no uv 0.13.7.</p>
 <p>As projeções de agentes em <code>.agents/</code>, <code>.claude/</code>, <code>.codex/</code> e <code>.opencode/</code><br />
 são mantidas pelo repositório <code>central-skills</code>. Altere a fonte e regenere em<br />
 vez de editar os arquivos gerados. <code>harness-sync --check</code> é um check manual de<br />
-mantenedores; colaboradores comuns não precisam instalar essa ferramenta.</p>
+mantenedores; colaboradores comuns não precisam instalar essa ferramenta. Os<br />
+hooks de formatação não alteram <code>.agents/</code>. Os scanners de segredo, os<br />
+validadores somente leitura, o <code>diff-sanity</code> e o <code>shell-syntax</code> inspecionam<br />
+essa projeção, porque hooks executam scripts dela. O <code>diff-sanity</code> só não aplica<br />
+a ela as regras de debug e stubs, já que os CLIs do harness imprimem por<br />
+design.</p>
 <p>Para reportar vulnerabilidades, siga a<br />
 <a href="https://github.com/jordanestralioto/Global-Data-Finance/blob/develop/SECURITY.md">política de segurança</a>.</p>
 

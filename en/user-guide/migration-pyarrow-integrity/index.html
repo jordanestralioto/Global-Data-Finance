@@ -15,7 +15,7 @@
         <link rel="canonical" href="https://jordanestralioto.github.io/Global-Data-Finance/en/user-guide/migration-pyarrow-integrity/">
       
       
-        <link rel="prev" href="../../dev-guide/retry-strategy/">
+        <link rel="prev" href="../migration-cvm-failure-kinds/">
       
       
         <link rel="next" href="../migration-infrastructure-clean-cut/">
@@ -1226,6 +1226,34 @@
 
               
             
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../decisions/cvm-download-failure-classification/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    CVM Failure Classification
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
           </ul>
         </nav>
       
@@ -1730,6 +1758,34 @@
                 
   
   
+  
+  
+    <li class="md-nav__item">
+      <a href="../migration-cvm-failure-kinds/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Migration 0.3.0
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
     
   
   
@@ -1822,6 +1878,34 @@
       
     </span>
   </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#changes-in-030" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Changes in 0.3.0
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Changes in 0.3.0">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#breaking-removals-in-030" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Breaking removals in 0.3.0
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
   
 </li>
       
@@ -2032,7 +2116,9 @@ three root public facades and their signatures remain stable:</p>
 <h2 id="cvm">CVM<a class="headerlink" href="#cvm" title="Link para esta seção">&para;</a></h2>
 <p>The current CVM contract is <code>exact-text-v1</code>: string columns, empty fields as<br />
 <code>""</code>, original values preserved, and ZIP retention after extraction.<br />
-<code>QUOTE_NONE</code> keeps literal quotes and short rows receive trailing empty fields.<br />
+<code>QUOTE_NONE</code> keeps literal quotes. In 0.2.0 short rows received trailing empty<br />
+fields; since 0.3.0 they are rejected as content defects, as described in the<br />
+<a href="../migration-cvm-failure-kinds/">0.3.0 migration</a>.<br />
 Multi-Parquet publication remains recoverable as a batch, with all records<br />
 verified before promotion. See the <a href="../migration-cvm-exact-text/">CVM exact text migration</a><br />
 for regeneration, explicit conversions, and lock inspection after interruption.</p>
@@ -2105,11 +2191,11 @@ A <a href="../../reference/cotahist-v2-supplied-corpus/#supplementary-20252026-a
 verified 6,604,374 quotations through 2026-11-06 with exact <code>fast</code>/<code>slow</code><br />
 equality, using the Latin-1 copy explicitly recorded below.</p>
 <p><strong>Official 2026 source and disk space:</strong> a November version of<br />
-<code>COTAHIST_A2026.ZIP</code> contains one UTF-8 record occupying 246 bytes instead of<br />
-the required 245. Strict validation rejects that file and preserves the<br />
-previous output. Retain the original and follow the<br />
-<a href="../b3-docs/#diagnose-utf-8-text-in-records-with-an-invalid-width">explicit conversion to a Latin-1 copy</a>;<br />
-the extraction hashes and <code>registro_original</code> identify that converted copy.<br />
+<code>COTAHIST_A2026.ZIP</code> contains a UTF-8 record that occupies 246 bytes, while<br />
+0.2.0 requires 245 bytes. Strict validation in that release rejects the file<br />
+and preserves the previous output. Retain the original and follow the<br />
+<a href="../b3-docs/#diagnose-utf-8-text-in-records-with-an-invalid-width">explicit conversion to a Latin-1 copy</a>.<br />
+The extraction hashes and <code>registro_original</code> identify the converted copy.<br />
 The <a href="../b3-docs/#free-space-before-extraction">free-space rule</a> conservatively<br />
 estimates staging and publication needs and can substantially exceed the<br />
 final Parquet size.</p>
@@ -2125,6 +2211,81 @@ scheduled tasks, or subprocesses, commonly uses a legacy code page. CVM and B3<b
 progress and summaries no longer abort with <code>UnicodeEncodeError</code> there: bars<br />
 use <code>#</code> and <code>-</code>, and unsupported symbols become <code>?</code>. The 0.1.4 release had<br />
 this failure.</p>
+<h2 id="changes-in-030">Changes in 0.3.0<a class="headerlink" href="#changes-in-030" title="Link para esta seção">&para;</a></h2>
+<p>The reader gained support for original ZIP or TXT sources with UTF-8 quotations<br />
+that convert losslessly to the 245-byte Latin-1 layout. The hashes identify the<br />
+original source, and the manifest records the <code>UTF8_QUOTATIONS</code> warning.<br />
+See <a href="../b3-docs/#quotation-encoding">Quotation encoding</a>.<br />
+The other changes are in the<br />
+<a href="../migration-cvm-failure-kinds/#release-notes-for-030">0.3.0 release notes</a>.</p>
+<h3 id="breaking-removals-in-030">Breaking removals in 0.3.0<a class="headerlink" href="#breaking-removals-in-030" title="Link para esta seção">&para;</a></h3>
+<p>The names below existed in 0.2.0 and were removed in 0.3.0 without<br />
+compatibility aliases. Imports of these names now raise <code>ImportError</code>, and<br />
+access to the removed attributes raises <code>AttributeError</code>. These removals do not<br />
+change the root facades, their signatures, results, persisted schemas, or<br />
+output names.</p>
+<table>
+<thead>
+<tr>
+<th>Removed name</th>
+<th>Required action</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>ExtractHistoricalQuotesUseCaseB3.execute_sync()</code></td>
+<td>Use <code>HistoricalQuotesB3</code>, or await <code>ExtractHistoricalQuotesUseCaseB3.execute()</code> from asynchronous code.</td>
+</tr>
+<tr>
+<td><code>CreateSetToDownloadUseCaseB3</code>, <code>ValidateCotahistInputUseCaseB3</code>, <code>FileSystemServiceB3.find_files_by_years()</code>, and <code>validate_and_resolve_cotahist_input()</code></td>
+<td>Use <code>HistoricalQuotesB3</code>, which validates the directory and resolves the sources for each requested year.</td>
+</tr>
+<tr>
+<td><code>ParquetWriterB3</code>, <code>B3ParquetWriterSession.write_records()</code>, and <code>B3ParquetWriterSession.write_csv_rows()</code></td>
+<td>Use <code>HistoricalQuotesB3</code> to produce the Parquet output.</td>
+</tr>
+<tr>
+<td><code>ZipFileReaderB3.iter_lines()</code> and <code>ZipFileReaderB3.read_lines_from_zip()</code></td>
+<td>Use <code>ZipFileReaderB3.iter_raw_lines()</code>, which preserves the physical bytes of each record.</td>
+</tr>
+<tr>
+<td><code>CotahistParserB3.parse_line()</code> and <code>cotahist_parser.field_conversion.typed_record()</code></td>
+<td>Use <code>CotahistParserB3.parse_line_to_csv_row()</code> with a record whose physical line terminator was already removed.</td>
+</tr>
+<tr>
+<td><code>CotahistParserB3.EXPECTED_LINE_LENGTH</code></td>
+<td>Do not depend on internal constants; a COTAHIST record has a fixed width of 245 bytes.</td>
+</tr>
+<tr>
+<td><code>extraction_service.types.ParsedRecord</code> and <code>extraction_service.types.ExtractionSummary</code></td>
+<td>Use the public <code>ExtractionResultB3</code> result.</td>
+</tr>
+<tr>
+<td><code>extraction_service.zip_processor.ProcessingCancelled</code></td>
+<td>Use <code>ProcessingCancelledError</code>, the same exception under its new name.</td>
+</tr>
+<tr>
+<td><code>B3ParserMetrics.blank_lines</code>, <code>B3ParserMetrics.header_records</code>, and <code>B3ParserMetrics.trailer_records</code></td>
+<td>Read these counts from <code>integrity.sources[]</code> in the <code>HistoricalQuotesB3</code> result.</td>
+</tr>
+<tr>
+<td><code>EmptyDirectoryError</code> in <code>globaldatafinance.macro_exceptions</code></td>
+<td>Remove the import and <code>except</code> clauses. Release 0.2.0 did not raise this exception: for an empty directory, the B3 facade returns <code>success=False</code> and the years in <code>integrity.missing_years</code>.</td>
+</tr>
+<tr>
+<td><code>DATAFIN_LOG_LOG_FILE</code> variable</td>
+<td>Rename it to <code>DATAFIN_LOG_FILE</code>. The old name raises <code>ValidationError</code> when <code>LoggingSettings()</code> is created, including through <code>setup_logging()</code> without arguments.</td>
+</tr>
+<tr>
+<td>Reading unprefixed <code>LOG_FILE</code></td>
+<td>Use <code>DATAFIN_LOG_FILE</code>. The generic variable is no longer read and is ignored without an error.</td>
+</tr>
+</tbody>
+</table>
+<p>Unused internal helpers were also removed, including<br />
+<code>RequestsAdapter.async_head()</code>, <code>RequestsAdapter.async_download_file()</code>,<br />
+<code>discard_head_body()</code>, and <code>AvailableYearsCVM.get_minimal_ipe_year()</code>. CVM<br />
+downloads remain available through the <code>FundamentalStocksDataCVM</code> facade.</p>
 <h2 id="b3">B3<a class="headerlink" href="#b3" title="Link para esta seção">&para;</a></h2>
 <p>Every <code>01</code> record is validated and converted before market selection. Blank<br />
 lines and <code>00</code>/<code>99</code> controls are counted, while every other nonempty identifier<br />
@@ -2137,8 +2298,8 @@ preserve the same logical schema, order, and values.</p>
 The default is now <code>assets_list=None</code>, equivalent to <code>assets_list=["todos"]</code>:<br />
 all type-<code>01</code> quotations with numeric TPMERC codes are preserved, including<br />
 <code>021</code> and codes that are not yet known. The output has 32 columns, adding the<br />
-five previously omitted official fields, source coordinates, and the original<br />
-245 bytes of each quote. Financial values use exact decimals;<br />
+five previously omitted official fields, source coordinates, and all<br />
+245 Latin-1 bytes of each quote. Financial values use exact decimals;<br />
 <code>preco_exercicio_pontos</code> has scale 6.</p>
 <p>Version 1 Parquets do not contain TPMERC <code>021</code> rows, all official fields, or<br />
 original source bytes. Do not convert or append these files into v2. Regenerate<br />
@@ -2230,7 +2391,9 @@ to preserve existing integrations in their current internal namespaces:</p>
 </table>
 <p>New integrations should use <code>HistoricalQuotesB3</code> and the public<br />
 <code>ExtractionResultB3</code> contract. Retaining these names in this migration does not<br />
-expand root exports.</p>
+expand root exports. These names, the text-reading interfaces, and<br />
+<code>ParquetWriterB3</code> were removed in 0.3.0; see<br />
+<a href="#breaking-removals-in-030">Breaking removals in 0.3.0</a>.</p>
 <h2 id="dependencies-and-measurement">Dependencies and measurement<a class="headerlink" href="#dependencies-and-measurement" title="Link para esta seção">&para;</a></h2>
 <p><code>ReadFilesAdapter</code> was removed together with the automatic Pandas dependency;<br />
 consumers who still want DataFrames must install Pandas themselves. PyArrow is<br />

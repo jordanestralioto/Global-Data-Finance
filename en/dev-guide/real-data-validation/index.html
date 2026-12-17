@@ -1341,6 +1341,34 @@
 
               
             
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../decisions/cvm-download-failure-classification/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    CVM Failure Classification
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
           </ul>
         </nav>
       
@@ -1835,6 +1863,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../../user-guide/migration-cvm-failure-kinds/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Migration 0.3.0
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../../user-guide/migration-pyarrow-integrity/" class="md-nav__link">
         
   
@@ -1990,9 +2046,11 @@ is outside the matrix, the campaign stops with exit code 1; omit this option<br 
 for intentionally partial campaigns. Every CSV is reconciled field by field by an<br />
 independent parser, including headers, ordering, empty fields, and counts.<br />
 Results record hashes for every ZIP member, attachments, and compared fields.<br />
-For complete CVM history, use <code>--initial-year 2003 --document all</code>; ZIPs the<br />
-facade retains in the isolated workspace are removed by the executor only<br />
-after evidence is persisted, along with other campaign artifacts.</p>
+To check the full CVM history, use <code>--source cvm</code>, <code>--document all</code>, and<br />
+<code>--verify-cvm-catalog</code>. Supply <code>--cvm-output</code> and <code>--report</code> and omit both years.<br />
+The campaign then includes IPE from 2003 and the other types from their first<br />
+years. The runner removes the ZIPs and other artifacts from the isolated<br />
+workspace after writing the evidence.</p>
 <h2 id="historical-baseline-and-monitoring">Historical baseline and monitoring<a class="headerlink" href="#historical-baseline-and-monitoring" title="Link para esta seção">&para;</a></h2>
 <p>By default, COTAHIST campaigns reconcile caller-provided inputs against the<br />
 checksums frozen in that run&rsquo;s own manifest. Selecting 2000–2026 does not<br />

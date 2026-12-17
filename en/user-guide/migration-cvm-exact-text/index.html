@@ -1224,6 +1224,34 @@
 
               
             
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../decisions/cvm-download-failure-classification/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    CVM Failure Classification
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
           </ul>
         </nav>
       
@@ -1731,6 +1759,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../migration-cvm-failure-kinds/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Migration 0.3.0
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../migration-pyarrow-integrity/" class="md-nav__link">
         
   
@@ -2046,12 +2102,20 @@ inventory are not inspected and are also preserved.</p>
 directory. To replace a dataset, retain previous files, regenerate into a new<br />
 destination, and verify the data before switching consumers.</p>
 <h3 id="text-contract-limits">Text contract limits<a class="headerlink" href="#text-contract-limits" title="Link para esta seção">&para;</a></h3>
-<p>Quotes remain literal under the <code>QUOTE_NONE</code> dialect. Short rows receive<br />
-trailing empty fields; the retained ZIP preserves the distinction between<br />
-absent and empty fields. Excess fields, empty or duplicate headers, more than<br />
-4,096 columns, and physical records exceeding 8 MiB in UTF-8 fail explicitly.<br />
-Row groups contain up to 50,000 rows, reduced to respect an estimated 16 MiB<br />
-data and offset budget; this budget is not an absolute process RSS limit.</p>
+<p>Quotes remain literal under the <code>QUOTE_NONE</code> dialect. Every record must have<br />
+exactly the header&rsquo;s fields. Since version 0.3.0, a row with fewer fields,<br />
+including a blank line in the middle or at the end of the file, fails as a<br />
+content defect, like a row with excess fields: the message reports the member,<br />
+record, line, expected and observed fields, and a value preview, the ZIP stays<br />
+in the destination, and no Parquet from that ZIP is published. Previously a<br />
+short row silently received trailing empty fields. A single terminator at the<br />
+end of the file (LF, CRLF, or CR) is not a blank line, and a header-only CSV<br />
+still produces an empty Parquet. In a single-column CSV, an empty line lacks no<br />
+field: it is an empty value, published as <code>""</code>. Empty or duplicate headers,<br />
+more than 4,096 columns, and physical records exceeding 8 MiB in UTF-8 also<br />
+fail explicitly. Row groups contain up to 50,000 rows, reduced to respect an<br />
+estimated 16 MiB data and offset budget; this budget is not an absolute process<br />
+RSS limit.</p>
 <p>UTF-8 and UTF-8 BOM are validated completely. For non-UTF-8 sources, the<br />
 documented policy distinguishes CP1252 and Latin-1 from observed bytes.<br />
 An input without an encoding declaration can be ambiguous; original ZIP<br />

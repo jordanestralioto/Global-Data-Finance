@@ -1226,6 +1226,34 @@
 
               
             
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../decisions/cvm-download-failure-classification/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Classificação de falhas CVM
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
           </ul>
         </nav>
       
@@ -1828,6 +1856,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../../user-guide/migration-cvm-failure-kinds/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Migração 0.3.0
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../../user-guide/migration-pyarrow-integrity/" class="md-nav__link">
         
   
@@ -1943,7 +1999,7 @@
 <h1 id="schema-parquet-b3-v2">Schema Parquet B3 v2<a class="headerlink" href="#schema-parquet-b3-v2" title="Link para esta seção">&para;</a></h1>
 <p>O schema Parquet padrão produzido por <code>HistoricalQuotesB3</code> é a versão <code>2</code>. Os<br />
 20 campos históricos mantêm a ordem e os valores lógicos; a versão acrescenta<br />
-campos oficiais do COTAHIST, tipo do registro, proveniência e os bytes originais.<br />
+campos oficiais do COTAHIST, tipo do registro, proveniência e a cotação completa.<br />
 Todos os campos são obrigatórios, exceto <code>data_vencimento</code>. O footer contém o<br />
 manifesto de integridade e a impressão digital lógica do schema.</p>
 <h2 id="colunas">Colunas<a class="headerlink" href="#colunas" title="Link para esta seção">&para;</a></h2>
@@ -2114,10 +2170,15 @@ manifesto de integridade e a impressão digital lógica do schema.</p>
 <tr>
 <td><code>registro_original</code></td>
 <td><code>fixed_size_binary[245]</code></td>
-<td>Bytes originais do registro <code>01</code>, sem terminador</td>
+<td>Registro <code>01</code> completo em Latin-1, sem terminador</td>
 </tr>
 </tbody>
 </table>
+<p>Para uma fonte Latin-1, <code>registro_original</code> contém os bytes físicos da cotação.<br />
+Para uma fonte com o aviso <code>UTF8_QUOTATIONS</code>, a expressão<br />
+<code>registro_original.decode("latin-1").encode("utf-8")</code> recupera os bytes<br />
+físicos exatos. Em ambos os casos, <code>id_fonte</code> identifica o conteúdo físico<br />
+descompactado, incluindo os terminadores de linha.</p>
 <p><code>preco_exercicio</code> e <code>preco_exercicio_pontos</code> são decimais exatos com escalas 2<br />
 e 6; valores financeiros não passam por ponto flutuante. As posições seguem o<br />
 <a href="https://www.b3.com.br/data/files/33/67/B9/50/D84057102C784E47AC094EA8/SeriesHistoricas_Layout.pdf">layout oficial da B3</a>.</p>
@@ -2135,21 +2196,29 @@ comprimento em 8 bytes e os bytes ASCII de seu Base64 padrão, com padding.<br /
 Isso mantém nulo distinto de vazio e preserva ordem e ocorrências repetidas.<br />
 O oracle implementa esse contrato independentemente e compara os digests e<br />
 as demais informações do manifesto aos dados brutos reconciliados.</p>
-<p>Preflight, replay e leitura de verificação usam a mesma implementação de<br />
-digest. Preflight e replay agrupam o framing por linha. A leitura de<br />
-verificação usa operações Arrow para agrupar as colunas canônicas em<br />
-segmentos limitados, preservando exatamente o fluxo de bytes da versão 2.<br />
-Cada segmento termina na fronteira da fonte correspondente; fontes sem<br />
-cotações selecionadas também têm seu digest conferido.</p>
+<p>Preflight, replay e leitura de verificação produzem o mesmo fluxo de bytes<br />
+da versão 2. Cotações consecutivas de 245 bytes em Latin-1 imprimível<br />
+(inclusive registros UTF-8 convertidos sem perda para esse layout) são<br />
+processadas em lotes limitados: preflight e replay compartilham a validação<br />
+dos campos; o preflight deriva as strings canônicas com kernels Arrow, e o<br />
+replay monta as colunas tipadas diretamente. Essas derivações são<br />
+independentes, então uma divergência falha na comparação de digests antes da<br />
+publicação. Linhas com caracteres de controle, codificação mista, lotes curtos<br />
+interrompidos e qualquer lote com um registro inválido passam pelo parser<br />
+escalar, que mantém a mesma mensagem, linha e campo do primeiro erro.</p>
+<p>O framing agrupa as colunas canônicas com operações Arrow em segmentos de até<br />
+5.000 linhas. Na leitura de verificação, cada segmento termina na fronteira<br />
+da fonte correspondente; fontes sem cotações selecionadas também têm seu<br />
+digest conferido.</p>
 <p>Os cabeçalhos de comprimento mais frequentes usam tabelas constantes de<br />
 tamanho limitado. Essas tabelas contêm somente tags e comprimentos, sem<br />
 armazenar valores financeiros ou conteúdo das fontes.</p>
 <p>Antes do merge, cada Parquet temporário tem seu schema, footer completo,<br />
 manifesto e contagem conferidos. O merge reaplica a validação de schema e<br />
 metadados ao abrir cada temporário e compara os batches consumidos com a<br />
-contagem do footer, independentemente dos flushes de row groups. A conversão<br />
-CSV para Arrow também exige uma linha por registro original antes de montar<br />
-o buffer de proveniência. O arquivo final recebe uma leitura<br />
+contagem do footer, independentemente dos flushes de row groups. No caminho<br />
+escalar, a conversão CSV para Arrow também exige uma linha por registro<br />
+original antes de montar o buffer de proveniência. O arquivo final recebe uma leitura<br />
 completa, em lotes limitados, para conferir valores, proveniência, ordem e<br />
 digests por fonte antes da publicação transacional. As verificações de<br />
 replay e identidade das fontes continuam obrigatórias.</p>
