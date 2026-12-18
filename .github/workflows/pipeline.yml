@@ -139,6 +139,17 @@ jobs:
           uv run --locked --no-sync python scripts/check_ruff_policy.py \
             --profile all
 
+      # Rebuilding hook environments reaches GitHub, PyPI, and the Go proxy
+      # (shellcheck-py downloads its binary from GitHub Releases), so reuse
+      # them until the hook pins or the interpreter behind them change.
+      - name: Cache pre-commit hook environments
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
+        with:
+          path: ~/.cache/pre-commit
+          key: >-
+            pre-commit-${{ runner.os }}-${{ env.pythonLocation }}-${{
+            hashFiles('.pre-commit-config.yaml') }}
+
       # The locked Ruff hooks fix import order and formatting on changed files;
       # the policy hook above verifies the complete path-scoped profiles.
       - name: Run pre-commit (pre-commit stage)

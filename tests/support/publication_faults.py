@@ -40,6 +40,26 @@ MUTATIONS = frozenset(
 )
 
 
+class _NameOrderedListing:
+    """Replay one closed directory listing sorted by entry name."""
+
+    def __init__(self, entries: list[os.DirEntry[str]]) -> None:
+        """Sort entries whose native order depends on the filesystem."""
+        self._entries = iter(sorted(entries, key=lambda entry: entry.name))
+
+    def __iter__(self) -> _NameOrderedListing:
+        return self
+
+    def __next__(self) -> os.DirEntry[str]:
+        return next(self._entries)
+
+    def __enter__(self) -> _NameOrderedListing:
+        return self
+
+    def __exit__(self, *_: object) -> None:
+        return None
+
+
 class FaultOperations(FileOperations):
     """Wrap the real seam without replacing transaction decisions."""
 
@@ -145,8 +165,13 @@ class FaultOperations(FileOperations):
 
     @contextmanager
     def cleanup_primitives(self) -> Iterator[None]:
-        """Expose interrupted child deletion inside the real tree remover."""
-        unlink, rmdir = os.unlink, os.rmdir
+        """Expose interrupted child deletion inside the real tree remover.
+
+        Traced removals list directories in name order. Filesystems such as
+        ext4 list entries in a per-volume hash order, and every campaign
+        shard must enumerate the same baseline operations.
+        """
+        unlink, rmdir, scandir = os.unlink, os.rmdir, os.scandir
 
         def invoke(
             operation: str,
@@ -167,10 +192,19 @@ class FaultOperations(FileOperations):
             original(path, **kwargs)
             self._point(operation, 'after', (candidate,))
 
+        def listing(
+            path: int | str | os.PathLike[str] = '.',
+        ) -> Iterator[os.DirEntry[str]]:
+            if not self.active or not self.cleaning:
+                return scandir(path)
+            with scandir(path) as entries:
+                return _NameOrderedListing(list(entries))
+
         with (
             patch.object(
                 os, 'unlink', partial(invoke, 'cleanup.unlink', unlink)
             ),
             patch.object(os, 'rmdir', partial(invoke, 'cleanup.rmdir', rmdir)),
+            patch.object(os, 'scandir', listing),
         ):
             yield
